@@ -628,12 +628,17 @@ internal fun LiveTvPlayerOverlay(
                         options = buildList {
                             val autoLabel = stringResource(R.string.player_live_quality_auto)
                             // RCTV (owner, as YouTube TV): a channel the provider has in more than one
-                            // quality (4K, 1080p...) shows them all; Auto plays the Guide's version
-                            // (and turns to another by itself when it fails).
+                            // quality (4K, 1080p...) shows them all; Auto plays the version that has
+                            // stopped least on this TV (the Guide's, unless another clearly does
+                            // better) and turns to another by itself when it fails.
                             val playingUrl = uiState.currentStreamUrl
                             val versions = playingUrl?.let { com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(it) }.orEmpty()
                             if (playingUrl != null && versions.size > 1) {
-                                val autoUrl = versions.first()
+                                val autoUrl = com.nuvio.tv.ui.screens.livetv.LiveVersionScores.pick(
+                                    androidx.compose.ui.platform.LocalContext.current,
+                                    versions.first(),
+                                    opening = false
+                                )
                                 val pickedByHand = chosenVersion != null && chosenVersion == playingUrl
                                 add(
                                     LiveOption(

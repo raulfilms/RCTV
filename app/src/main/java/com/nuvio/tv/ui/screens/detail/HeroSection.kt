@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.domain.model.MetaCompany
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -81,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.painter.Painter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.allowHardware
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import java.util.Locale
@@ -405,11 +407,17 @@ private fun HeroBrandLogos(
                 )
             }
             var logoFailed by remember(company.logo) { mutableStateOf(false) }
+            // RCTV (owner: some titles showed white boxes above their name): a logo TMDB keeps on a
+            // solid background (no see-through around the mark) turns into a white box once tinted:
+            // it's checked before it shows, and such a studio shows its name instead.
+            var logoChecked by remember(company.logo) { mutableStateOf(false) }
             val logoModel = remember(context, company.logo) {
                 company.logo?.takeIf { it.isNotBlank() }?.let { logo ->
                     ImageRequest.Builder(context)
                         .data(logo)
                         .crossfade(true)
+                        // Its pixels are read (a hardware picture's can't be): a small logo.
+                        .allowHardware(false)
                         .build()
                 }
             }
@@ -418,12 +426,17 @@ private fun HeroBrandLogos(
                     model = logoModel,
                     contentDescription = company.name,
                     onError = { logoFailed = true },
+                    onSuccess = { state ->
+                        val bitmap = (state.result.image as? coil3.BitmapImage)?.bitmap
+                        if (bitmap != null && isSolidBox(bitmap)) logoFailed = true else logoChecked = true
+                    },
                     colorFilter = ColorFilter.tint(Color.White),
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.CenterStart,
                     modifier = Modifier
                         .height(HERO_BRAND_LOGO_HEIGHT)
                         .widthIn(max = HERO_BRAND_LOGO_MAX_WIDTH)
+                        .graphicsLayer { alpha = if (logoChecked) 1f else 0f }
                 )
             } else {
                 Text(
@@ -438,6 +451,35 @@ private fun HeroBrandLogos(
         }
     }
 }
+
+/**
+ * RCTV: a logo with no see-through around its mark (a solid background): tinted white it would be a
+ * white box. Read on a grid of points: nearly all of them solid, or the picture has no
+ * transparency at all.
+ */
+private fun isSolidBox(bitmap: android.graphics.Bitmap): Boolean = runCatching {
+    if (bitmap.config == android.graphics.Bitmap.Config.HARDWARE) return@runCatching false
+    if (!bitmap.hasAlpha()) return@runCatching true
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width < 2 || height < 2) return@runCatching false
+    var solid = 0
+    var total = 0
+    for (row in 0..SOLID_GRID_ROWS) {
+        for (column in 0..SOLID_GRID_COLUMNS) {
+            val x = (width - 1) * column / SOLID_GRID_COLUMNS
+            val y = (height - 1) * row / SOLID_GRID_ROWS
+            total++
+            if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) >= SOLID_ALPHA) solid++
+        }
+    }
+    solid >= total * SOLID_SHARE
+}.getOrDefault(false)
+
+private const val SOLID_GRID_ROWS = 8
+private const val SOLID_GRID_COLUMNS = 16
+private const val SOLID_ALPHA = 200
+private const val SOLID_SHARE = 0.9
 
 // Kept small so it sits above the title's logo without competing with it.
 private val HERO_BRAND_LOGO_HEIGHT = 20.dp

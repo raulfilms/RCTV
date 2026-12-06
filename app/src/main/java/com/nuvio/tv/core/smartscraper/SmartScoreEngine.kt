@@ -20,7 +20,7 @@ object SmartScoreEngine {
         listLanguage: AudioLanguage? = null
     ): SmartSourcesResult {
         if (sources.isEmpty()) return SmartSourcesResult.EMPTY
-        val judged = sources.map { judge(it, request, context) }
+        val judged = bothPartsOnlyWhenAlone(sources.map { judge(it, request, context) })
         val (rejected, kept) = judged.partition { it.rejection?.removesFromAll == true }
         val ordered = kept.sortedWith(SMART_ORDER)
         // RCTV (owner's rule): nothing within the size limit: the title's bigger files are offered
@@ -65,11 +65,14 @@ object SmartScoreEngine {
         val metadata = if (ExtraContent.wordIn(source, request) != null) {
             MetadataCheck(0f, RejectReason.WRONG_TYPE)
         } else {
-            checkMetadata(release, titleMatch, request, config).let { checked ->
+            checkMetadata(source, titleMatch, request, config).let { checked ->
                 // RCTV: a cartoon told in halves: a file of another episode's halves isn't this one
                 // (see EpisodeOrderRegistry.fileFits).
                 if (checked.rejection == null && request.isEpisode && fitsAnotherEpisode(source, request)) {
                     MetadataCheck(0f, RejectReason.WRONG_EPISODE)
+                } else if (checked.rejection == null && request.isEpisode && hasBothParts(release, request)) {
+                    // RCTV (owner's rule): both parts of a two-part episode in one file.
+                    MetadataCheck(checked.score, RejectReason.BOTH_PARTS)
                 } else {
                     checked
                 }
@@ -105,6 +108,32 @@ object SmartScoreEngine {
 
     private data class MetadataCheck(val score: Float, val rejection: RejectReason?)
 
+    /**
+     * RCTV (owner's rule): the file has this episode and the next part too: its name lists another
+     * episode with this one ("S03E11-E12", "S03E11E12"), or says both parts ("Part 1 & 2"). A
+     * cartoon's halves told as one episode ([SmartSourceRequest.equivalentEpisodes]) aren't another.
+     */
+    fun hasBothParts(release: ParsedRelease, request: SmartSourceRequest): Boolean {
+        val episode = request.episode ?: return false
+        if (release.bothParts) return true
+        val named = release.fileEpisodes
+        if (named.size < 2) return false
+        val same = request.equivalentEpisodes + episode
+        if (named.none { it in same }) return false
+        return named.any { it !in same }
+    }
+
+    /**
+     * RCTV (owner's rule): a file with both parts of a two-part episode is left out while there's a
+     * file of the title's that isn't (the one with this episode alone plays, in step with the episode
+     * list); when it's all there is, it's offered rather than nothing.
+     */
+    fun bothPartsOnlyWhenAlone(judged: List<ScoredSource>): List<ScoredSource> {
+        if (judged.none { it.rejection == RejectReason.BOTH_PARTS }) return judged
+        if (judged.any { it.rejection?.removesFromAll != true }) return judged
+        return judged.map { if (it.rejection == RejectReason.BOTH_PARTS) it.copy(rejection = null) else it }
+    }
+
     /** RCTV: the file is another episode's of a cartoon told in halves (its name or its numbers say so). */
     private fun fitsAnotherEpisode(source: NormalizedSource, request: SmartSourceRequest): Boolean {
         val showId = request.imdbId?.takeIf { it.startsWith("tt") }
@@ -119,11 +148,12 @@ object SmartScoreEngine {
     }
 
     private fun checkMetadata(
-        release: ParsedRelease,
+        source: NormalizedSource,
         titleMatch: TitleMatch,
         request: SmartSourceRequest,
         config: SmartScraperConfig
     ): MetadataCheck {
+        val release = source.release
         val title = titleMatch.confidence
         val wantedYear = request.year
         val foundYear = release.year
@@ -142,15 +172,24 @@ object SmartScoreEngine {
                 abs(foundYear - wantedYear) <= config.yearTolerance -> 0.7f
                 else -> return MetadataCheck(0f, RejectReason.WRONG_YEAR)
             }
-            // RCTV (owner's rule): the name alone isn't the movie. A title with more or fewer words
-            // than this one's ("The Dark Knight Rises", "Spider-Man 2", "Dune" for "Dune: Part Two")
-            // or another title (this movie under another language's name, found by its id) is only
-            // this movie when its year is this one's exactly: "Kill Bill: Vol. 2" of 2004 isn't the
-            // "Vol. 1" of 2003. Kept in the list to choose by hand, never played on its own.
-            if ((titleMatch == TitleMatch.PARTIAL || titleMatch == TitleMatch.MISMATCH) &&
-                (wantedYear == null || foundYear != wantedYear)
+            // RCTV (owner's rule: "The Beast" played "Heart of the Beast", both of 2026; "it can't
+            // happen again"): the movie is only its own title, word for word, articles included
+            // ("Beast" isn't "The Beast"); a version's words after it are the same movie ("Extended
+            // Cut"). One title inside another ("Heart of the Beast", "The Dark Knight Rises",
+            // "Spider-Man 2", "Dune" for "Dune: Part Two") never is, whatever its year. Another name
+            // altogether is this movie only when its year is this one's exactly and it's another
+            // language's name: a Spanish server's (it finds the movie by its id and names it in
+            // Spanish: "La bestia", "Frozen: Una aventura congelada"), or one with no word of this
+            // title ("La bête", "Gisaengchung"). Anything else is never played on its own.
+            if (titleMatch != TitleMatch.UNKNOWN &&
+                titleMatch != TitleMatch.EXACT &&
+                !TitleMatcher.sameMovieTitle(release.title, request)
             ) {
-                return MetadataCheck(0.6f * title + 0.4f * year, RejectReason.WRONG_TITLE)
+                val otherLanguageName = wantedYear != null && foundYear == wantedYear && when {
+                    source.namesInSpanish -> TitleMatcher.spanishNameOf(release.title, request, titleMatch)
+                    else -> titleMatch == TitleMatch.MISMATCH && !TitleMatcher.sharesWords(release.title, request)
+                }
+                if (!otherLanguageName) return MetadataCheck(0.6f * title + 0.4f * year, RejectReason.WRONG_TITLE)
             }
             return MetadataCheck(0.6f * title + 0.4f * year, null)
         }

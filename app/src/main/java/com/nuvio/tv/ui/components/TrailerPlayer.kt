@@ -124,6 +124,22 @@ fun TrailerPlayer(
     )
 }
 
+/** RCTV: "1920x1080 video/x-vnd.on2.vp9 30 fps, in the page (texture)": the trailer's picture, for the session notes. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun trailerNote(player: ExoPlayer, fullScreen: Boolean): String {
+    val format = player.videoFormat
+    val picture = if (format == null) {
+        "picture not known"
+    } else {
+        buildString {
+            append(format.width).append('x').append(format.height)
+            format.sampleMimeType?.let { append(' ').append(it) }
+            if (format.frameRate > 0f) append(' ').append(format.frameRate.toInt()).append(" fps")
+        }
+    }
+    return picture + if (fullScreen) ", full screen (surface)" else ", in the page (texture)"
+}
+
 /** RCTV: a YouTube video RCTV couldn't read (taken down, private, or its owner keeps it on YouTube). */
 const val YOUTUBE_NOT_READABLE = 150
 
@@ -273,6 +289,15 @@ private fun ExoTrailerPlayer(
             override fun onRenderedFirstFrame() {
                 hasRenderedFirstFrame = true
                 currentOnFirstFrameRendered()
+                // RCTV (owner: the app closed while a trailer played in a movie's page): which picture
+                // plays, in the session notes (its size and kind; never its address).
+                com.nuvio.tv.core.diagnostics.SessionTrail.noteTrailer(trailerNote(player, fullScreen))
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying && player.playbackState != Player.STATE_READY) {
+                    com.nuvio.tv.core.diagnostics.SessionTrail.noteTrailer(null)
+                }
             }
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -307,6 +332,7 @@ private fun ExoTrailerPlayer(
         player.addListener(listener)
         activityLifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            com.nuvio.tv.core.diagnostics.SessionTrail.noteTrailer(null)
             runCatching { activityLifecycleOwner.lifecycle.removeObserver(observer) }
             runCatching { player.removeListener(listener) }
             // Only stop — never release. The pool manages the ExoPlayer lifecycle.

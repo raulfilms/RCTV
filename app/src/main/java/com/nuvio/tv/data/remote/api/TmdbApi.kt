@@ -767,7 +767,11 @@ data class TmdbDiscoverResult(
     @Json(name = "popularity") val popularity: Double? = null,
     @Json(name = "genre_ids") val genreIds: List<Int>? = null,
     /** "movie", "tv" or "person": only on lists that mix them (trending/all). */
-    @Json(name = "media_type") val mediaType: String? = null
+    @Json(name = "media_type") val mediaType: String? = null,
+    /** RCTV (Discover): the title's own language ("en", "es"). */
+    @Json(name = "original_language") val originalLanguage: String? = null,
+    /** RCTV (Discover): a show's countries (movies' lists don't say). */
+    @Json(name = "origin_country") val originCountry: List<String>? = null
 )
 
 @JsonClass(generateAdapter = true)

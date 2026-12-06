@@ -134,3 +134,10 @@ class RctvExperienceUpdater @Inject constructor(
         const val FILL_MS = 600L
     }
 }
+
+/** RCTV (owner): "Update Your Experience" in Settings (which isn't made by Hilt). */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface RctvExperienceUpdaterEntryPoint {
+    fun experienceUpdater(): RctvExperienceUpdater
+}

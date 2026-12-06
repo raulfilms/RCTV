@@ -16,6 +16,8 @@ internal fun PlayerRuntimeController.releasePlayer(flushPlaybackState: Boolean) 
     if (flushPlaybackState) {
         stopTorrentStream()
         flushPlaybackSnapshotForSwitchOrExit()
+        // RCTV ("Cambio sin pausa"): leaving the channel: no fresh connection kept behind it.
+        LiveHandover.reset()
     }
 
     notifyAudioSessionUpdate(false)

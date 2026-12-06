@@ -99,7 +99,13 @@ internal fun LiveTvProgramDetailsOverlay(
      * RCTV: what's on now, chosen in the guide (it can be watched from the beginning): only
      * "Watch Live" and "Watch From Beginning", nothing else.
      */
-    liveChoice: Boolean = false
+    liveChoice: Boolean = false,
+    /**
+     * RCTV Cloud DVR: its recording, when it's being recorded or recorded: "Start from beginning"
+     * (the recording) and "Watch Live" come first, like YouTube TV.
+     */
+    recording: com.nuvio.tv.data.dvr.DvrRecording? = null,
+    onPlayRecording: (() -> Unit)? = null
 ) {
     // RCTV (owner): over the whole screen, the Now Playing bar included (the bar stays as it is,
     // under it), as before there was a bar.
@@ -114,7 +120,9 @@ internal fun LiveTvProgramDetailsOverlay(
             onOpenTitle = onOpenTitle,
             onDismiss = onDismiss,
             onWatchVod = onWatchVod,
-            liveChoice = liveChoice
+            liveChoice = liveChoice,
+            recording = recording,
+            onPlayRecording = onPlayRecording
         )
     }
 }
@@ -130,7 +138,9 @@ private fun ProgramDetailsOverlayContent(
     onOpenTitle: (LiveProgramMatch) -> Unit,
     onDismiss: () -> Unit,
     onWatchVod: ((LiveVodTarget) -> Unit)?,
-    liveChoice: Boolean
+    liveChoice: Boolean,
+    recording: com.nuvio.tv.data.dvr.DvrRecording?,
+    onPlayRecording: (() -> Unit)?
 ) {
     BackHandler(onBack = onDismiss)
     val airingNow = program.isAiringAt(nowMs)
@@ -223,7 +233,21 @@ private fun ProgramDetailsOverlayContent(
                     onClick = { onWatchVod?.invoke(state.target) }
                 )
             }
+            // RCTV Cloud DVR: being recorded or recorded (not a TMDB movie or series: those keep their own way).
+            val recordingAction = if (recording?.playable == true && onPlayRecording != null) {
+                DetailsAction(Icons.Default.Replay, stringResource(R.string.dvr_start_from_beginning), onPlayRecording)
+            } else {
+                null
+            }
             val actions = buildList {
+                // RCTV Cloud DVR (owner, like YouTube TV): "Start from beginning" or "Watch Live".
+                if (recordingAction != null) {
+                    add(recordingAction)
+                    if (onWatch != null) {
+                        add(DetailsAction(Icons.Default.PlayArrow, stringResource(R.string.livetv_watch_live_btn), onWatch))
+                    }
+                    if (liveChoice) return@buildList
+                }
                 // RCTV: what's on now, chosen in the guide: "Watch Live" and "Watch From Beginning" only.
                 if (liveChoice && airingNow) {
                     if (onWatch != null) {
@@ -232,7 +256,7 @@ private fun ProgramDetailsOverlayContent(
                     vodAction?.let { add(it) }
                     return@buildList
                 }
-                if (onWatch != null && airingNow) {
+                if (onWatch != null && airingNow && recordingAction == null) {
                     add(DetailsAction(Icons.Default.PlayArrow, stringResource(R.string.livetv_watch_channel_btn), onWatch))
                 }
                 when {
@@ -275,7 +299,7 @@ private fun ProgramDetailsOverlayContent(
             // The actions change once TMDB answers: focus the first one again (not when the VOD
             // row shows or changes: focus stays where it is).
             val vodRows = if (vodAction != null && actions.contains(vodAction)) 1 else 0
-            LaunchedEffect(tmdb.isLoading, match?.tmdbId, tmdb.game?.id, actions.size - vodRows) {
+            LaunchedEffect(tmdb.isLoading, match?.tmdbId, tmdb.game?.id, actions.size - vodRows, recordingAction != null) {
                 repeat(6) {
                     withFrameNanos { }
                     if (runCatching { firstAction.requestFocus(); true }.getOrDefault(false)) return@LaunchedEffect

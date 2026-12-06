@@ -1,0 +1,282 @@
+package com.nuvio.tv.data.dvr
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.Normalizer
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.util.Locale
+
+/** RCTV Cloud DVR: where a recording is in its life (as the website says). */
+enum class DvrStatus {
+    /** It will be recorded (from 5 minutes before it starts). */
+    SCHEDULED,
+    /** Being recorded now: it can be watched from the start while it goes on. */
+    RECORDING,
+    /** Recorded: kept 4 days from its end. */
+    RECORDED,
+    /** It couldn't be recorded. */
+    FAILED;
+
+    companion object {
+        fun of(value: String?): DvrStatus? = when (value?.lowercase(Locale.ROOT)) {
+            "scheduled" -> SCHEDULED
+            "recording" -> RECORDING
+            "recorded" -> RECORDED
+            "failed" -> FAILED
+            else -> null
+        }
+    }
+}
+
+/** A recording kept with the account (every profile sees it; [mine]: this profile asked for it). */
+data class DvrRecording(
+    val id: String,
+    /** The Library item it records (a game's "espn:…" id or a guide program's "guide:…" id). */
+    val eventKey: String,
+    /** "sports", "news" or "event". */
+    val kind: String,
+    val title: String,
+    val subtitle: String,
+    val imageUrl: String?,
+    val channelName: String,
+    val channelLogo: String?,
+    val startMs: Long,
+    val endMs: Long,
+    val status: DvrStatus,
+    val durationSeconds: Long,
+    val expiresAtMs: Long?,
+    val mine: Boolean
+) {
+    /** It can be watched: being recorded (from the start) or recorded. */
+    val playable: Boolean get() = status == DvrStatus.RECORDING || status == DvrStatus.RECORDED
+}
+
+/** What the TV sends when an event is added to the Library: what to record, from where, when. */
+data class DvrEventInfo(
+    val eventKey: String,
+    val kind: String,
+    val title: String,
+    val subtitle: String = "",
+    val imageUrl: String? = null,
+    /** The channel as the Guide shows it (the recorder finds it in Jellyfin by name). */
+    val channelName: String,
+    /** Its other names (another version of the channel, the game's other networks). */
+    val channelNames: List<String> = emptyList(),
+    val channelLogo: String? = null,
+    val epgChannelId: String? = null,
+    val startMs: Long,
+    /** When the guide says it ends (a game runs longer: ESPN says when it's really over). */
+    val endMs: Long,
+    val espnEventId: String? = null,
+    /** "basketball/nba". */
+    val espnLeague: String? = null,
+    val teams: List<String> = emptyList(),
+    /**
+     * A news program or a show from the Guide: its next airings are recorded too, like YouTube TV,
+     * but only the first time each one airs (never a repeat). A game is only that game.
+     */
+    val series: Boolean = false,
+    /** The channel's id in the app (its later airings are named "guide:<id>:<start>" like the Guide's). */
+    val channelKey: String? = null,
+    /** What the guide says about this airing (to know a later repeat of it). */
+    val airing: DvrAiring? = null
+)
+
+/** What the guide says about one airing: its episode, when it first aired, new, live. */
+data class DvrAiring(
+    val episodeTitle: String? = null,
+    val season: Int = 0,
+    val episode: Int = 0,
+    /** The day it first aired, "yyyyMMdd"; null: not given. */
+    val originalAirDay: String? = null,
+    val description: String? = null,
+    val isNew: Boolean = false,
+    val isLive: Boolean = false
+)
+
+/**
+ * RCTV Cloud DVR: which programs are recorded and what's sent for them. Only sports, news and
+ * events are recorded: movies and series keep going to the Library through TMDB, as before.
+ */
+object DvrRules {
+    const val KIND_SPORTS = "sports"
+    const val KIND_NEWS = "news"
+    const val KIND_EVENT = "event"
+
+    /** A recording can't be longer than this (the website refuses it). */
+    private const val MAX_LENGTH_MS = 12L * 60 * 60 * 1000
+
+    private val NEWS_WORDS = setOf(
+        "news", "newscast", "newsnight", "noticias", "noticiero", "noticiario", "telediario",
+        "telenoticias", "informativo", "informativos"
+    )
+    private val NEWS_CATEGORIES = setOf("news", "noticias", "noticiero", "informativo", "informativos", "current affairs")
+
+    fun plain(text: String): String {
+        val decomposed = Normalizer.normalize(text, Normalizer.Form.NFKD)
+        val noAccents = decomposed.filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+        return noAccents.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
+    }
+
+    /** "World News Tonight", "Noticiero Univision", or a program the guide files under News. */
+    fun isNews(title: String, categories: List<String>): Boolean {
+        if (plain(title).split(' ').any { it in NEWS_WORDS }) return true
+        return categories.any { raw ->
+            val cat = plain(raw)
+            cat in NEWS_CATEGORIES || cat.split(' ').any { it == "news" || it == "noticias" }
+        }
+    }
+
+    /** sports (a game), news, or event (anything else the Library keeps as an event). */
+    fun kindOf(isGame: Boolean, isNews: Boolean): String = when {
+        isGame -> KIND_SPORTS
+        isNews -> KIND_NEWS
+        else -> KIND_EVENT
+    }
+
+    private val ESPN_ID = Regex("^espn:([a-z0-9-]{1,40}):([a-z0-9.-]{1,40}):([A-Za-z0-9_-]{1,40})$")
+
+    /** A game's Library id "espn:basketball:nba:401" → ("basketball/nba", "401"). */
+    fun espnParts(eventKey: String): Pair<String, String>? {
+        val m = ESPN_ID.matchEntire(eventKey) ?: return null
+        return "${m.groupValues[1]}/${m.groupValues[2]}" to m.groupValues[3]
+    }
+
+    /** "ESPN/ABC", "CBS • NFL+", "FOX, FS1" → each network, in order. */
+    fun networks(broadcast: String?): List<String> =
+        broadcast.orEmpty()
+            .split('•', '/', ',', '|', ';')
+            .map { it.trim() }
+            .filter { it.length in 2..60 }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .take(10)
+
+    /** A game's usual length by sport (the guide's end when it has one; ESPN extends it). */
+    fun usualGameLengthMs(sportPath: String?): Long {
+        val hours = when (sportPath?.lowercase(Locale.ROOT)) {
+            "football" -> 3.5
+            "baseball" -> 3.25
+            "basketball", "hockey" -> 2.75
+            "soccer", "rugby" -> 2.25
+            "mma", "boxing" -> 4.0
+            else -> 3.0
+        }
+        return (hours * 60 * 60 * 1000).toLong()
+    }
+
+    /**
+     * Recording it makes sense: its times are right, it has a channel or teams, and it hasn't ended
+     * (a series' airing that ended still asks for its next ones).
+     */
+    fun recordable(info: DvrEventInfo, nowMs: Long): Boolean =
+        info.title.isNotBlank() &&
+            info.endMs > info.startMs &&
+            info.endMs - info.startMs <= MAX_LENGTH_MS &&
+            (info.endMs > nowMs || (info.series && info.channelName.isNotBlank())) &&
+            (info.channelName.isNotBlank() || (info.kind == KIND_SPORTS && info.teams.isNotEmpty()))
+
+    /** An epoch day (the guide's "first aired") as "yyyyMMdd"; null when not given. */
+    fun airDay(epochDay: Int): String? =
+        if (epochDay <= 0) null else runCatching {
+            java.time.LocalDate.ofEpochDay(epochDay.toLong()).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+        }.getOrNull()
+
+    /**
+     * A program's recording in the Guide: the one with its name ("guide:<channel>:<start>"), or one
+     * on the same channel starting within 10 minutes of it (the recorder's guide may differ a little).
+     */
+    fun recordingForProgram(
+        recordings: List<DvrRecording>,
+        channelId: String,
+        channelName: String,
+        startMs: Long
+    ): DvrRecording? {
+        recordings.firstOrNull { it.eventKey == "guide:$channelId:$startMs" }?.let { return it }
+        val prefix = "guide:$channelId:"
+        val name = plain(channelName)
+        return recordings.firstOrNull { rec ->
+            kotlin.math.abs(rec.startMs - startMs) <= SAME_AIRING_MS &&
+                (rec.eventKey.startsWith(prefix) || (name.isNotEmpty() && plain(rec.channelName) == name))
+        }
+    }
+
+    private const val SAME_AIRING_MS = 10L * 60 * 1000
+
+    fun requestJson(info: DvrEventInfo): JSONObject = JSONObject()
+        .put("event_key", info.eventKey.take(200))
+        .put("kind", info.kind)
+        .put("title", info.title.take(200))
+        .put("subtitle", info.subtitle.take(300))
+        .put("image_url", info.imageUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty())
+        .put("channel_name", info.channelName.take(120))
+        .put("channel_names", JSONArray(info.channelNames.filter { it.isNotBlank() && it != info.channelName }.map { it.take(120) }.take(10)))
+        .put("channel_logo", info.channelLogo?.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty())
+        .put("epg_channel_id", info.epgChannelId.orEmpty().take(200))
+        .put("start_at", Instant.ofEpochMilli(info.startMs).toString())
+        .put("end_at", Instant.ofEpochMilli(info.endMs).toString())
+        .put("espn_event_id", info.espnEventId.orEmpty())
+        .put("espn_league", info.espnLeague.orEmpty())
+        .put("teams", JSONArray(info.teams.filter { it.isNotBlank() }.map { it.take(80) }.take(4)))
+        .put("series", info.series)
+        .put("channel_key", info.channelKey.orEmpty().take(160))
+        .apply {
+            info.airing?.let { a ->
+                put("airing", JSONObject()
+                    .put("episode_title", a.episodeTitle.orEmpty().take(200))
+                    .put("season", a.season.coerceIn(0, 9999))
+                    .put("episode", a.episode.coerceIn(0, 99999))
+                    .put("original_air_day", a.originalAirDay.orEmpty())
+                    .put("description", a.description.orEmpty().take(1000))
+                    .put("is_new", a.isNew)
+                    .put("is_live", a.isLive))
+            }
+        }
+
+    private fun time(value: Any?): Long? {
+        val text = (value as? String)?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(text.replace(' ', 'T')).toInstant().toEpochMilli() }.getOrNull()
+    }
+
+    /** The website's list: how many recordings at once the account has (0: no DVR), and its recordings. */
+    fun parseList(text: String?): Pair<Int, List<DvrRecording>>? {
+        val root = runCatching { JSONObject(text.orEmpty()) }.getOrNull() ?: return null
+        val limit = root.optInt("record_limit", 0)
+        val list = root.optJSONArray("recordings") ?: JSONArray()
+        val out = ArrayList<DvrRecording>(list.length())
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val key = o.optString("event_key").takeIf { it.isNotBlank() } ?: continue
+            val status = DvrStatus.of(o.optString("status")) ?: continue
+            val start = time(o.opt("start_at")) ?: continue
+            val end = time(o.opt("end_at")) ?: continue
+            out += DvrRecording(
+                id = id,
+                eventKey = key,
+                kind = o.optString("kind", KIND_EVENT),
+                title = o.optString("title"),
+                subtitle = o.optString("subtitle"),
+                imageUrl = o.optString("image_url").takeIf { it.isNotBlank() },
+                channelName = o.optString("channel_name"),
+                channelLogo = o.optString("channel_logo").takeIf { it.isNotBlank() },
+                startMs = start,
+                endMs = end,
+                status = status,
+                durationSeconds = o.optLong("duration_seconds", 0L),
+                expiresAtMs = time(o.opt("expires_at")),
+                mine = o.optBoolean("mine", false)
+            )
+        }
+        return limit to out
+    }
+
+    /** The playlist address the website gives for one recording (its own function, HTTPS only). */
+    fun parsePlayUrl(text: String?, functionsBase: String): String? {
+        val url = runCatching { JSONObject(text.orEmpty()).optString("url") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val base = functionsBase.trimEnd('/')
+        return url.takeIf { it.startsWith("https://") && it.startsWith("$base/dvr-play?t=") }
+    }
+}

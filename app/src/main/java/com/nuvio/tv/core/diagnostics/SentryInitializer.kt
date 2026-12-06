@@ -59,7 +59,9 @@ object SentryInitializer {
             options.isAttachScreenshot = false
             options.isAttachViewHierarchy = false
             options.tracesSampleRate = 0.0
-            options.setMaxBreadcrumbs(50)
+            // RCTV (Sentry RCTV-TV-2): 50 notes were the last second of the app's calls on Home: the
+            // pictures decoding before a crash (ImageDecodeNotes) are kept with more room.
+            options.setMaxBreadcrumbs(150)
             options.setIgnoredErrors(droppedIssueText)
             options.setIgnoredTransactions(droppedIssueText)
             options.setTraceOptionsRequests(false)

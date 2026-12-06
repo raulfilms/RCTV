@@ -166,7 +166,14 @@ data class ParsedRelease(
     val audioLanguages: Set<AudioLanguage> = emptySet(),
     val confidence: FieldConfidence = FieldConfidence(),
     /** RCTV: an Extended or Director's Cut version (it plays from the movie's Extras); NONE: the regular one. */
-    val edition: ReleaseEdition = ReleaseEdition.NONE
+    val edition: ReleaseEdition = ReleaseEdition.NONE,
+    /**
+     * RCTV: the episodes the file's own name says it has ("S03E11-E12": 11 and 12), whatever the
+     * addon said it is; empty when its name says none.
+     */
+    val fileEpisodes: List<Int> = emptyList(),
+    /** RCTV: the file's own name says it has both parts ("Part 1 & 2", "Partes 1 y 2"). */
+    val bothParts: Boolean = false
 ) {
     val hasEpisodeInfo: Boolean get() = seasons.isNotEmpty() || episodes.isNotEmpty()
     val sizeGb: Double? get() = sizeBytes?.let { it / BYTES_PER_GB }
@@ -227,6 +234,13 @@ data class NormalizedSource(
     /** From one of the Spanish servers (LatinoDebrid, Addon LATAM). */
     val isSpanishServer: Boolean
         get() = provider.family == ProviderFamily.LATINODEBRID || provider.family == ProviderFamily.LATAM
+
+    /**
+     * RCTV: a source that names a movie by its Spanish title (a Spanish server, AIOStreams' dubbed
+     * setup): found by the movie's id, so another name than the English one can still be it.
+     */
+    val namesInSpanish: Boolean
+        get() = isSpanishServer || (provider.family == ProviderFamily.AIOSTREAMS && provider.variant == ProviderVariant.DUBBED)
 
     /**
      * RCTV (owner's rule): the only sources the Smart Scraper and Auto Stream use. Ready on a debrid
@@ -332,6 +346,11 @@ enum class RejectReason(val removesFromAll: Boolean, val description: String) {
     NOT_CACHED(false, "Not cached on the debrid service"),
     /** RCTV: not the version chosen (Extended, Director's Cut) in the movie's Extras. */
     WRONG_EDITION(true, "Another version of the movie"),
+    /**
+     * RCTV (owner's rule): a two-part episode's both parts in one file (bigger, and out of step with
+     * the episode list): left out while there's a file with this episode alone.
+     */
+    BOTH_PARTS(true, "Both parts of a two-part episode in one file"),
     FILTERED(false, "Outside the chosen filters")
 }
 

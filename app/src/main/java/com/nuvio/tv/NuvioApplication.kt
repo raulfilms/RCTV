@@ -96,16 +96,28 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    /**
+     * RCTV (owner, the Shield): the helper process's crash recorder starts here, before anything
+     * else in that process (its start-up crashed with nothing kept: the recorder started later).
+     */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        if (isSpeechProcess()) com.nuvio.tv.core.diagnostics.CrashLog.installForHelper(base)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // RCTV: the subtitle sync's sound reader runs in a process of its own (":speech"); none of
-        // the app's start-up (crash screen, memory guard, channels, plugins) belongs there.
-        if (isSpeechProcess()) {
-            // Its crash kept for bug reports (it never closes the app).
-            com.nuvio.tv.core.diagnostics.CrashLog.installForHelper(this)
-            return
-        }
+        // the app's start-up (crash screen, memory guard, channels, plugins) belongs there. Its
+        // crash is kept for bug reports (it never closes the app): see attachBaseContext.
+        if (isSpeechProcess()) return
         SentryInitializer.start(this, sentrySettingsDataStore)
+        // RCTV (owner: trailers stopping and going on the Mi Box): a TV with 2 GB or less takes
+        // YouTube's fast (60 fps) pictures at 720p.
+        com.nuvio.tv.data.trailer.InAppYouTubeExtractor.smallTv = runCatching {
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem <= 2048L * 1024 * 1024
+        }.getOrDefault(false)
         // RCTV (owner): Firebase (crashes, bug reports, how the app is used), when the build has it.
         com.nuvio.tv.core.diagnostics.FirebaseDiagnostics.start(this, sentrySettingsDataStore)
         // RCTV: a crash's error is kept and shown the next time the app opens.
@@ -241,6 +253,24 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 // RCTV (MEM-09): image work, for what was going on while native memory grew.
                 override fun decodeStart(request: coil3.request.ImageRequest, decoder: coil3.decode.Decoder, options: coil3.request.Options) {
                     com.nuvio.tv.core.diagnostics.NativeMemoryGuard.touch("images")
+                    // RCTV (Sentry RCTV-TV-2, a crash inside Android's picture decoder on the Mi
+                    // Box): which picture is decoding, so a next crash says which (never its address).
+                    com.nuvio.tv.core.diagnostics.ImageDecodeNotes.decoding(
+                        key = request,
+                        data = request.data,
+                        decoderName = decoder.javaClass.simpleName,
+                        width = (options.size.width as? coil3.size.Dimension.Pixels)?.px,
+                        height = (options.size.height as? coil3.size.Dimension.Pixels)?.px
+                    )
+                }
+
+                override fun decodeEnd(
+                    request: coil3.request.ImageRequest,
+                    decoder: coil3.decode.Decoder,
+                    options: coil3.request.Options,
+                    result: coil3.decode.DecodeResult?
+                ) {
+                    com.nuvio.tv.core.diagnostics.ImageDecodeNotes.decoded(request)
                 }
 
                 override fun transformStart(request: coil3.request.ImageRequest, input: android.graphics.Bitmap) {

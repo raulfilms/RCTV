@@ -320,6 +320,11 @@ class PlayerViewModel @Inject constructor(
         controller.attachMpvView(view)
     }
 
+    /** Sentry RCTV-TV-3: libmpv couldn't load on this TV right now: back to ExoPlayer. */
+    fun onMpvUnavailable() {
+        controller.onMpvUnavailableAtScreen()
+    }
+
     fun pauseForLifecycle() {
         controller.pauseForLifecycle()
     }

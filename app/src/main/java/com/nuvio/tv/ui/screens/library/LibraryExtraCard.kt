@@ -59,6 +59,8 @@ internal fun LibraryExtraCard(
     logos: List<String>,
     /** A saved game: when it starts shows under its name (LIVE when it's on). */
     event: SportsEvent? = null,
+    /** RCTV Cloud DVR: its recording ("● REC" while it's recorded, then "Recorded"). */
+    recording: com.nuvio.tv.data.dvr.DvrRecording? = null,
     width: Dp,
     height: Dp,
     cornerRadius: Dp,
@@ -142,7 +144,8 @@ internal fun LibraryExtraCard(
             // A game: its day and start time ("Tomorrow, 7:30 PM"), so it's clear when it's on.
             val start = event?.startTimeMs
             if (event != null && start != null) {
-                val live = event.isLiveAt(System.currentTimeMillis())
+                val dvrLabel = recording?.let { dvrBadgeLabel(it.status) }
+                val live = dvrLabel == null && event.isLiveAt(System.currentTimeMillis())
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -150,6 +153,16 @@ internal fun LibraryExtraCard(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (dvrLabel != null) {
+                        Text(
+                            text = dvrLabel,
+                            color = if (recording?.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) LiveRed else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(text = "  •  ", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1)
+                    }
                     if (live) {
                         Text(
                             text = stringResource(R.string.sports_live).uppercase(),
@@ -180,6 +193,15 @@ internal fun LibraryExtraCard(
 }
 
 private val LiveRed = Color(0xFFFF453A)
+
+/** RCTV Cloud DVR: what the card says about its recording. */
+@Composable
+private fun dvrBadgeLabel(status: com.nuvio.tv.data.dvr.DvrStatus): String = when (status) {
+    com.nuvio.tv.data.dvr.DvrStatus.RECORDING -> "● " + stringResource(R.string.dvr_badge_recording)
+    com.nuvio.tv.data.dvr.DvrStatus.RECORDED -> stringResource(R.string.dvr_badge_recorded)
+    com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED -> stringResource(R.string.dvr_badge_scheduled)
+    com.nuvio.tv.data.dvr.DvrStatus.FAILED -> stringResource(R.string.dvr_badge_failed)
+}
 
 @Composable
 private fun ExtraLogo(url: String, name: String, modifier: Modifier) {

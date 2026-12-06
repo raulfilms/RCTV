@@ -301,7 +301,10 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             val wasRememberingAudioDelayPerDevice = rememberAudioDelayPerDeviceEnabled
             rememberAudioDelayPerDeviceEnabled = settings.rememberAudioDelayPerDevice
             val resolvedInternalPlayerEngine =
-                runtimeInternalPlayerEngineOverride ?: resolvedAutoPlayerEngine ?: settings.internalPlayerEngine
+                runtimeInternalPlayerEngineOverride ?: resolvedAutoPlayerEngine
+                    // RCTV Cloud DVR: a recording stays in ExoPlayer (see initialization).
+                    ?: (if (isDvrPlayback) InternalPlayerEngine.EXOPLAYER else null)
+                    ?: settings.internalPlayerEngine
             val resolvedAudioAmplificationDb = when {
                 !hasInitializedAudioAmplificationForSession -> {
                     hasInitializedAudioAmplificationForSession = true
@@ -483,8 +486,9 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             }
 
             if (!skipIntroEnabled) {
-                if (skipIntervals.isNotEmpty() || _uiState.value.activeSkipInterval != null) {
+                if (skipIntervals.isNotEmpty() || movieSkipTimes.isNotEmpty() || _uiState.value.activeSkipInterval != null) {
                     skipIntervals = emptyList()
+                    movieSkipTimes = emptyList()
                     skipIntroFetchedKey = null
                     autoSkippedIntervalKeys.clear()
                     _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
@@ -501,13 +505,16 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
 
 internal fun PlayerRuntimeController.loadSavedProgressFor(season: Int?, episode: Int?) {
     val isCloudLibraryPlayback = contentType.equals("cloud", ignoreCase = true)
+    val isDvr = isDvrPlayback
     val progressContentId = contentId
-    if (!isCloudLibraryPlayback && progressContentId == null) return
+    if (!isCloudLibraryPlayback && !isDvr && progressContentId == null) return
 
     scope.launch {
         pendingResumeProgress = null
         val progress = if (isCloudLibraryPlayback) {
             loadCloudLibraryResumeProgress()
+        } else if (isDvr) {
+            loadDvrResumeProgress()
         } else if (season != null && episode != null) {
             watchProgressRepository.getEpisodeProgress(
                 progressContentId!!,
@@ -551,12 +558,15 @@ internal fun PlayerRuntimeController.loadSavedProgressFor(season: Int?, episode:
  */
 internal suspend fun PlayerRuntimeController.loadSavedProgressSuspend(season: Int?, episode: Int?) {
     val isCloudLibraryPlayback = contentType.equals("cloud", ignoreCase = true)
+    val isDvr = isDvrPlayback
     val progressContentId = contentId
-    if (!isCloudLibraryPlayback && progressContentId == null) return
+    if (!isCloudLibraryPlayback && !isDvr && progressContentId == null) return
 
     pendingResumeProgress = null
     val progress = if (isCloudLibraryPlayback) {
         loadCloudLibraryResumeProgress()
+    } else if (isDvr) {
+        loadDvrResumeProgress()
     } else if (season != null && episode != null) {
         watchProgressRepository.getEpisodeProgress(
             progressContentId!!,
@@ -617,9 +627,16 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
         scope.launch {
-            skipIntervals = withTimeoutOrNull(15_000L) {
+            val fetched = withTimeoutOrNull(15_000L) {
                 skipIntroRepository.getMovieSkipIntervals(id, effectiveId)
             } ?: emptyList()
+            // RCTV (owner, Gladiator's longer cut): used once this file's length shows they fit it.
+            movieRuntimeMinutes = runtimeMinutesOf(
+                metaRepository.getCachedMeta("movie", id)?.runtime
+                    ?: metaRepository.getCachedMeta("movie", effectiveId.substringBefore(':'))?.runtime
+            )
+            skipIntervals = emptyList()
+            movieSkipTimes = fetched
         }
         return
     }

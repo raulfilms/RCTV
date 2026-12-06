@@ -27,6 +27,8 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     startPositionMs: Long = 0L
 ) {
     liveChannelSwitchJob?.cancel()
+    // RCTV ("Cambio sin pausa"): another channel: nothing of the last one's handover kept.
+    LiveHandover.reset()
     liveRecordingPlayback = recording
     val startAtMs = if (recording) startPositionMs.coerceAtLeast(0L) else 0L
     liveChannelSwitchJob = null
@@ -47,7 +49,9 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     errorRetryJob = null
     stopLiveTvWatchdog()
 
-    val request = PlayerMediaSourceFactory.normalizePlaybackRequest(url, emptyMap())
+    // RCTV (owner): a channel opens its version that has stopped least on this TV (not a recording).
+    val channelUrl = if (recording) url else com.nuvio.tv.ui.screens.livetv.LiveVersionScores.pick(context, url)
+    val request = PlayerMediaSourceFactory.normalizePlaybackRequest(channelUrl, emptyMap())
     currentStreamUrl = request.url
     currentHeaders = request.headers
     currentFilename = null

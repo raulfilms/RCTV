@@ -533,6 +533,7 @@ fun LibraryScreen(
                         entry = item,
                         logos = uiState.extraLogos[focusKey].orEmpty(),
                         event = uiState.extraEvents[focusKey],
+                        recording = uiState.extraRecordings[focusKey],
                         width = if (verticalGrid) posterCardStyle.width else com.nuvio.tv.ui.components.AppleLandscapeCardWidth,
                         height = if (verticalGrid) posterCardStyle.height else com.nuvio.tv.ui.components.AppleLandscapeCardHeight,
                         cornerRadius = posterCardStyle.cornerRadius,
@@ -540,8 +541,13 @@ fun LibraryScreen(
                         onFocused = { lastFocusedPosterKey = focusKey },
                         onClick = {
                             lastFocusedPosterKey = focusKey
-                            val liveGame = viewModel.liveGameOf(item)
-                            if (liveGame != null) onPlayLiveGame(liveGame) else viewModel.extraRoute(item)?.let(onOpenRoute)
+                            // RCTV Cloud DVR: being recorded or recorded, it plays its recording from the start.
+                            if (viewModel.playableRecordingOf(item) != null) {
+                                viewModel.playRecording(item, onOpenRoute)
+                            } else {
+                                val liveGame = viewModel.liveGameOf(item)
+                                if (liveGame != null) onPlayLiveGame(liveGame) else viewModel.extraRoute(item)?.let(onOpenRoute)
+                            }
                         },
                         onLongPress = {
                             lastFocusedPosterKey = focusKey

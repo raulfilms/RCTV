@@ -37,7 +37,9 @@ enum class LiveEventResult { ADDED, ALREADY_IN_LIBRARY, FAILED }
 class LiveEventLibrary @Inject constructor(
     private val espnClient: EspnSportsClient,
     private val libraryPreferences: LibraryPreferences,
-    private val sportsLibraryStore: SportsLibraryStore
+    private val sportsLibraryStore: SportsLibraryStore,
+    /** RCTV Cloud DVR: what's added here is recorded (a game, news, an event) with its channel and times. */
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr
 ) {
     /** A league's games around a day ("league|day"), for a few minutes. */
     private val fixturesCache = ConcurrentHashMap<String, Pair<Long, List<SportsEvent>>>()
@@ -97,12 +99,23 @@ class LiveEventLibrary @Inject constructor(
         return events.takeIf { System.currentTimeMillis() - savedAt < CACHE_MS }
     }
 
-    /** The game saved to the Library (its details kept for the Library's card). */
-    suspend fun addGame(event: SportsEvent): LiveEventResult = save(event.toSavedLibraryItem(), event)
+    /**
+     * The game saved to the Library (its details kept for the Library's card). From the Guide
+     * ([channel] and [program]), it's recorded from that channel.
+     */
+    suspend fun addGame(
+        event: SportsEvent,
+        channel: LiveTvChannel? = null,
+        program: EpgProgram? = null
+    ): LiveEventResult {
+        if (channel != null && program != null) cloudDvr.noteGuideGame(event, channel, program)
+        return save(event.toSavedLibraryItem(), event)
+    }
 
     /** The guide program itself saved to the Library's Events. */
     suspend fun addProgram(channel: LiveTvChannel, program: EpgProgram): LiveEventResult {
         val event = programEvent(channel, program)
+        cloudDvr.noteGuideProgram(event.id, event.name, channel, program, isGame = looksLikeGame(program))
         val item = SavedLibraryItem(
             id = event.id,
             type = SPORTS_EVENT_LIBRARY_TYPE,
@@ -121,6 +134,8 @@ class LiveEventLibrary @Inject constructor(
 
     private suspend fun save(item: SavedLibraryItem, event: SportsEvent): LiveEventResult = try {
         if (libraryPreferences.isInLibrary(item.id, SPORTS_EVENT_LIBRARY_TYPE).first()) {
+            // Already there: its recording is asked for again (it may not have been yet).
+            cloudDvr.requestAgain(item.id)
             LiveEventResult.ALREADY_IN_LIBRARY
         } else {
             sportsLibraryStore.rememberEvent(event)

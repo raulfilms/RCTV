@@ -490,6 +490,16 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
+    // RCTV (owner, Gladiator): a movie's credit times count only while they fit this file (another
+    // source of the same movie can be another cut).
+    if (movieSkipTimes.isNotEmpty() && skipIntroEnabled) {
+        val fitting = if (movieSkipTimesFit(movieSkipTimes, currentPlaybackDurationMs(), movieRuntimeMinutes)) {
+            movieSkipTimes
+        } else {
+            emptyList()
+        }
+        if (skipIntervals != fitting) skipIntervals = fitting
+    }
     if (skipIntervals.isEmpty()) {
         if (_uiState.value.activeSkipInterval != null) {
             _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }

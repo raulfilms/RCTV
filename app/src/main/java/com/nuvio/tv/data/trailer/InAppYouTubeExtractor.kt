@@ -34,6 +34,8 @@ private const val PREFERRED_SEPARATE_CLIENT = "visionos"
 private const val MAX_SMOOTH_VIDEO_HEIGHT = 1080
 /** RCTV: AV1 only when nothing else reaches this. */
 private const val AV1_ONLY_UNDER_HEIGHT = 720
+/** RCTV: on a TV with 2 GB or less, the biggest picture faster than 30 fps. */
+private const val SMALL_TV_FAST_MAX_HEIGHT = 720
 private const val CODEC_AVC = "avc"
 private const val CODEC_VP9 = "vp9"
 private const val CODEC_AV1 = "av1"
@@ -182,6 +184,13 @@ class InAppYouTubeExtractor @Inject constructor() {
     companion object {
         /** How long cached visitor_data stays valid before a proactive refresh. */
         private const val CONFIG_TTL_MS = 3 * 60 * 60 * 1000L // 3 hours
+
+        /**
+         * RCTV (owner: some trailers stuttered on the Mi Box, stopping and going): a TV with 2 GB
+         * or less; set as the app starts. There a picture faster than 30 fps is taken at most at
+         * [SMALL_TV_FAST_MAX_HEIGHT] (a 1080p 60 fps trailer drawn in a page was too much for it).
+         */
+        @Volatile var smallTv: Boolean = false
     }
 
     /**
@@ -774,11 +783,14 @@ class InAppYouTubeExtractor @Inject constructor() {
      * first; then the biggest picture, the smoothest (60 fps) and H.264, then VP9; AV1 (decoded in
      * software on most boxes) only when there's nothing else from 720p up.
      */
-    internal fun pickSmoothVideo(items: List<StreamCandidate>, clientKey: String): StreamCandidate? {
+    internal fun pickSmoothVideo(items: List<StreamCandidate>, clientKey: String, smallTv: Boolean = InAppYouTubeExtractor.smallTv): StreamCandidate? {
         val pool = items.filter { it.client == clientKey }.ifEmpty { items }
         if (pool.isEmpty()) return null
         val fitting = pool.filter { it.height in 1..MAX_SMOOTH_VIDEO_HEIGHT }
             .ifEmpty { listOf(pool.minBy { if (it.height > 0) it.height else Int.MAX_VALUE }) }
+            // RCTV (owner, the Mi Box): a fast picture (above 30 fps) at most 720p there; a 24 or
+            // 30 fps trailer keeps its 1080p.
+            .let { all -> if (smallTv) all.filter { it.fps <= 30 || it.height <= SMALL_TV_FAST_MAX_HEIGHT }.ifEmpty { all } else all }
         val bestOtherThanAv1 = fitting.filter { it.codec != CODEC_AV1 }.maxOfOrNull { it.height } ?: 0
         val usable = if (bestOtherThanAv1 >= AV1_ONLY_UNDER_HEIGHT) fitting.filter { it.codec != CODEC_AV1 } else fitting
         return usable.sortedWith(

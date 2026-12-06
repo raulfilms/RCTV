@@ -117,9 +117,12 @@ class AutoStreamLongMovieTest {
             ).map(SourceProviderAdapters::normalize),
             darkKnight
         )
-        assertEquals(listOf("tdk", "batman-tdk"), hashes(dark))
+        // RCTV (owner, 2-dec-2026: "The Beast" played "Heart of the Beast"): words before the
+        // title are another title too, even of its year; only "The Dark Knight" plays on its own.
+        assertEquals(listOf("tdk"), hashes(dark))
         assertEquals(AutoStreamReject.WRONG_CONTENT, reason(dark, "rises"))
         assertEquals(AutoStreamReject.WRONG_CONTENT, reason(dark, "rises-2012"))
+        assertEquals(AutoStreamReject.WRONG_CONTENT, reason(dark, "batman-tdk"))
 
         // Vol. 2 (2004) is a year off Vol. 1 (2003): not Vol. 1.
         val killBill = SmartSourceRequest(title = "Kill Bill: Vol. 1", year = 2003, isSeries = false, runtimeMinutes = 111)

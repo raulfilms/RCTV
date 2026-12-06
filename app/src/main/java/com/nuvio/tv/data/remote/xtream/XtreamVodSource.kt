@@ -80,12 +80,21 @@ class XtreamVodSource @Inject constructor(
             if (playbackActive() && !isFresh(login)) return@withContext emptyList()
             if (!ensureIndex(login)) return@withContext emptyList()
             val named = tmdbId?.toIntOrNull()?.let { namesOf(it, isSeries) }
+            // RCTV (owner's rule: "The Beast" never plays "Heart of the Beast"): a movie without its
+            // name to check it by isn't looked for.
+            if (!isSeries && named == null) return@withContext emptyList()
             val keys = named?.keys.orEmpty()
+            val seriesKeys = keys.map { withoutThe(it) }.toSet()
             val year = named?.year
             val matches = scan(if (isSeries) KIND_SERIES else KIND_MOVIE) { entry ->
-                (tmdbId != null && entry.tmdb == tmdbId) ||
-                    (imdbId != null && entry.imdb.equals(imdbId, ignoreCase = true)) ||
-                    (entry.key in keys && (year == null || entry.year == null || kotlin.math.abs(entry.year - year) <= 1))
+                val byId = (tmdbId != null && entry.tmdb == tmdbId) ||
+                    (imdbId != null && entry.imdb.equals(imdbId, ignoreCase = true))
+                if (isSeries) {
+                    byId || (withoutThe(entry.key) in seriesKeys &&
+                        (year == null || entry.year == null || kotlin.math.abs(entry.year - year) <= 1))
+                } else {
+                    isTheMovie(entry.key, entry.year, byId, keys, year)
+                }
             }.filter { it.english }
                 .sortedByDescending { qualityRank(it.quality) }
             if (matches.isEmpty()) return@withContext emptyList()
@@ -115,6 +124,22 @@ class XtreamVodSource @Inject constructor(
         }
 
     private class Named(val title: String, val keys: Set<String>, val year: Int?)
+
+    /**
+     * RCTV (owner's rule: "The Beast" is The Beast, never "Heart of the Beast", never "Beast"): an
+     * IPTV movie is the one asked for only when its name is this one's word for word, articles
+     * included ([keys]), whatever ids the IPTV gives it (an IPTV's ids are often another movie's
+     * of a like name). Its year is this one's, or a year apart (a release's year in another country)
+     * when the IPTV also gives this movie's id; without a year, only when it gives the id.
+     */
+    private fun isTheMovie(key: String, entryYear: Int?, byId: Boolean, keys: Set<String>, year: Int?): Boolean {
+        if (key !in keys) return false
+        return when {
+            entryYear == null || year == null -> byId
+            entryYear == year -> true
+            else -> byId && kotlin.math.abs(entryYear - year) <= 1
+        }
+    }
 
     /** The title's English names (and original) and year, from TMDB. */
     private suspend fun namesOf(tmdbId: Int, isSeries: Boolean): Named? = try {
@@ -286,7 +311,8 @@ class XtreamVodSource @Inject constructor(
     companion object {
         private const val TAG = "XtreamVod"
         private const val INDEX_FILE = "iptv_vod_catalog.tsv"
-        private const val HEADER = "#rctv-iptv-vod-1"
+        /** "-2": names keep their "The" (the file of "-1" is made again). */
+        private const val HEADER = "#rctv-iptv-vod-2"
         private const val KIND_MOVIE = "M\t"
         private const val KIND_SERIES = "S\t"
         private const val KEEP_MS = 24L * 60 * 60 * 1000
@@ -361,7 +387,10 @@ class XtreamVodSource @Inject constructor(
             return Cleaned(text.trim().trim('-', '|', ':', ' '), year, quality, english)
         }
 
-        /** A name made comparable: no accents, case or signs, "&" as "and", no leading "The". */
+        /**
+         * A name made comparable: no accents, case or signs, "&" as "and", numbers as digits ("Part
+         * One" / "Part II" as "part 1" / "part 2"). RCTV: its "The" stays ("Beast" isn't "The Beast").
+         */
         internal fun keyOf(name: String): String {
             val plain = Normalizer.normalize(name, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
             return plain.lowercase(Locale.ROOT)
@@ -369,9 +398,18 @@ class XtreamVodSource @Inject constructor(
                 .replace("&", " and ")
                 .replace(Regex("[^a-z0-9]+"), " ")
                 .trim()
-                .removePrefix("the ")
-                .trim()
+                .split(' ')
+                .filter { it.isNotEmpty() }
+                .joinToString(" ") { NUMBERS[it] ?: it }
         }
+
+        /** A series' name as it was compared before: without its leading "The". */
+        private fun withoutThe(key: String): String = key.removePrefix("the ").trim()
+
+        private val NUMBERS = mapOf(
+            "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
+            "ii" to "2", "iii" to "3", "iv" to "4", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9"
+        )
 
         private fun qualityRank(quality: String?): Int = when (quality) {
             "4K" -> 3

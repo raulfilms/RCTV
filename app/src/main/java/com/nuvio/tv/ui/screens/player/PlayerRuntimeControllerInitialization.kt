@@ -228,6 +228,20 @@ internal fun PlayerRuntimeController.initializePlayer(
             if (effectiveInternalPlayerEngine == InternalPlayerEngine.AUTO) {
                 effectiveInternalPlayerEngine = resolveAutoInternalPlayerEngine()
             }
+            // RCTV Cloud DVR: a recording plays in ExoPlayer, which can go back and forward in one
+            // that's still being recorded.
+            if (isDvrPlayback && overrideInternalPlayerEngine == null) {
+                effectiveInternalPlayerEngine = InternalPlayerEngine.EXOPLAYER
+            }
+            // Sentry RCTV-TV-3: libmpv that can't load (no room left on a 32-bit TV) never closes the
+            // app: ExoPlayer plays instead.
+            if (effectiveInternalPlayerEngine == InternalPlayerEngine.MVP_PLAYER &&
+                !com.nuvio.tv.core.player.MpvNative.isAvailable()
+            ) {
+                Log.w(PlayerRuntimeController.TAG, "libmpv can't load on this device now; staying on ExoPlayer")
+                effectiveInternalPlayerEngine = InternalPlayerEngine.EXOPLAYER
+            }
+            preloadMpvEarlyIfNeeded()
             runtimeInternalPlayerEngineOverride = overrideInternalPlayerEngine
             if (overrideInternalPlayerEngine == null && playerSettings.internalPlayerEngine == InternalPlayerEngine.AUTO) {
                 resolvedAutoPlayerEngine = effectiveInternalPlayerEngine
@@ -615,6 +629,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             }
             // RCTV: a live stream never touches the disk cache nor split connections.
             mediaSourceFactory.liveStream = liveTv
+            mediaSourceFactory.dvrRecording = isDvrPlayback
             if (liveTv) {
                 mediaSourceFactory.useParallelConnections = false
                 mediaSourceFactory.vodCacheEnabled = false
@@ -1516,6 +1531,17 @@ internal fun PlayerRuntimeController.initializePlayer(
                             )
                             return
                         }
+                        // RCTV (owner): a live channel that can't be reached any more (out of tries, or
+                        // "not found"): a game's next channel, else the provider's list is read again
+                        // first, it may have changed it.
+                        if (isLiveTvStreamNow() &&
+                            (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                                error.errorCode in 2000..2999 ||
+                                error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) &&
+                            (switchToNextGameChannel("error ${error.errorCodeName}") || tryChannelFromNewList())
+                        ) {
+                            return
+                        }
 
                         // Error handlers: DV codec failures, audio decoder issues, codec state errors.
                         if (error.isDolbyVisionDecoderFailure() && !isMapDv7ToHevcActiveForCurrentPlayback) {
@@ -1733,6 +1759,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         // armed by a short placeholder ENDED or residual post-play state.
                         cancelNextEpisodeAutoPlayOnFatalError()
                         val canSwitchToMpvOnFatal = currentInternalPlayerEngine != InternalPlayerEngine.MVP_PLAYER &&
+                            !com.nuvio.tv.core.player.MpvNative.knownUnavailable &&
                             (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                              error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
                              error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
@@ -2950,3 +2977,18 @@ private fun PlayerView.videoBoundsFraction(aspectRatio: Float): RectF? {
         top + frameHeight / viewHeight,
     )
 }
+
+/**
+ * Sentry RCTV-TV-3: on a 32-bit TV, libmpv is loaded a few seconds after the first video starts (on
+ * a background thread), while the app still has room for it; later (after hours) it may not fit.
+ */
+internal fun PlayerRuntimeController.preloadMpvEarlyIfNeeded() {
+    val mpv = com.nuvio.tv.core.player.MpvNative
+    if (!mpv.loadEarly || mpv.tried) return
+    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        delay(MPV_EARLY_LOAD_DELAY_MS)
+        mpv.isAvailable()
+    }
+}
+
+private const val MPV_EARLY_LOAD_DELAY_MS = 12_000L

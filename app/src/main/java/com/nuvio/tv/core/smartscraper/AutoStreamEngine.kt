@@ -8,6 +8,8 @@ import kotlin.math.ceil
 /** Why a stream can't be Auto Stream's choice (spec §3), in the order the rules are checked. */
 enum class AutoStreamReject(val description: String) {
     WRONG_CONTENT("Wrong title, year, season or episode"),
+    /** RCTV (owner's rule): both parts of a two-part episode in one file. */
+    BOTH_PARTS("Both parts of a two-part episode in one file"),
     EPISODE_NOT_IDENTIFIED("Its episode isn't identified (a whole season, or an episode with no season)"),
     NOT_PLAYABLE("Not playable here"),
     LOW_QUALITY_SOURCE("CAM/TS/TC/SCR release"),
@@ -185,7 +187,7 @@ object AutoStreamEngine {
         canVerifySize: Boolean = false
     ): AutoStreamResult {
         if (sources.isEmpty()) return AutoStreamResult.EMPTY
-        val judged = sources.map { SmartScoreEngine.judge(it, request, context) }
+        val judged = SmartScoreEngine.bothPartsOnlyWhenAlone(sources.map { SmartScoreEngine.judge(it, request, context) })
         val main = rankJudged(judged, request, context, AutoStreamPool.MAIN, canVerifySize)
         if (!spanishFirst(request)) return main
         // RCTV (until Phase 3): Spanish chosen for a title in another language: a Spanish stream
@@ -209,7 +211,10 @@ object AutoStreamEngine {
         canVerifySize: Boolean = false
     ): AutoStreamResult {
         if (sources.isEmpty()) return AutoStreamResult.EMPTY
-        return rankJudged(sources.map { SmartScoreEngine.judge(it, request, context) }, request, context, pool, canVerifySize)
+        return rankJudged(
+            SmartScoreEngine.bothPartsOnlyWhenAlone(sources.map { SmartScoreEngine.judge(it, request, context) }),
+            request, context, pool, canVerifySize
+        )
     }
 
     /**
@@ -270,6 +275,7 @@ object AutoStreamEngine {
         pool: AutoStreamPool = AutoStreamPool.MAIN,
         canVerifySize: Boolean = false
     ): AutoStreamReject? {
+        if (scored.rejection == RejectReason.BOTH_PARTS) return AutoStreamReject.BOTH_PARTS
         if (scored.rejection in WRONG_CONTENT) return AutoStreamReject.WRONG_CONTENT
         val source = scored.source
         val release = scored.release
@@ -550,8 +556,7 @@ object AutoStreamEngine {
     ): List<ScoredSource> {
         if (sources.isEmpty()) return emptyList()
         val config = context.config.autoStream
-        val playable = sources
-            .map { SmartScoreEngine.judge(it, request, context) }
+        val playable = SmartScoreEngine.bothPartsOnlyWhenAlone(sources.map { SmartScoreEngine.judge(it, request, context) })
             .filter { it.rejection?.removesFromAll != true }
             // RCTV (owner's rule): only what plays at once on a debrid service, and the Spanish servers.
             .filter { it.source.isInstantOrSpanishServer }

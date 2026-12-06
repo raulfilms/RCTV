@@ -94,6 +94,8 @@ fun LiveTvScreen(
      * [fromBeginning]) or "Watch VOD" (later).
      */
     onWatchVod: (target: com.nuvio.tv.data.livetv.LiveVodTarget, fromBeginning: Boolean) -> Unit = { _, _ -> },
+    /** RCTV Cloud DVR: opens a route (a recording in the player: "Start from beginning"). */
+    onOpenRoute: (String) -> Unit = {},
     showBuiltInHeader: Boolean = true
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -292,6 +294,11 @@ fun LiveTvScreen(
         val selectedChannel = uiState.selectedProgramChannel
         if (selectedProgram != null && selectedChannel != null) {
             val programTmdb by viewModel.programDetailsTmdb.collectAsState()
+            // RCTV Cloud DVR: its recording (being recorded or recorded), kept current.
+            val dvrRecordings by viewModel.dvrRecordings.collectAsState()
+            val programRecording = remember(dvrRecordings, selectedChannel, selectedProgram) {
+                viewModel.playableRecordingFor(selectedChannel, selectedProgram)
+            }
             LiveTvProgramDetailsOverlay(
                 channel = selectedChannel,
                 program = selectedProgram,
@@ -336,7 +343,9 @@ fun LiveTvScreen(
                     })
                 },
                 // RCTV: what's on now (chosen in the guide): only "Watch Live" and "Watch From Beginning".
-                liveChoice = true
+                liveChoice = true,
+                recording = programRecording,
+                onPlayRecording = programRecording?.let { rec -> { viewModel.playRecordingFromBeginning(rec, onOpenRoute) } }
             )
         }
     }

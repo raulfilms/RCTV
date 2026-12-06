@@ -166,6 +166,8 @@ sealed class Screen(val route: String) {
     data object Discover : Screen("discover")
     /** Menu "Movies & TV": the very same page as Home, on Home's own data. */
     data object MoviesTv : Screen("movies_tv")
+    /** RCTV (owner): menu "What to Watch?": the roulette that picks something not seen yet. */
+    data object WhatToWatch : Screen("what_to_watch")
     data object Library : Screen("library")
     data object LiveTv : Screen("live_tv")
     data object IptvSources : Screen("iptv_sources")

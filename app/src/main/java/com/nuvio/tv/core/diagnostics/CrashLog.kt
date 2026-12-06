@@ -64,8 +64,10 @@ object CrashLog {
      * without it), so it's never shown as the app closing.
      */
     fun installForHelper(context: Context) {
-        val appContext = context.applicationContext
-        helperFilesDir = appContext.filesDir
+        // Called as the process starts (attachBaseContext): there's no application context yet.
+        helperFilesDir = (context.applicationContext ?: context).filesDir
+        if (helperInstalled) return
+        helperInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             writeHelperError(thread.name, error, caught = false)
@@ -75,6 +77,21 @@ object CrashLog {
 
     @Volatile
     private var helperFilesDir: File? = null
+
+    @Volatile
+    private var helperInstalled = false
+
+    /**
+     * RCTV (owner, the Shield, right after installing a new version): an update closes every part
+     * of the app to replace it, and a helper closing then isn't an error of the app.
+     */
+    private fun closedByUpdate(context: Context, atMs: Long): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        val updatedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        atMs in (updatedAt - UPDATE_WINDOW_BEFORE_MS)..(updatedAt + UPDATE_WINDOW_AFTER_MS)
+    }.getOrDefault(false)
+    private const val UPDATE_WINDOW_BEFORE_MS = 2 * 60_000L
+    private const val UPDATE_WINDOW_AFTER_MS = 60_000L
 
     /**
      * RCTV: a serious error (out of memory...) the helper caught and went on after: kept like its
@@ -165,6 +182,7 @@ object CrashLog {
         if (file.exists() && file.lastModified() > shownAt) {
             prefs.edit().putLong(HELPER_SHOWN_KEY, file.lastModified()).apply()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) markHelperExitsSeen(appContext)
+            if (closedByUpdate(appContext, file.lastModified())) return@runCatching null
             return@runCatching file.readText().takeIf { it.isNotBlank() }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@runCatching null
@@ -174,7 +192,9 @@ object CrashLog {
             .filter { it.timestamp > seen && it.processName != null && it.processName != appContext.packageName }
         if (exits.isEmpty()) return@runCatching null
         prefs.edit().putLong(HELPER_EXIT_KEY, exits.maxOf { it.timestamp }).apply()
-        exits.sortedByDescending { it.timestamp }.firstOrNull { it.isAbnormal() }?.let { describe(it) }
+        exits.sortedByDescending { it.timestamp }
+            .firstOrNull { it.isAbnormal() && !closedByUpdate(appContext, it.timestamp) }
+            ?.let { describe(it) }
     }.getOrNull()
 
     private fun markHelperExitsSeen(appContext: Context) {

@@ -38,6 +38,12 @@ internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError
         InternalPlayerEngine.MVP_PLAYER -> InternalPlayerEngine.EXOPLAYER
         InternalPlayerEngine.AUTO -> if (mpvView != null) InternalPlayerEngine.EXOPLAYER else InternalPlayerEngine.MVP_PLAYER
     }
+    // Sentry RCTV-TV-3: libmpv that can't load (no room on a 32-bit TV): no switch; ExoPlayer's
+    // error stays (the app never closes).
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && !com.nuvio.tv.core.player.MpvNative.isAvailable()) {
+        Log.w(PlayerRuntimeController.TAG, "Startup failover to libmpv skipped: it can't load now")
+        return false
+    }
     beginSwitchTraceSession(reason = "startup-failover", targetEngine = targetEngine)
     logSwitchTrace(
         stage = "startup-failover-trigger",
@@ -83,6 +89,11 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
     reason: String = "manual-switch"
 ) {
     if (currentStreamUrl.isBlank()) return
+    // Sentry RCTV-TV-3: libmpv that can't load stays off; the viewer is told (the app never closes).
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && !com.nuvio.tv.core.player.MpvNative.isAvailable()) {
+        showMpvUnavailableInfo()
+        return
+    }
 
     beginSwitchTraceSession(reason = reason, targetEngine = targetEngine)
     val targetEngineLabel = targetEngineLabel(targetEngine)
@@ -885,4 +896,47 @@ private fun PlayerRuntimeController.describeRememberedTrackForLog(
     return "lang=${selection.language} name=${selection.name} trackId=${selection.trackId} " +
         "indexHint=${selection.indexHint} languageIndexHint=${selection.languageIndexHint} " +
         "forcedHint=${selection.isForcedHint}"
+}
+
+/** Sentry RCTV-TV-3: libmpv couldn't load: a short note on screen (the video stays on ExoPlayer). */
+internal fun PlayerRuntimeController.showMpvUnavailableInfo() {
+    hidePlayerEngineSwitchInfoJob?.cancel()
+    _uiState.update {
+        it.copy(
+            showSwitchToMpvErrorAction = false,
+            showPlayerEngineSwitchInfo = true,
+            playerEngineSwitchInfoText = context.getString(R.string.player_mpv_unavailable)
+        )
+    }
+    hidePlayerEngineSwitchInfoJob = scope.launch {
+        delay(5000)
+        _uiState.update { state -> state.copy(showPlayerEngineSwitchInfo = false) }
+    }
+}
+
+/**
+ * Sentry RCTV-TV-3, last guard: the screen was about to show libmpv and it can't load. The video
+ * goes back to ExoPlayer from where it was, and the viewer is told.
+ */
+internal fun PlayerRuntimeController.onMpvUnavailableAtScreen() {
+    if (_uiState.value.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER) return
+    Log.w(PlayerRuntimeController.TAG, "libmpv can't load at the screen; back to ExoPlayer")
+    val currentPosition = currentPlaybackPositionMs()?.coerceAtLeast(0L) ?: 0L
+    if (currentPosition > 0L) {
+        pendingResumeProgress = null
+        _uiState.update { it.copy(pendingSeekPosition = currentPosition) }
+    }
+    _uiState.update { it.copy(internalPlayerEngine = InternalPlayerEngine.EXOPLAYER) }
+    showMpvUnavailableInfo()
+    pendingMpvHardRestartOnNextAttach = false
+    delayMpvResumeSeekUntilVideoTrack = false
+    releasePlayer(flushPlaybackState = true)
+    if (currentStreamUrl.isNotBlank()) {
+        initializePlayer(
+            url = currentStreamUrl,
+            headers = currentHeaders,
+            overrideInternalPlayerEngine = InternalPlayerEngine.EXOPLAYER,
+            allowEngineFailover = false
+        )
+    }
 }

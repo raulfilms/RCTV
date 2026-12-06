@@ -63,3 +63,6 @@ AGENTS.md
 /PR.md
 docs/
 status-page/
+
+# RCTV: Firebase settings come from a repository secret at build time, never committed.
+app/google-services.json

@@ -174,6 +174,8 @@ fun ChannelProfileScreen(
     /** RCTV: a live program's page, on the episode airing when it could be told. */
     onOpenLiveTitle: (itemId: String, itemType: String, season: Int?, episode: Int?) -> Unit =
         { itemId, itemType, _, _ -> onNavigateToDetail(itemId, itemType, "") },
+    /** RCTV Cloud DVR: opens a route (a recording in the player: "Start from beginning"). */
+    onOpenRoute: (String) -> Unit = {},
     viewModel: ChannelProfileViewModel = hiltViewModel(),
     posterOptionsViewModel: PosterOptionsViewModel = hiltViewModel()
 ) {
@@ -369,6 +371,11 @@ fun ChannelProfileScreen(
         val programChannel = liveState.selectedProgramChannel
         if (program != null && programChannel != null) {
             val programTmdb by liveTvViewModel.programDetailsTmdb.collectAsState()
+            // RCTV Cloud DVR: its recording (being recorded or recorded), kept current.
+            val dvrRecordings by liveTvViewModel.dvrRecordings.collectAsState()
+            val programRecording = remember(dvrRecordings, programChannel, program) {
+                liveTvViewModel.playableRecordingFor(programChannel, program)
+            }
             LiveTvProgramDetailsOverlay(
                 channel = programChannel,
                 program = program,
@@ -388,7 +395,9 @@ fun ChannelProfileScreen(
                         openChannel(programChannel, program)
                     }
                 },
-                onDismiss = liveTvViewModel::dismissProgramDetails
+                onDismiss = liveTvViewModel::dismissProgramDetails,
+                recording = programRecording,
+                onPlayRecording = programRecording?.let { rec -> { liveTvViewModel.playRecordingFromBeginning(rec, onOpenRoute) } }
             )
         }
 

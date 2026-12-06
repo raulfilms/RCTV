@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -736,7 +737,13 @@ open class MainActivity : ComponentActivity() {
                         val trail = com.nuvio.tv.core.diagnostics.SessionTrail.takeUnexpectedEnd()
                         val shown = if (crash == null) {
                             trail
-                        } else if (trail != null && com.nuvio.tv.core.diagnostics.CrashLog.isSystemExit(crash)) {
+                        } else if (trail != null && (
+                                com.nuvio.tv.core.diagnostics.CrashLog.isSystemExit(crash) ||
+                                    // RCTV (owner, out of memory with no trace): where it was, what
+                                    // played and how the memory stood say what filled it.
+                                    crash.contains("OutOfMemoryError")
+                                )
+                        ) {
                             crash + "\n" + trail.lines().drop(2).joinToString("\n")
                         } else {
                             crash
@@ -744,8 +751,12 @@ open class MainActivity : ComponentActivity() {
                         // RCTV: kept for a bug report ("App crashed / Closed unexpectedly").
                         shown?.let { com.nuvio.tv.core.diagnostics.CrashLog.keepForReports(context, it) }
                         // RCTV (owner): nothing closed the app: a helper's error, with all its detail.
-                        shown ?: com.nuvio.tv.core.diagnostics.CrashLog.takeHelperProblem(context)
+                        val toShow = shown ?: com.nuvio.tv.core.diagnostics.CrashLog.takeHelperProblem(context)
                             ?.also { helperProblem = true }
+                        // RCTV (owner: "every error in Sentry"): what the TV shows goes there too
+                        // (a close the system made with no error never reaches it otherwise).
+                        toShow?.let { com.nuvio.tv.core.diagnostics.CrashReportsToSentry.send(it, helper = helperProblem) }
+                        toShow
                     }
                     lastCrashHelper = helperProblem
                 }
@@ -1224,6 +1235,8 @@ open class MainActivity : ComponentActivity() {
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(Screen.Discover.route)
                             }
+                            // RCTV (owner): "What to Watch?" (not on a Kids profile).
+                            if (!kidsProfileActive) add(Screen.WhatToWatch.route)
                         }
                     }
 
@@ -1233,6 +1246,7 @@ open class MainActivity : ComponentActivity() {
                     val strNavGuide = stringResource(R.string.nav_guide)
                     val strNavSports = stringResource(R.string.nav_sports)
                     val strNavMoviesTv = stringResource(R.string.nav_movies_tv)
+                    val strNavWhatToWatch = stringResource(R.string.nav_what_to_watch)
                     val strNavSettings = stringResource(R.string.nav_settings)
                     // Apple TV order: Search, Home, Guide, Sports, Movies & TV, Library, Settings.
                     // RCTV Control, Light: Search, Home (movies and series), Library, Settings.
@@ -1243,6 +1257,7 @@ open class MainActivity : ComponentActivity() {
                         strNavGuide,
                         strNavSports,
                         strNavMoviesTv,
+                        strNavWhatToWatch,
                         strNavSettings,
                         rctvLight,
                         kidsProfileActive
@@ -1274,6 +1289,11 @@ open class MainActivity : ComponentActivity() {
                                 icon = Icons.Default.Movie
                             ),
                             DrawerItem(
+                                route = Screen.WhatToWatch.route,
+                                label = strNavWhatToWatch,
+                                icon = Icons.Default.Casino
+                            ),
+                            DrawerItem(
                                 route = Screen.Library.route,
                                 label = strNavLibrary,
                                 icon = Icons.Default.VideoLibrary
@@ -1291,7 +1311,11 @@ open class MainActivity : ComponentActivity() {
                         } else {
                             everyItem
                         }
-                        if (kidsProfileActive) planItems.filterNot { it.route == Screen.Sports.route } else planItems
+                        if (kidsProfileActive) {
+                            planItems.filterNot { it.route == Screen.Sports.route || it.route == Screen.WhatToWatch.route }
+                        } else {
+                            planItems
+                        }
                     }
 
                     // RCTV Control: when the plan becomes Light (a trial ended, the website changed it),
@@ -1599,6 +1623,7 @@ open class MainActivity : ComponentActivity() {
                             } catch (_: Exception) {
                             }
                         }
+                        var allIn = false
                         try {
                             while (true) {
                                 val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
@@ -1607,14 +1632,36 @@ open class MainActivity : ComponentActivity() {
                                 val home = if (homeReady) 1f else (elapsed / EXPERIENCE_HOME_EXPECTED_MS.toFloat()).coerceAtMost(0.85f)
                                 val rest = if (preparing.isCompleted) 1f else loaded
                                 startupLoadingState.progress = maxOf(startupLoadingState.progress, ((home + rest) / 2f).coerceAtMost(0.96f))
-                                if ((homeReady && preparing.isCompleted) ||
-                                    elapsed >= com.nuvio.tv.core.rctvcontrol.RctvExperiencePreparer.MAX_WAIT_MS
-                                ) break
+                                if (homeReady && preparing.isCompleted) {
+                                    allIn = true
+                                    break
+                                }
+                                if (elapsed >= com.nuvio.tv.core.rctvcontrol.RctvExperiencePreparer.MAX_WAIT_MS) break
                                 delay(EXPERIENCE_TICK_MS)
                             }
                         } finally {
                             preparing.cancel()
                             experiencePreparer.finish()
+                        }
+                        // RCTV (owner, as YouTube TV): a channel list older than an hour is read again
+                        // now, behind this screen, once Home is in (never with it); its bar keeps
+                        // moving meanwhile. At most RctvExperiencePreparer.OPEN_REFRESH_MAX_MS.
+                        if (allIn) {
+                            val creeping = launch {
+                                while (true) {
+                                    delay(EXPERIENCE_TICK_MS)
+                                    val shown = startupLoadingState.progress
+                                    startupLoadingState.progress = shown + (0.99f - shown) * 0.04f
+                                }
+                            }
+                            try {
+                                experiencePreparer.refreshOldChannels()
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            } finally {
+                                creeping.cancel()
+                            }
                         }
                         startupLoadingState.progress = 1f
                         // RCTV: everything just loaded: "Please Update Your Experience" a day from now.
@@ -2784,6 +2831,7 @@ private val menuOnBackRoutes: Set<String> = setOf(
 private val RCTV_LIGHT_MENU_ORDER: List<String> = listOf(
     Screen.Home.route,
     Screen.Search.route,
+    Screen.WhatToWatch.route,
     Screen.Library.route,
     Screen.Settings.route
 )
@@ -2798,6 +2846,7 @@ private fun menuItemSpacing(itemCount: Int) = if (itemCount <= 5) 34.dp else 10.
 private val RCTV_LIGHT_MENU_ROUTES: Set<String> = setOf(
     Screen.Search.route,
     Screen.Home.route,
+    Screen.WhatToWatch.route,
     Screen.Library.route,
     Screen.Settings.route
 )
@@ -2811,7 +2860,9 @@ private val KIDS_HIDDEN_ROUTES: Set<String> = setOf(
     Screen.SportsTeamDetail.route,
     Screen.SportsGameDetail.route,
     // A Home banner's Live TV channel.
-    Screen.RctvLiveChannel.route
+    Screen.RctvLiveChannel.route,
+    // "What to Watch?" picks from every movie and series, not only children's.
+    Screen.WhatToWatch.route
 )
 
 /** RCTV Control: pages only Full has (live TV, channels, sports); Light never stays on them. */

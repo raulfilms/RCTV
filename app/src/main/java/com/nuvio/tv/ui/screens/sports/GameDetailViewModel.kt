@@ -252,7 +252,11 @@ class GameDetailViewModel @Inject constructor(
                     if (found.isNotEmpty()) break
                 }
             }
-        } else {
+        }
+        // RCTV (owner: Real Madrid vs PSV's highlights were on YouTube, not on the league's channel
+        // the app asks): nothing there, YouTube's search, official channels only (a network's, a
+        // team's own: Real Madrid's).
+        if (found.isEmpty()) {
             for (query in SportsRecapPicker.queriesFor(game)) {
                 val results = runCatching { youTubeSearch.search(query, spanish = spanish) }.getOrDefault(emptyList())
                 ensureActiveRecap() // Closed meanwhile.

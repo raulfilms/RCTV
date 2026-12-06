@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.screens.sports.isLiveAt
 import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -102,7 +103,10 @@ class LiveTvPlayerViewModel @Inject constructor(
     private val liveTvDataStore: com.nuvio.tv.data.local.LiveTvDataStore,
     private val moreToWatchPicks: com.nuvio.tv.data.livetv.LiveMoreToWatch,
     /** RCTV (owner): the IPTV provider's catch-up (its recordings of a channel's programs). */
-    private val xtreamClient: com.nuvio.tv.data.remote.xtream.XtreamClient
+    private val xtreamClient: com.nuvio.tv.data.remote.xtream.XtreamClient,
+    /** RCTV (More to Watch): the league's other games on now, and the channels showing them. */
+    private val espn: com.nuvio.tv.data.remote.espn.EspnSportsClient,
+    private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
 ) : ViewModel() {
 
     val guide: StateFlow<LiveTvPlayerSession.Guide> = session.guide
@@ -423,7 +427,10 @@ class LiveTvPlayerViewModel @Inject constructor(
             val channels = if (!sports) emptyList() else try {
                 val guide = session.guide.value
                 val now = System.currentTimeMillis()
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                // RCTV (owner: "things related to the game I'm watching"): the league's other games
+                // on now first (the Champions League's other matches), then the sports channels.
+                val otherGames = otherLiveGameChannels(channel, state.program)
+                val onNow = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     com.nuvio.tv.data.livetv.LiveMoreToWatch.sportsChannels(
                         channels = guide.channels,
                         programAt = { guide.programAt(it, now) },
@@ -431,6 +438,7 @@ class LiveTvPlayerViewModel @Inject constructor(
                         feeds = feeds
                     )
                 }
+                (otherGames + onNow).distinctBy { it.id }.take(com.nuvio.tv.data.livetv.LiveMoreToWatch.MAX_SPORT_CHANNELS)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -447,6 +455,32 @@ class LiveTvPlayerViewModel @Inject constructor(
             _moreToWatch.update { if (it.key == key) it.copy(isLoading = false, items = items, channels = channels) else it }
         }
     }
+
+    /**
+     * RCTV (owner): the channels showing the league's other games on now (the game playing found by
+     * the program's or channel's words, its league's games from ESPN, each one's channel as Sports
+     * finds it); empty when the game isn't known.
+     */
+    private suspend fun otherLiveGameChannels(current: LiveTvChannel?, program: EpgProgram?): List<LiveTvChannel> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val text = listOfNotNull(program?.title, program?.subtitle, current?.name).joinToString(" ")
+            val playing = runCatching { espn.findLiveGameForProgram(text) }
+                .onFailure { if (it is CancellationException) throw it }.getOrNull()
+                ?: return@withContext emptyList()
+            val games = runCatching { espn.fetchLeagueGamesOf(playing.id) }
+                .onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
+            val guide = guideLoader.guide.value?.takeIf { !it.isPreview } ?: return@withContext emptyList()
+            val now = System.currentTimeMillis()
+            games.asSequence()
+                .filter { it.id != playing.id && it.isLiveAt(now) }
+                .mapNotNull { game ->
+                    com.nuvio.tv.ui.screens.sports.SportsGameChannels
+                        .find(guide.allChannels, guide.epgByChannel, game, now).firstOrNull()?.channel
+                }
+                .filter { it.id != current?.id && !it.name.equals(current?.name, ignoreCase = true) }
+                .distinctBy { it.id }
+                .toList()
+        }
 
     /**
      * RCTV (owner): a movie chosen in More to Watch, to play straight away (as any movie): its IMDb id

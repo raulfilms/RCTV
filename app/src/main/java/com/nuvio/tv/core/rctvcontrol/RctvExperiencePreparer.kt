@@ -179,6 +179,23 @@ class RctvExperiencePreparer @Inject constructor(
     }
 
     /**
+     * RCTV (owner, as YouTube TV: "when it opens, it's already updated"): as the app opens with a
+     * channel list older than an hour, it's read again behind "Creating Your Experience", once Home
+     * and the rest are in (never at the same time as Home: the app closed by itself once reading an
+     * old list while Home loaded). The channels are waited for, at most [OPEN_REFRESH_MAX_MS] (a
+     * slow provider: the app opens with the list kept on the TV and the read goes on behind); the
+     * programs come after, the ones kept showing meanwhile. Not while something plays.
+     */
+    suspend fun refreshOldChannels() {
+        if (access.state.value.plan != RctvPlan.FULL) return
+        if (com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value) return
+        val sources = liveTvDataStore.sources.value.filter { it.enabled }
+        val startedAt = System.currentTimeMillis()
+        if (!guideLoader.refreshNow(sources, onlyIfOld = true)) return
+        withTimeoutOrNull(OPEN_REFRESH_MAX_MS) { guideLoader.channelsReadAt.first { it >= startedAt } }
+    }
+
+    /**
      * The screen is gone: the sports still loading stop until Search needs them (what's in stays),
      * as they would when Search closes. The guide keeps loading: the Guide and Home read it.
      */
@@ -232,5 +249,8 @@ class RctvExperiencePreparer @Inject constructor(
         /** An activated account whose IPTV hasn't reached this TV yet (installed again, data cleared). */
         private const val ACCOUNT_SOURCES_FIRST_WAIT_MS = 60_000L
         private const val CHECK_EVERY_MS = 200L
+
+        /** The longest the opening waits for an old channel list read again (then it goes on behind). */
+        const val OPEN_REFRESH_MAX_MS = 20_000L
     }
 }

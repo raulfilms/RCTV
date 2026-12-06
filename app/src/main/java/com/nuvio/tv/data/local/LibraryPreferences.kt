@@ -29,7 +29,12 @@ import javax.inject.Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryPreferences @Inject constructor(
     private val factory: ProfileDataStoreFactory,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    /**
+     * RCTV Cloud DVR: a game, news program or event added to a profile's Library is recorded for
+     * the account; taken out, that profile no longer asks for it (whatever screen did it).
+     */
+    private val cloudDvr: dagger.Lazy<com.nuvio.tv.data.dvr.CloudDvr>
 ) : LibrarySyncLocalStore {
     private val gson = Gson()
     private val libraryItemsKey = stringSetPreferencesKey("library_items")
@@ -118,6 +123,9 @@ class LibraryPreferences @Inject constructor(
             )
             preferences.writeLibrarySyncState(updated)
         }
+        if (item.type.equals(com.nuvio.tv.data.dvr.CloudDvr.LIBRARY_EVENT_TYPE, ignoreCase = true)) {
+            cloudDvr.get().onLibraryEventAdded(item.id, profileId)
+        }
     }
 
     suspend fun removeItem(
@@ -132,6 +140,9 @@ class LibraryPreferences @Inject constructor(
                 contentType = itemType
             )
             preferences.writeLibrarySyncState(updated)
+        }
+        if (itemType.equals(com.nuvio.tv.data.dvr.CloudDvr.LIBRARY_EVENT_TYPE, ignoreCase = true)) {
+            cloudDvr.get().onLibraryEventRemoved(itemId, profileId)
         }
     }
 

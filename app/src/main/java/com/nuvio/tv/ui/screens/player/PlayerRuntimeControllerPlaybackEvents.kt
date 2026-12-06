@@ -741,6 +741,11 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(position: Long, d
         saveCloudLibraryProgress(position, duration, completed = false)
         return
     }
+    // RCTV Cloud DVR: a recording's place is kept for this profile on this TV only.
+    if (isDvrPlayback) {
+        saveDvrProgress(position, duration)
+        return
+    }
     val parentContentId = contentId?.takeIf { it.isNotEmpty() } ?: return
     val parentContentType = contentType?.takeIf { it.isNotEmpty() } ?: return
 

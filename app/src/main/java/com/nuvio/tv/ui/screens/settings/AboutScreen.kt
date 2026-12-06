@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -136,8 +137,36 @@ fun AboutSettingsContent(
 
                             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
 
+                            // RCTV (owner): "Update Your Experience" whenever the person wants (the same
+                            // update as Home's daily ask: channels, guide, games, Home and the website's
+                            // settings, behind "Updating Your Experience…"). The first row here.
+                            val experienceUpdater = remember {
+                                runCatching {
+                                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                                        context.applicationContext,
+                                        com.nuvio.tv.core.rctvcontrol.RctvExperienceUpdaterEntryPoint::class.java
+                                    ).experienceUpdater()
+                                }.getOrNull()
+                            }
+                            val updateRowFirst = experienceUpdater != null
+                            if (experienceUpdater != null) {
+                                SettingsActionRow(
+                                    title = stringResource(R.string.settings_rctv_update_experience),
+                                    subtitle = stringResource(R.string.rctv_update_body),
+                                    trailingIcon = Icons.Default.Refresh,
+                                    modifier = firstRowModifier.then(
+                                        if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
+                                        else Modifier
+                                    ),
+                                    onClick = { experienceUpdater.update() }
+                                )
+                            }
+
                             if (AppFeaturePolicy.inAppUpdatesEnabled) {
-                                UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
+                                UpdateChannelSettings(
+                                    if (updateRowFirst) null else initialFocusRequester,
+                                    modifier = if (updateRowFirst) Modifier else firstRowModifier
+                                )
                             }
 
                             if (AppFeaturePolicy.supportNuvioEnabled) {
@@ -154,7 +183,7 @@ fun AboutSettingsContent(
                                 title = stringResource(R.string.about_licenses_attributions),
                                 subtitle = stringResource(R.string.about_licenses_attributions_subtitle),
                                 trailingIcon = Icons.Default.ChevronRight,
-                                modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled) {
+                                modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled && !updateRowFirst) {
                                     firstRowModifier.then(
                                         if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
                                         else Modifier

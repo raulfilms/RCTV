@@ -17,7 +17,12 @@ data class RctvAccount(
     /** When the 24-hour Full trial ends; null without one. */
     val trialEndsAtMs: Long? = null,
     /** RCTV (bug reports): whose account and TV this is, as the website names them; null before it says. */
-    val label: RctvAccountLabel? = null
+    val label: RctvAccountLabel? = null,
+    /**
+     * RCTV (owner): the live TV (IPTV) connections the account has, as the website sets it
+     * (limits.iptv: TVs on live TV at once); null before it says (or a Light account: none).
+     */
+    val iptvConnections: Int? = null
 ) {
     /** The plan right now: Full for Master, Full, or a trial still running; else Light. */
     fun planAt(nowMs: Long): RctvPlan =
@@ -157,6 +162,8 @@ object RctvControlParser {
     private val SEEKR_KEY = Regex("^[A-Za-z0-9_.-]{8,200}$")
     const val DEFAULT_CHECK_SECONDS = 300
     private const val MIN_CHECK_SECONDS = 60
+    /** RCTV: the most IPTV connections the website sets (supabase-iptv-connections.sql). */
+    private const val MAX_IPTV_CONNECTIONS = 10
     private const val MAX_CHECK_SECONDS = 3600
 
     fun planOf(value: String?): RctvPlan? = when (value?.trim()?.lowercase()) {
@@ -203,7 +210,9 @@ object RctvControlParser {
                         deviceId = report.optStringOrNull("device_id")?.take(64),
                         deviceName = report.optStringOrNull("device_name")?.take(100)
                     )
-                }
+                },
+                iptvConnections = json.optJSONObject("limits")?.optInt("iptv", 0)
+                    ?.takeIf { it > 0 }?.coerceAtMost(MAX_IPTV_CONNECTIONS)
             ),
             checkEverySeconds = every,
             services = servicesOf(json),

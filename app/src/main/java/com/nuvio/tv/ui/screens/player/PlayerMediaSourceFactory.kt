@@ -69,6 +69,12 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     /** RCTV: a live channel: played at 1x behind its live edge, retried patiently, never cached or split. */
     var liveStream: Boolean = false
 
+    /**
+     * RCTV Cloud DVR: a recording that may still be growing. Played at exactly 1x (ExoPlayer would
+     * otherwise speed up or slow down to chase the end of a growing playlist), with no other live rules.
+     */
+    var dvrRecording: Boolean = false
+
     @Volatile private var currentVodCacheUrl: String? = null
     @Volatile private var currentVodCacheResolvedUrl: String? = null
     @Volatile private var currentVodCacheActive: Boolean = false
@@ -180,7 +186,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             cacheKey?.takeIf { it.isNotBlank() }?.let(mediaItemBuilder::setCustomCacheKey)
         }
         mediaMetadata?.let(mediaItemBuilder::setMediaMetadata)
-        if (liveStream) {
+        if (liveStream || dvrRecording) {
             mediaItemBuilder.setLiveConfiguration(LiveTvPlaybackTuning.liveConfiguration)
         }
         val errorPolicy = if (liveStream) liveLoadErrorHandlingPolicy else loadErrorHandlingPolicy
@@ -237,6 +243,17 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 shouldAllowBackgroundPrefetch = { parallelStartupPrefetchUnlocked.get() },
                 onResolvedUri = { resolved -> currentVodCacheResolvedUrl = resolved?.toString() }
             )
+        } else if (liveStream && !isHls && !isDash && LiveSeamlessSwitch.isOn(context)) {
+            // RCTV (owner: "Cambio sin pausa", on in Settings): a channel's own stream through its
+            // own OkHttp dispatcher, so a stalled connection can be closed and handed over to a fresh
+            // one while the saved video plays ([LiveHandover]). Off: the usual factory below.
+            val dispatcher = okhttp3.Dispatcher()
+            val generation = LiveHandover.newSource(url)
+            LiveHandoverDataSource.Factory(
+                generation,
+                url,
+                PlayerPlaybackNetworking.createLiveDataSourceFactory(context, sanitizedHeaders, streamHttpUrl, dispatcher)
+            ) { dispatcher.cancelAll() }
         } else if (isLoopbackNonTorrServerUrl(url)) {
             // Non-torrent loopback streams (e.g. Usenet, local proxies) must stay on
             // direct OkHttpDataSource with persistent connection pooling. If routed through

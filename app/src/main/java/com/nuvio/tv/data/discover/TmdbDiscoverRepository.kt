@@ -27,6 +27,21 @@ import javax.inject.Singleton
  */
 enum class DiscoverCategory { POPULAR, TRENDING, NEW, ALL, TOP_RATED }
 
+/**
+ * RCTV (owner): Discover's titles: in English (from anywhere they're made in English: the US, the
+ * UK...) and Spain's own in Spanish; never other countries' (they're in the home's International).
+ * The title's own language, not the languages spoken in it.
+ */
+enum class DiscoverOrigin(val language: String, val country: String?) {
+    ENGLISH("en", null),
+    SPAIN("es", "ES");
+
+    /** Whether a list's [result] is of this origin (Trending, which TMDB can't filter). */
+    fun matches(result: TmdbDiscoverResult): Boolean =
+        result.originalLanguage.equals(language, ignoreCase = true) &&
+            (country == null || result.originCountry.orEmpty().any { it.equals(country, ignoreCase = true) })
+}
+
 /** The Discover page's "Type" menu. */
 enum class DiscoverMediaFilter { ALL, MOVIES, SHOWS }
 
@@ -105,7 +120,9 @@ class TmdbDiscoverRepository @Inject constructor(
         category: DiscoverCategory,
         genreId: Int?,
         year: Int?,
-        language: String
+        language: String,
+        /** RCTV: Discover's titles only of this origin (null: any). */
+        origin: DiscoverOrigin? = null
     ): TmdbDeepPager<MetaPreview>? {
         if (category == DiscoverCategory.TRENDING) return null
         val today = LocalDate.now()
@@ -119,7 +136,7 @@ class TmdbDiscoverRepository @Inject constructor(
             dateOrder = if (category == DiscoverCategory.NEW) TmdbDeepPager.DateOrder.NEWEST_FIRST else TmdbDeepPager.DateOrder.NONE,
             idOf = { it.id }
         ) { page, windowFrom, windowTo ->
-            val result = discoverWindow(mediaType, category, genreId, page, language, windowFrom, windowTo)
+            val result = discoverWindow(mediaType, category, genreId, page, language, windowFrom, windowTo, origin)
             TmdbDeepPager.DeepPage(result.items, result.lastPage)
         }
     }
@@ -132,7 +149,8 @@ class TmdbDiscoverRepository @Inject constructor(
         page: Int,
         language: String,
         from: LocalDate?,
-        to: LocalDate?
+        to: LocalDate?,
+        origin: DiscoverOrigin? = null
     ): DiscoverPage = withContext(Dispatchers.IO) {
         val isTv = mediaType == TmdbCollectionMediaType.TV
         val isNew = category == DiscoverCategory.NEW
@@ -153,6 +171,8 @@ class TmdbDiscoverRepository @Inject constructor(
                 withGenres = genreId?.toString(),
                 firstAirDateGte = from?.toString(),
                 firstAirDateLte = to?.toString(),
+                withOriginalLanguage = origin?.language,
+                withOriginCountry = origin?.country,
                 // Newest first: skip shows no one has rated yet (thousands of unknown uploads).
                 voteCountGte = when {
                     isNew -> NEW_MIN_VOTES_TV
@@ -174,6 +194,8 @@ class TmdbDiscoverRepository @Inject constructor(
                 withGenres = genreId?.toString(),
                 releaseDateGte = from?.toString(),
                 releaseDateLte = to?.toString(),
+                withOriginalLanguage = origin?.language,
+                withOriginCountry = origin?.country,
                 voteCountGte = when {
                     isNew -> NEW_MIN_VOTES_MOVIE
                     isTopRated -> TOP_RATED_MIN_VOTES_MOVIE
@@ -200,7 +222,8 @@ class TmdbDiscoverRepository @Inject constructor(
         genreId: Int?,
         year: Int?,
         page: Int,
-        language: String
+        language: String,
+        origin: DiscoverOrigin? = null
     ): DiscoverPage = withContext(Dispatchers.IO) {
         val isTv = mediaType == TmdbCollectionMediaType.TV
         val today = LocalDate.now().toString()
@@ -227,6 +250,8 @@ class TmdbDiscoverRepository @Inject constructor(
                         },
                         withGenres = genreId?.toString(),
                         firstAirDateYear = year,
+                        withOriginalLanguage = origin?.language,
+                        withOriginCountry = origin?.country,
                         firstAirDateLte = if (isNew) today else null,
                         // Newest first: skip shows no one has rated yet (thousands of unknown uploads).
                         voteCountGte = if (isNew) NEW_MIN_VOTES_TV else null
@@ -243,6 +268,8 @@ class TmdbDiscoverRepository @Inject constructor(
                         },
                         withGenres = genreId?.toString(),
                         year = year,
+                        withOriginalLanguage = origin?.language,
+                        withOriginCountry = origin?.country,
                         releaseDateLte = if (isNew) today else null,
                         voteCountGte = if (isNew) NEW_MIN_VOTES_MOVIE else null
                     )
@@ -255,7 +282,8 @@ class TmdbDiscoverRepository @Inject constructor(
         val results = body?.results.orEmpty().let { list ->
             if (category != DiscoverCategory.TRENDING) list
             else list.filter { result ->
-                (genreId == null || result.genreIds.orEmpty().contains(genreId)) &&
+                (origin == null || origin.matches(result)) &&
+                    (genreId == null || result.genreIds.orEmpty().contains(genreId)) &&
                     (year == null || (if (isTv) result.firstAirDate else result.releaseDate)?.take(4) == year.toString())
             }
         }

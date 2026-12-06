@@ -217,6 +217,7 @@ class RctvAccessManager @Inject constructor(
     /** Forgets this TV's activation (the code page shows again) and everything of its account. */
     fun forget() {
         prefs.edit().clear().apply()
+        RctvIptvConnections.allowed = null
         managed.clear()
         _remoteProfiles.value = null
         _cloudSlots.value = emptySet()
@@ -372,6 +373,15 @@ class RctvAccessManager @Inject constructor(
         backgroundScope.launch { stopPlayback(sessionId) }
     }
 
+    /**
+     * RCTV Cloud DVR: one request to the website's dvr function (list, add, remove, play) with this
+     * TV's token: its status and answer; null when it couldn't be made.
+     */
+    suspend fun dvr(body: JSONObject): Pair<Int, String?>? = post("dvr", body)
+
+    /** The website's functions address (a recording's playlist comes only from there). */
+    val functionsAddress: String? get() = baseUrl
+
     /** A request with this TV's token to one of the website's functions; null when it couldn't be made. */
     private suspend fun post(path: String, body: JSONObject): Pair<Int, String?>? {
         val url = baseUrl ?: return null
@@ -449,8 +459,9 @@ class RctvAccessManager @Inject constructor(
             basePlan = plan,
             master = prefs.getBoolean(KEY_MASTER, false),
             trialEndsAtMs = trialEnds,
-            label = label
-        )
+            label = label,
+            iptvConnections = prefs.getInt(KEY_IPTV_CONNECTIONS, 0).takeIf { it > 0 }
+        ).also { RctvIptvConnections.allowed = it.iptvConnections }
     }
 
     private fun saveAccount(account: RctvAccount) {
@@ -458,6 +469,11 @@ class RctvAccessManager @Inject constructor(
             .putString(KEY_PLAN, if (account.basePlan == RctvPlan.FULL) "full" else "light")
             .putBoolean(KEY_MASTER, account.master)
             .putLong(KEY_TRIAL_ENDS, account.trialEndsAtMs ?: 0L)
+        // RCTV: a website answer without it (an activation's) keeps the last one.
+        account.iptvConnections?.let { connections ->
+            edit.putInt(KEY_IPTV_CONNECTIONS, connections)
+            RctvIptvConnections.allowed = connections
+        }
         // RCTV: a website that doesn't name the account (an activation's answer) keeps the last names.
         account.label?.let { label ->
             edit.putString(KEY_LABEL_ACCOUNT_ID, label.accountId)
@@ -500,6 +516,7 @@ class RctvAccessManager @Inject constructor(
         const val KEY_CLOUD_SLOTS = "cloud_slots"
         const val KEY_PIN_SLOTS = "pin_slots"
         const val KEY_TRIAL_ENDS = "trial_ends_at"
+        const val KEY_IPTV_CONNECTIONS = "iptv_connections"
         const val KEY_LABEL_ACCOUNT_ID = "report_account_id"
         const val KEY_LABEL_ACCOUNT_NAME = "report_account_name"
         const val KEY_LABEL_OWNER_NAME = "report_owner_name"

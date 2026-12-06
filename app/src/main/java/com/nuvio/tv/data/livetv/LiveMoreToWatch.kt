@@ -149,6 +149,10 @@ class LiveMoreToWatch @Inject constructor(
         /** Sports with no league named still count as sports (the channels show; no sport's titles). */
         fun isSports(channel: LiveTvChannel?, program: EpgProgram?): Boolean =
             (program != null && com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.looksLikeGame(program)) ||
+                // RCTV (owner): an event's own channel, named as its game ("UCL: Lille vs. Bayern").
+                (channel != null && com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.looksLikeGame(
+                    EpgProgram(channelId = channel.id, title = channel.name, startMs = 0L, endMs = 0L)
+                )) ||
                 channel?.guideCategory?.contains("sport", ignoreCase = true) == true ||
                 // A sport's own channel by its name (Tennis Channel, Golf Channel, NFL RedZone).
                 (channel != null && EspnSportsClient.feedsForProgram(
@@ -200,7 +204,14 @@ class LiveMoreToWatch @Inject constructor(
                 } + if (program?.isLive == true || leagueChannel) 0 else 1
                 ranked += rank to channel
             }
-            return ranked.sortedBy { it.first }.map { it.second }.distinctBy { it.id }.take(MAX_SPORT_CHANNELS)
+            val sorted = ranked.sortedBy { it.first }.map { it.second }.distinctBy { it.id }
+            // RCTV (owner): watching the NFL, NBA, MLB or NHL or the NCAA's football, basketball or
+            // baseball, the US's channels in English (never Canada's, another country's or one in
+            // Spanish while the US has some); the others only when it has none.
+            val games = com.nuvio.tv.ui.screens.sports.SportsGameChannels
+            if (leagues.none { games.isUsMajorLeaguePath(it) }) return sorted.take(MAX_SPORT_CHANNELS)
+            val inTheUs = sorted.filter { games.isUsEnglishChannel(it) }
+            return inTheUs.ifEmpty { sorted }.take(MAX_SPORT_CHANNELS)
         }
 
         /** A league's own channels, by the words of their names. */

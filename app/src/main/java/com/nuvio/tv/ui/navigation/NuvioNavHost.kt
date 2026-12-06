@@ -1457,6 +1457,17 @@ private fun PlaybackNavHost(
             )
         }
 
+        // RCTV (owner): "What to Watch?": Play Now opens the pick's page, playing.
+        composable(Screen.WhatToWatch.route) {
+            com.nuvio.tv.ui.screens.whattowatch.WhatToWatchScreen(
+                onPlay = { itemId, itemType ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId = itemId, itemType = itemType, addonBaseUrl = "", playOnLoad = true)
+                    )
+                }
+            )
+        }
+
         composable(Screen.Library.route) {
             val openGame = rememberGameOpener(navController)
             LibraryScreen(
@@ -1527,7 +1538,9 @@ private fun PlaybackNavHost(
                 // RCTV: "Watch From Beginning" / "Watch VOD": from its sources (Back returns to the Guide).
                 onWatchVod = { target, fromBeginning ->
                     navController.navigate(liveVodRoute(target, fromBeginning))
-                }
+                },
+                // RCTV Cloud DVR: "Start from beginning": the program's recording (Back returns to the Guide).
+                onOpenRoute = { route -> navController.navigate(route) }
             )
         }
 
@@ -1643,7 +1656,9 @@ private fun PlaybackNavHost(
                             exactEpisode = season != null && episode != null
                         )
                     )
-                }
+                },
+                // RCTV Cloud DVR: "Start from beginning": the program's recording.
+                onOpenRoute = { route -> navController.navigate(route) }
             )
         }
 

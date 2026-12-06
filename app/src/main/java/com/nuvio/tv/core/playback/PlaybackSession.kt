@@ -65,8 +65,8 @@ object PlaybackSession {
         }
     }
 
-    private var current: Session? = null
-    private var minimized: Session? = null
+    @Volatile private var current: Session? = null
+    @Volatile private var minimized: Session? = null
 
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
 
@@ -75,6 +75,12 @@ object PlaybackSession {
 
     /** Something plays behind the app (the player was left with Back). */
     val isMinimized: Boolean get() = minimized != null
+
+    /**
+     * RCTV (owner): a player is open or up in the Now Playing banner (playing or paused); false
+     * once it's left. Read from any thread (the Live TV list is read again only when it's false).
+     */
+    val hasPlayer: Boolean get() = current != null || minimized != null
 
     /**
      * The player screen [entry] opened: its session's store. The minimized session when [entry]

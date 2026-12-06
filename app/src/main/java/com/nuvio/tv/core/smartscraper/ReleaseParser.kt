@@ -43,6 +43,10 @@ object ReleaseParser {
         val namesRead = spacedNames.filter { it.isNotBlank() }.map(::titleAndYear)
         val titleYear = namesRead.firstOrNull { it.fromRelease && it.title != null } ?: namesRead.firstOrNull()
         val episodeInfo = episodeInfo(spacedNames, input.season, input.episode)
+        // RCTV: what the file's own name says, even when the addon said which episode it is (a file
+        // "S03E11-E12" the addon calls episode 11 still has both).
+        val fileEpisodes = spacedNames.firstNotNullOfOrNull { episodesIn(it) }?.second.orEmpty()
+        val bothParts = spacedNames.firstOrNull()?.let { BOTH_PARTS.containsMatchIn(it) } == true
         val packYear = if (titleYear?.year == null) namesRead.firstNotNullOfOrNull { it.year } else null
         val packTitle = if (titleYear?.title == null) namesRead.firstNotNullOfOrNull { it.title } else null
 
@@ -94,6 +98,8 @@ object ReleaseParser {
             atmos = atmos,
             imax = IMAX.containsMatchIn(all),
             edition = editionIn(namesLower) ?: editionIn(textLower) ?: ReleaseEdition.NONE,
+            fileEpisodes = fileEpisodes,
+            bothParts = bothParts,
             is3d = THREE_D.containsMatchIn(namesLower),
             tenBit = TEN_BIT.containsMatchIn(all),
             sizeBytes = size.first,
@@ -165,7 +171,10 @@ object ReleaseParser {
      */
     private fun titleAndYear(spacedName: String): TitleYear {
         val tagStart = STRONG_TAG.find(spacedName)?.range?.first
-        val episodeStart = (SXXEYY.find(spacedName) ?: SEASON_WORD.find(spacedName) ?: SEASON_SHORT.find(spacedName))
+        // RCTV: "Seal Team - 3x11 - Siege Protocol 1" is "Seal Team" too (its "3x11" is where the
+        // episode starts, as "S03E11" is).
+        val episodeStart = (SXXEYY.find(spacedName) ?: CROSS_EPISODE.find(spacedName) ?: SEASON_WORD.find(spacedName)
+            ?: SEASON_SHORT.find(spacedName))
             ?.range?.first
         val searchEnd = listOfNotNull(tagStart, episodeStart).minOrNull() ?: spacedName.length
         val maxYear = Calendar.getInstance().get(Calendar.YEAR) + 1
@@ -413,6 +422,8 @@ object ReleaseParser {
     private val MORE_EPISODES = rx("^( ?- ?e?| ?e)(\\d{1,3})(?![0-9])")
     private val CROSS_EPISODE = rx("(?<![0-9a-z])(\\d{1,2})x(\\d{2,3})(?![0-9])")
     private val SPANISH_CHAPTER = rx("${B}cap(?:itulo|ítulo)? ?(\\d{3,4})(?![0-9])")
+    /** "part 1 & 2", "parts 1-2", "pt 1+2", "partes 1 y 2", "part i and ii" (a file with both parts). */
+    private val BOTH_PARTS = rx("${B}(?:parts?|pts?|partes?) ?(?:1|i|one) ?(?:&|and|y|\\+|-|,) ?(?:(?:parts?|pts?|partes?) ?)?(?:2|ii|two)(?![0-9a-z])")
     private val EPISODE_WORD = rx("${B}(?:episode|episodio|ep)\\.? ?(\\d{1,3})(?![0-9])")
     private val SEASON_WORD = rx("${B}(?:season|seasons|temporada|temporadas|saison|staffel) ?(\\d{1,2})(?: ?(?:-|to|a|al|y) ?(\\d{1,2}))?(?![0-9])")
     private val SEASON_SHORT = rx("${B}s(\\d{1,2})(?: ?- ?s?(\\d{1,2}))?(?![a-z0-9])(?! ?e\\d)")

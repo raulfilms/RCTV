@@ -463,7 +463,7 @@ class StreamScreenViewModel @Inject constructor(
                 val cached = streamLinkCacheDataStore.getValid(
                     contentKey = streamCacheKey,
                     maxAgeMs = playerSettings.streamReuseLastLinkCacheHours * 60L * 60L * 1000L
-                )
+                )?.takeUnless { isAnotherMoviesFile(it.filename) }
                 if (cached != null) {
                     autoPlayHandledForSession = true
                     resolvedAutoPlayTarget = true
@@ -1326,6 +1326,19 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     // ==================================================================== RCTV Smart Scraper
+
+    /**
+     * RCTV (owner: "The Beast" played "Heart of the Beast"; "it can't happen again"): the last link
+     * played for a movie is never played again when its file is another movie's (a title like this
+     * one's, not this one: "Heart of the Beast" for "The Beast").
+     */
+    private fun isAnotherMoviesFile(filename: String?): Boolean {
+        if (isSeriesContent || filename.isNullOrBlank()) return false
+        val request = smartRequest()
+        val title = com.nuvio.tv.core.smartscraper.ReleaseParser.parseName(filename).title ?: return false
+        return !com.nuvio.tv.core.smartscraper.TitleMatcher.sameMovieTitle(title, request) &&
+            com.nuvio.tv.core.smartscraper.TitleMatcher.sharesWords(title, request)
+    }
 
     /** The title asked for, as the app knows it: its streams are checked against it. */
     private fun smartRequest(): SmartSourceRequest {

@@ -222,7 +222,7 @@ class LiveTvGuideLoader @Inject constructor(
         // Once for the app (the screen that starts it can be made again).
         if (!keepingFresh.compareAndSet(false, true)) return
         while (true) {
-            delay(KEEP_FRESH_CHECK_MS)
+            waitForNextLook()
             com.nuvio.tv.core.runtime.AppForeground.awaitForeground()
             val current = _guide.value ?: continue
             if (current.isPreview || !current.isUsable()) continue
@@ -235,8 +235,10 @@ class LiveTvGuideLoader @Inject constructor(
             }
             if (sources.isEmpty() || keyOf(sources) != current.key) continue
             // RCTV (owner): nothing is asked of the provider while a channel or a video plays (its
-            // server keeps all it has for the picture: no extra calls beside the stream).
+            // server keeps all it has for the picture: no extra calls beside the stream), nor while
+            // it's paused or up in the Now Playing banner (a big list read could make it stutter).
             if (com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value) continue
+            if (com.nuvio.tv.core.playback.PlaybackSession.hasPlayer) continue
             // RCTV (owner): a game or an event the provider just added (a fight, a PPV): the guide
             // is read again for it, without waiting for the hour (its small list of event channels
             // is asked each time; never the whole list).
@@ -244,6 +246,28 @@ class LiveTvGuideLoader @Inject constructor(
             if (!current.isStale() && !newEventsWaiting) continue
             newEventsWaiting = false
             ensure(sources, force = true)
+        }
+    }
+
+    /**
+     * RCTV (owner): until the next look at the list: [KEEP_FRESH_CHECK_MS], or a moment after a
+     * channel or a video is left (the player closed, and not up in the Now Playing banner), or
+     * after the app comes back on screen: an old list is read again then, not up to ten minutes later.
+     */
+    private suspend fun waitForNextLook() {
+        var waitedMs = 0L
+        var hadPlayer = com.nuvio.tv.core.playback.PlaybackSession.hasPlayer
+        var wasOnScreen = com.nuvio.tv.core.runtime.AppForeground.isForeground.value
+        while (waitedMs < KEEP_FRESH_CHECK_MS) {
+            delay(LEFT_PLAYER_CHECK_MS)
+            waitedMs += LEFT_PLAYER_CHECK_MS
+            val hasPlayer = com.nuvio.tv.core.playback.PlaybackSession.hasPlayer ||
+                com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value
+            val onScreen = com.nuvio.tv.core.runtime.AppForeground.isForeground.value
+            if (hadPlayer && !hasPlayer) return
+            if (!wasOnScreen && onScreen) return
+            hadPlayer = hasPlayer
+            wasOnScreen = onScreen
         }
     }
 
@@ -301,6 +325,19 @@ class LiveTvGuideLoader @Inject constructor(
                         // on their way now, and the Guide says so.
                         publish(key, if (saved.isStale() && saved.epgByChannel.isEmpty()) saved.copy(isEpgLoading = true) else saved)
                         if (!saved.isStale()) return@launch
+                        // RCTV (owner: the app closed by itself as it opened, its guide 13 hours old):
+                        // an old guide isn't read again as the app opens, while Home loads too, but a
+                        // minute later; and not then if a channel or a video is playing (it's read
+                        // again once nothing plays). Without its programs, it's read now.
+                        if (saved.epgByChannel.isNotEmpty()) {
+                            startupWait = true
+                            try {
+                                delay(STARTUP_REFRESH_DELAY_MS)
+                            } finally {
+                                startupWait = false
+                            }
+                            if (com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value) return@launch
+                        }
                     }
                 }
                 if (sources.isEmpty()) loadPreview(key) else loadSources(key, sources)
@@ -308,9 +345,49 @@ class LiveTvGuideLoader @Inject constructor(
         }
     }
 
+    /**
+     * RCTV (owner: a game took long to open): makes sure there's a guide for [sources] without
+     * reading an old one again now (a channel is about to play: it's read again once nothing plays).
+     */
+    fun ensureLoaded(sources: List<LiveTvSource>) {
+        val current = _guide.value?.takeIf { it.key == keyOf(sources) }
+        if (current != null && current.isUsable()) return
+        ensure(sources)
+    }
+
     /** RCTV ("Update Your Experience"): the guide is being loaded right now. */
     val isReloading: Boolean
         get() = synchronized(lock) { loadJob?.isActive == true }
+
+    /** RCTV: the load in place is only waiting out the app's first minute (nothing read yet). */
+    @Volatile private var startupWait = false
+
+    private val _channelsReadAt = MutableStateFlow(0L)
+
+    /**
+     * RCTV (owner): when the provider's channel list was last read (its channels in, or the read
+     * failed and the ones loaded stayed), on the wall clock. Waited for by an update that needs them.
+     */
+    val channelsReadAt: StateFlow<Long> = _channelsReadAt.asStateFlow()
+
+    /**
+     * RCTV (owner): [sources]' channel list read again now (the old one keeps showing meanwhile;
+     * the programs come after the channels): as the app opens with an old list ([onlyIfOld]), or
+     * when every version of a channel failed (the provider may have changed it). A read already
+     * under way is the one (unless it's only waiting out the app's first minute). False: nothing
+     * to read ([onlyIfOld] and the list is recent, or no sources).
+     */
+    fun refreshNow(sources: List<LiveTvSource>, onlyIfOld: Boolean): Boolean {
+        if (sources.isEmpty()) return false
+        synchronized(lock) {
+            val key = keyOf(sources)
+            val current = _guide.value?.takeIf { it.key == key }
+            if (onlyIfOld && (current == null || !current.isUsable() || !current.isStale())) return false
+            if (loadJob?.isActive == true && loadKey == key && !startupWait) return true
+        }
+        ensure(sources, force = true)
+        return true
+    }
 
     /** Forgets the Stalker sessions (the sources were disconnected). */
     fun clearSessions() {
@@ -443,7 +520,11 @@ class LiveTvGuideLoader @Inject constructor(
 
     /** Every enabled source's channels (a source that fails doesn't blank out the others), then their programs. */
     private suspend fun loadSources(key: String, sources: List<LiveTvSource>) {
+        // RCTV (owner: the app closed by itself while its guide was read again): of the guide
+        // loaded, only what's on now and next stays while the new one loads (the Guide still shows
+        // what's on); the rest is let go first: never two whole guides in memory at once.
         val previous = _guide.value?.takeIf { it.key == key && it.channels.isNotEmpty() }
+            ?.let { loaded -> nowAndNextOnly(loaded).also { if (it !== loaded) publish(key, it) } }
         ChannelLogoLibrary.ensureReady(appContext)
         val results = sources.map { source -> source to loadSourceChannels(source) }
         val loadedChannels = results.flatMap { (_, result) -> result.getOrDefault(emptyList()) }
@@ -470,6 +551,7 @@ class LiveTvGuideLoader @Inject constructor(
         if (channels.isEmpty() && previous != null) {
             // A refresh that failed: what was loaded stays.
             publish(key, previous.copy(isLoading = false, isEpgLoading = false))
+            _channelsReadAt.value = System.currentTimeMillis()
             return
         }
         // RCTV: never which IPTV source (or server) it was: that the channels couldn't load.
@@ -504,6 +586,7 @@ class LiveTvGuideLoader @Inject constructor(
             curated = curated != null
         )
         publish(key, withChannels)
+        _channelsReadAt.value = System.currentTimeMillis()
         if (channels.isEmpty()) return
         // RCTV: the channels are kept on the TV right away, not only once the programs are in (a
         // provider's guide can take minutes, and the app may close first): next time they show at
@@ -681,6 +764,23 @@ class LiveTvGuideLoader @Inject constructor(
         }
     }
 
+    /**
+     * RCTV: [guide] with only its programs on now and in the next few hours ([OLD_PROGRAMS_KEPT_MS]),
+     * while a new guide loads; [guide] itself when it has nothing more.
+     */
+    private fun nowAndNextOnly(guide: LiveGuideSnapshot): LiveGuideSnapshot {
+        val now = System.currentTimeMillis()
+        val until = now + OLD_PROGRAMS_KEPT_MS
+        var dropped = false
+        val kept = HashMap<String, List<EpgProgram>>(guide.epgByChannel.size)
+        guide.epgByChannel.forEach { (channelId, programs) ->
+            val onNow = programs.filter { it.endMs > now && it.startMs < until }
+            if (onNow.size != programs.size) dropped = true
+            if (onNow.isNotEmpty()) kept[channelId] = onNow
+        }
+        return if (dropped) guide.copy(epgByChannel = kept) else guide
+    }
+
     // ------------------------------------------------------------------ Kept on the device
 
     private val savedFile: File get() = File(appContext.cacheDir, SAVED_FILE)
@@ -763,26 +863,50 @@ class LiveTvGuideLoader @Inject constructor(
                 // A show airs many times, and categories repeat: one copy of each text.
                 val sharedTexts = HashMap<String, String>()
                 fun shared(text: String): String = sharedTexts.getOrPut(text) { text }
+                // RCTV (owner: the app closed by itself as it opened, its guide 13 hours old): an old
+                // guide is about to be read again: of its programs, only what's on now and next is
+                // kept (the Guide still shows what's on); never the whole old guide beside the new.
+                val nowMs = System.currentTimeMillis()
+                val onlyNowAndNext = nowMs - loadedAtMs > REFRESH_AFTER_MS
+                val keptUntilMs = nowMs + OLD_PROGRAMS_KEPT_MS
                 repeat(input.readInt()) {
                     val channelId = input.readText()
-                    epg[channelId] = List(input.readInt()) {
-                        EpgProgram(
-                            channelId = shared(input.readText()),
-                            title = shared(input.readText()),
-                            description = input.readOptional(),
-                            category = input.readOptional()?.let(::shared),
-                            startMs = input.readLong(),
-                            endMs = input.readLong(),
-                            subtitle = input.readOptional(),
-                            imageUrl = input.readOptional(),
-                            isLive = input.readBoolean(),
-                            isNew = input.readBoolean(),
-                            categories = List(input.readInt()) { shared(input.readText()) },
-                            seasonNumber = input.readInt(),
-                            episodeNumber = input.readInt(),
-                            originalAirDay = input.readInt()
+                    val count = input.readInt()
+                    val programs = ArrayList<EpgProgram>(if (onlyNowAndNext) minOf(count, 4) else count)
+                    repeat(count) {
+                        val programChannelId = input.readText()
+                        val title = input.readText()
+                        val description = input.readOptional()
+                        val category = input.readOptional()
+                        val startMs = input.readLong()
+                        val endMs = input.readLong()
+                        val subtitle = input.readOptional()
+                        val imageUrl = input.readOptional()
+                        val isLive = input.readBoolean()
+                        val isNew = input.readBoolean()
+                        val categories = List(input.readInt()) { input.readText() }
+                        val seasonNumber = input.readInt()
+                        val episodeNumber = input.readInt()
+                        val originalAirDay = input.readInt()
+                        if (onlyNowAndNext && (endMs <= nowMs || startMs >= keptUntilMs)) return@repeat
+                        programs += EpgProgram(
+                            channelId = shared(programChannelId),
+                            title = shared(title),
+                            description = description,
+                            category = category?.let(::shared),
+                            startMs = startMs,
+                            endMs = endMs,
+                            subtitle = subtitle,
+                            imageUrl = imageUrl,
+                            isLive = isLive,
+                            isNew = isNew,
+                            categories = categories.map(::shared),
+                            seasonNumber = seasonNumber,
+                            episodeNumber = episodeNumber,
+                            originalAirDay = originalAirDay
                         )
                     }
+                    if (programs.isNotEmpty()) epg[channelId] = programs
                 }
                 if (channels.isEmpty()) return null
                 LiveGuideSnapshot(
@@ -884,8 +1008,14 @@ class LiveTvGuideLoader @Inject constructor(
         private const val REFRESH_AFTER_MS = 60L * 60 * 1000
         /** How often the app checks whether the guide is due ([keepFresh]). */
         private const val KEEP_FRESH_CHECK_MS = 10L * 60 * 1000
+        /** RCTV: how often it looks whether a channel or a video was just left (the list read soon after). */
+        private const val LEFT_PLAYER_CHECK_MS = 15_000L
         /** How long after the app starts the guide starts loading (Home first). */
         private const val PREWARM_DELAY_MS = 1_500L
+        /** RCTV (owner): how long after the app opens an old guide kept on the TV is read again. */
+        private const val STARTUP_REFRESH_DELAY_MS = 60_000L
+        /** RCTV (owner): of an old guide being read again, the programs kept meanwhile: on now and the next hours. */
+        private const val OLD_PROGRAMS_KEPT_MS = 4L * 60 * 60 * 1000
         /** The guide kept on the device (in the app's cache, so the system can clear it). */
         private const val SAVED_FILE = "live_tv_guide.bin"
         /**

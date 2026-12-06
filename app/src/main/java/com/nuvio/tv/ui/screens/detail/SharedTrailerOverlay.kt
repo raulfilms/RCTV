@@ -190,7 +190,10 @@ fun SharedTrailerOverlay(
                     onEnded = onDismiss,
                     modifier = Modifier.fillMaxSize(),
                     // RCTV: never the YouTube app; a trailer that can't play here just ends.
-                    youTubeAllowed = true
+                    youTubeAllowed = true,
+                    // RCTV (owner: trailers stopping and going): full screen, drawn straight to the
+                    // screen as the movies' player and the games' recaps, for smooth pictures.
+                    fullScreen = true
                 )
             }
 

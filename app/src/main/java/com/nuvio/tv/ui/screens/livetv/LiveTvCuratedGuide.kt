@@ -191,11 +191,24 @@ internal object LiveTvCuratedGuide {
         }
 
         val visible = ArrayList<LiveTvChannel>(slotsByKey.size + international.size)
+        // RCTV (owner): by the names the provider gives them (the Guide's versions carry its
+        // channel's name): West feeds and FAST copies, never the version a channel opens first,
+        // and each version's quality ("FHD", "4K"...), as a channel never opens a lower one.
+        val fallbackOnly = ArrayList<String>()
+        val namedHeights = HashMap<String, Int>()
+        fun noteVersions(ordered: List<LiveTvChannel>) {
+            if (ordered.size < 2) return
+            ordered.forEach { version ->
+                if (versionPenalty(version) >= FALLBACK_ONLY_PENALTY) fallbackOnly += version.streamUrl
+                LiveTvChannelVersions.heightInName(version.name)?.let { namedHeights[version.streamUrl] = it }
+            }
+        }
         slotsByKey.values
             .filter { it.members.isNotEmpty() }
             .sortedBy { it.listed.order }
             .forEach { slot ->
                 val ordered = orderVersions(slot.members)
+                noteVersions(ordered)
                 val shown = ordered.first().copy(
                     name = slot.listed.publicName,
                     guideCategory = slot.listed.category.name,
@@ -208,10 +221,12 @@ internal object LiveTvCuratedGuide {
             }
         international.values.forEach { members ->
             val ordered = orderVersions(members)
+            noteVersions(ordered)
             val shown = ordered.first().copy(guideCategory = GuideBrowse.INTERNATIONAL.name)
             visible += shown
             ordered.drop(1).forEach { version -> hidden += version.copy(versionOf = shown.id) }
         }
+        LiveVersionScores.noteGuideVersions(fallbackOnly, namedHeights)
         return Applied(visible, hidden)
     }
 
@@ -231,6 +246,9 @@ internal object LiveTvCuratedGuide {
     }
 
     private val westWord = Regex("\\bwest\\b")
+
+    /** A FAST copy (2) or a West feed (3): its shows at other hours than the Guide's. */
+    private const val FALLBACK_ONLY_PENALTY = 2
 
     private fun minimumMatches(listed: Int): Int = maxOf(30, listed / 7)
 

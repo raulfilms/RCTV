@@ -77,6 +77,28 @@ internal object PlayerPlaybackNetworking {
         return DefaultDataSource.Factory(context, createHttpDataSourceFactory(defaultHeaders, streamUrl))
     }
 
+    /**
+     * RCTV ("Cambio sin pausa"): a channel's stream through its own OkHttp [dispatcher], so its
+     * connection can be closed from the watchdog (cancelling the call) without touching anything
+     * else that plays or loads. Same client, certificate checks and credential scoping as always.
+     */
+    @UnstableApi
+    fun createLiveDataSourceFactory(
+        context: android.content.Context,
+        defaultHeaders: Map<String, String>,
+        streamUrl: HttpUrl?,
+        dispatcher: okhttp3.Dispatcher
+    ): DataSource.Factory {
+        val client = createHttpClient(defaultHeaders, streamUrl).newBuilder().dispatcher(dispatcher).build()
+        val httpFactory = OkHttpDataSource.Factory(client).apply {
+            setDefaultRequestProperties(defaultHeaders)
+            if (defaultHeaders.none { it.key.equals("User-Agent", ignoreCase = true) }) {
+                setUserAgent(PlayerMediaSourceFactory.DEFAULT_USER_AGENT)
+            }
+        }
+        return DefaultDataSource.Factory(context, LoggingDataSourceFactory(httpFactory, "HTTP"))
+    }
+
     fun openConnection(
         url: String,
         headers: Map<String, String>,

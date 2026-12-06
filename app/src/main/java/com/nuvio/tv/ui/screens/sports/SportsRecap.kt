@@ -307,7 +307,12 @@ internal object SportsRecapPicker {
         val away = fullName(event.awayTeamName, event.awayTeamAliases)
         val year = event.startTimeMs?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).year }
         if (isSpanish(event)) {
-            return listOf("$home vs $away resumen y goles", "$away vs $home resumen goles ${year ?: ""}".trim()).distinct()
+            // RCTV (owner: Real Madrid's own channel titles them in English): in English last.
+            return listOf(
+                "$home vs $away resumen y goles",
+                "$away vs $home resumen goles ${year ?: ""}".trim(),
+                "$home vs $away highlights"
+            ).distinct()
         }
         val suffix = listOfNotNull("highlights", year?.toString()).joinToString(" ")
         // A race or a wrestling show: the event and its series ("YellaWood 500 NASCAR Cup Series highlights").
@@ -344,7 +349,14 @@ internal object SportsRecapPicker {
 
     /** A team's names to find in a title: "dallas cowboys", "cowboys"; "hull city" (not "city"). */
     private fun teamNames(name: String, aliases: List<String>): List<String> {
-        val names = (listOf(name) + aliases)
+        // RCTV (owner: "Real Madrid 5-1 PSV"): a club known by its letters ("PSV Eindhoven", "SSC
+        // Napoli") is called by them too.
+        val letters = (listOf(name) + aliases).mapNotNull { full ->
+            full.trim().substringBefore(' ').takeIf { word ->
+                ' ' in full.trim() && word.length >= 3 && word.all { it.isUpperCase() } && word !in CLUB_WORDS
+            }
+        }
+        val names = (listOf(name) + aliases + letters)
             .map { SportsGameChannels.canonical(SportsGameChannels.normalize(it)) }
             .filter { it.length >= 3 }
         val nicknames = names.mapNotNull { full ->
@@ -353,6 +365,9 @@ internal object SportsRecapPicker {
         }
         return (names + nicknames).distinct()
     }
+
+    /** Letters many clubs' names start with: not the club's own name. */
+    private val CLUB_WORDS = setOf("AFC", "CFC", "SFC", "RCD", "OGC", "VFB", "VFL", "TSG", "SSV", "FSV", "RSC", "KRC", "KAA", "SCO")
 
     private fun has(text: String, phrase: String): Boolean = " $text ".contains(" $phrase ")
 

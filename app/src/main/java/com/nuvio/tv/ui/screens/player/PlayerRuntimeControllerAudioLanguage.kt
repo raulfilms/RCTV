@@ -254,7 +254,7 @@ internal suspend fun PlayerRuntimeController.languageChain(language: AudioLangua
     if (chain.isEmpty()) {
         // Beyond Auto Stream's limits (bigger, 7.1...): any right source in that language.
         chain = SmartScraperEnvironment.rank(streams, request).all
-            .filter { language in it.audioLanguages && (it.rejection !in UNUSABLE || foundByIdUnderItsName(it, language)) }
+            .filter { language in it.audioLanguages && (it.rejection !in UNUSABLE || foundByIdUnderItsName(it, language, request)) }
             .map { it.stream }
     }
     chain = chain.filterNot { it.getStreamUrl() != null && it.getStreamUrl() == playing }
@@ -304,13 +304,20 @@ private fun preferredProviders(chain: List<Stream>, language: AudioLanguage): Li
 
 /**
  * RCTV: a Spanish server's source (found by the title's id) named by its Spanish title ("Batman:
- * El caballero de la noche" for The Dark Knight): the right movie under another name.
+ * El caballero de la noche" for The Dark Knight): the right movie under another name. Never a
+ * movie whose name holds this one's with other words that aren't Spanish (owner: "The Beast"
+ * never plays "Heart of the Beast").
  */
-private fun foundByIdUnderItsName(scored: com.nuvio.tv.core.smartscraper.ScoredSource, language: AudioLanguage): Boolean {
+private fun foundByIdUnderItsName(
+    scored: com.nuvio.tv.core.smartscraper.ScoredSource,
+    language: AudioLanguage,
+    request: com.nuvio.tv.core.smartscraper.SmartSourceRequest
+): Boolean {
     if (language != AudioLanguage.SPANISH || scored.rejection != RejectReason.WRONG_TITLE) return false
-    val source = scored.source
-    return source.isSpanishServer ||
-        (source.provider.family == ProviderFamily.AIOSTREAMS && source.provider.variant == ProviderVariant.DUBBED)
+    if (!scored.source.namesInSpanish) return false
+    return request.isSeries ||
+        com.nuvio.tv.core.smartscraper.TitleMatcher.sameMovieTitle(scored.release.title, request) ||
+        com.nuvio.tv.core.smartscraper.TitleMatcher.spanishNameOf(scored.release.title, request, scored.titleMatch)
 }
 
 /** Sources that can't be played as they are. */

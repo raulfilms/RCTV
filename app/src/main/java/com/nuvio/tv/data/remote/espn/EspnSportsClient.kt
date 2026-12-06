@@ -399,8 +399,9 @@ class EspnSportsClient @Inject constructor(
             if (has("serie a")) paths += "ita.1"
             if (has("bundesliga")) paths += "ger.1"
             if (has("ligue 1")) paths += "fra.1"
-            if (has("champions league", "liga de campeones", "uefa champions")) paths += "uefa.champions"
-            if (has("europa league")) paths += "uefa.europa"
+            // RCTV (owner: "UCL: Lille vs. Bayern"): their short names too.
+            if (has("champions league", "liga de campeones", "uefa champions", "ucl")) paths += "uefa.champions"
+            if (has("europa league", "uel")) paths += "uefa.europa"
             if (has("mls", "major league soccer")) paths += "usa.1"
             if (has("liga mx", "ligamx")) paths += "mex.1"
             if (has("libertadores")) paths += "conmebol.libertadores"

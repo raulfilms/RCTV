@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -78,6 +79,20 @@ internal object LiveTvPlaybackTuning {
     const val RUNNING_DRY_WINDOW_MS = 15_000L
     const val RUNNING_DRY_FILL_RATIO = 0.4
     const val RUNNING_DRY_SPACING_MS = 60_000L
+
+    /**
+     * RCTV (owner): on a lower quality for a while (the better versions failed), this long playing
+     * well before going back to the better one; looked at every [QUALITY_CHECK_EVERY_MS].
+     */
+    const val QUALITY_RETURN_AFTER_MS = 3L * 60 * 1000
+    const val QUALITY_CHECK_EVERY_MS = 30_000L
+
+    /**
+     * RCTV (owner): every version of a channel failed: its provider's list read again, waited for
+     * this long at most; once per channel this often.
+     */
+    const val LIST_READ_MAX_MS = 30_000L
+    const val LIST_READ_AGAIN_MS = 10L * 60 * 1000
 
     fun reconnectDelayMs(attempt: Int): Long = when (attempt) {
         0 -> 250L
@@ -161,62 +176,145 @@ internal fun PlayerRuntimeController.shouldReconnectLiveTv(error: PlaybackExcept
  * behind HLS window needs); otherwise the stream is opened again from scratch.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun PlayerRuntimeController.reconnectLiveTv(reason: String, light: Boolean = false, version: String? = null) {
+internal fun PlayerRuntimeController.reconnectLiveTv(
+    reason: String,
+    light: Boolean = false,
+    version: String? = null,
+    /** [version] isn't a hand pick: the picture on screen stays until it shows its own (no loading screen). */
+    holdPicture: Boolean = false
+) {
     val attempt = liveReconnectAttempts
     // A version picked by hand isn't a failure.
     if (version == null) liveReconnectAttempts++
+    // RCTV (owner): the version that stopped is remembered (the next time, the one that stops least opens).
+    val versions = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(currentStreamUrl)
+    if (version == null) com.nuvio.tv.ui.screens.livetv.LiveVersionScores.stopped(context, currentStreamUrl)
+    // RCTV (owner): a game's channel that keeps stopping (whatever its versions): the game's next channel.
+    if (version == null && !light && noteGameStop() && switchToNextGameChannel("stopping again and again ($reason)")) return
     // RCTV (owner's rule): a channel the provider has more than once turns to its next version at
-    // once instead of opening the same one again (the person stays on the same channel).
-    val otherVersion = version ?: if (light) null else com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.next(currentStreamUrl)
+    // once instead of opening the same one again (the person stays on the same channel). RCTV
+    // (owner): one as good as the one it opened with first; a lower one only for a while, when those failed.
+    val otherVersion = version ?: if (light) null else com.nuvio.tv.ui.screens.livetv.LiveVersionScores.nextVersion(context, currentStreamUrl)
     // Never the address: it carries the IPTV login.
     Log.w(
         PlayerRuntimeController.TAG,
         "LIVE_RECONNECT: attempt=${attempt + 1} light=$light otherVersion=${otherVersion != null} reason=$reason"
     )
+    // RCTV (owner): every channel that stops is noted in Sentry (its name, never its address).
+    if (version == null) {
+        com.nuvio.tv.core.diagnostics.LiveStopNotes.note(
+            outcome = if (otherVersion != null) {
+                com.nuvio.tv.core.diagnostics.LiveStopNotes.RECONNECT_OTHER_VERSION
+            } else {
+                com.nuvio.tv.core.diagnostics.LiveStopNotes.RECONNECT
+            },
+            channel = _uiState.value.title,
+            details = buildMap<String, String> {
+                put("reason", reason)
+                put("attempt", (attempt + 1).toString())
+                put("seamless_switch", LiveSeamlessSwitch.isOn(context).toString())
+                if (versions.size > 1) put("version", "${versions.indexOf(currentStreamUrl) + 1} of ${versions.size}")
+            }
+        )
+    }
     errorRetryJob?.cancel()
     errorRetryJob = scope.launch {
         _uiState.update {
             it.copy(error = null, isBuffering = true, showPauseOverlay = false, playbackEnded = false)
         }
-        if (otherVersion != null) {
-            val request = PlayerMediaSourceFactory.normalizePlaybackRequest(otherVersion, emptyMap())
-            currentStreamUrl = request.url
-            currentHeaders = request.headers
-            currentStreamMimeType = PlayerMediaSourceFactory.inferMimeType(
-                url = request.url,
-                filename = null,
-                responseHeaders = emptyMap()
-            )
-            currentStreamResponseHeaders = emptyMap()
-            currentStreamCacheKey = null
-            _uiState.update { it.copy(currentStreamUrl = request.url) }
+        // RCTV (owner): turning to the other version by itself, the picture on screen stays there
+        // (frozen) until the other version shows its own: no loading screen with the channel's logo.
+        val frozen = if (otherVersion != null && (version == null || holdPicture) && !isUsingMpvEngine() && hasRenderedFirstFrame) {
+            LiveSwitchFrame.grab(exoPlayerView)
         } else {
-            delay(LiveTvPlaybackTuning.reconnectDelayMs(attempt))
+            null
         }
-        val paused = userPausedManually
-        if (isUsingMpvEngine()) {
-            val view = mpvView
-            if (view != null) {
-                hasRenderedFirstFrame = false
-                view.applyLiveStreamTuning(true)
-                val (mpvUrl, mpvHeaders) = mpvMediaFor(currentStreamUrl, currentHeaders)
-                view.setMediaUsingLoadfile(mpvUrl, mpvHeaders)
-                view.setPaused(paused)
-                liveStuckSinceMs = SystemClock.elapsedRealtime()
+        // Handed to keepLiveSwitchFrame once the other version starts; any other way out of here
+        // (cancelled, another path) takes the frozen picture away at once.
+        var frozenHandedOver = false
+        try {
+            if (frozen != null) {
+                liveSwitchFrame.value = frozen
+                // On screen before the old version's video goes away (no black flash in between).
+                delay(LIVE_SWITCH_FRAME_SHOW_MS)
+            }
+            if (otherVersion != null) {
+                val request = PlayerMediaSourceFactory.normalizePlaybackRequest(otherVersion, emptyMap())
+                currentStreamUrl = request.url
+                currentHeaders = request.headers
+                currentStreamMimeType = PlayerMediaSourceFactory.inferMimeType(
+                    url = request.url,
+                    filename = null,
+                    responseHeaders = emptyMap()
+                )
+                currentStreamResponseHeaders = emptyMap()
+                currentStreamCacheKey = null
+                _uiState.update { it.copy(currentStreamUrl = request.url) }
+            } else {
+                delay(LiveTvPlaybackTuning.reconnectDelayMs(attempt))
+            }
+            val paused = userPausedManually
+            if (isUsingMpvEngine()) {
+                val view = mpvView
+                if (view != null) {
+                    hasRenderedFirstFrame = false
+                    view.applyLiveStreamTuning(true)
+                    val (mpvUrl, mpvHeaders) = mpvMediaFor(currentStreamUrl, currentHeaders)
+                    view.setMediaUsingLoadfile(mpvUrl, mpvHeaders)
+                    view.setPaused(paused)
+                    liveStuckSinceMs = SystemClock.elapsedRealtime()
+                    return@launch
+                }
+            }
+            val player = _exoPlayer
+            if (light && player != null) {
+                player.seekToDefaultPosition()
+                player.prepare()
+                player.playWhenReady = !paused
                 return@launch
             }
+            releasePlayer(flushPlaybackState = false)
+            if (frozen != null) {
+                // Nothing of the other version is on screen yet (its first picture sets this again).
+                hasRenderedFirstFrame = false
+                keepLiveSwitchFrame(frozen)
+                frozenHandedOver = true
+            }
+            initializePlayer(currentStreamUrl, currentHeaders, startPaused = paused)
+        } finally {
+            if (frozen != null && !frozenHandedOver) liveSwitchFrame.compareAndSet(frozen, null)
         }
-        val player = _exoPlayer
-        if (light && player != null) {
-            player.seekToDefaultPosition()
-            player.prepare()
-            player.playWhenReady = !paused
-            return@launch
-        }
-        releasePlayer(flushPlaybackState = false)
-        initializePlayer(currentStreamUrl, currentHeaders, startPaused = paused)
     }
 }
+
+/**
+ * RCTV (owner): the frozen picture stays until the other version's first picture is up, an error
+ * shows, another channel is picked, or [LiveSwitchFrame.MAX_MS] passes (then the usual loading
+ * screen). Its own job: the reconnect, the watchdog and the player go on exactly as before.
+ */
+internal fun PlayerRuntimeController.keepLiveSwitchFrame(frozen: LiveSwitchFrame) {
+    val channelKey = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.channelKey(currentStreamUrl)
+    scope.launch {
+        try {
+            val deadline = SystemClock.elapsedRealtime() + LiveSwitchFrame.MAX_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (liveSwitchFrame.value !== frozen) break
+                if (hasRenderedFirstFrame) break
+                if (_uiState.value.error != null) break
+                if (com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.channelKey(currentStreamUrl) != channelKey) break
+                delay(LIVE_SWITCH_FRAME_POLL_MS)
+            }
+        } finally {
+            liveSwitchFrame.compareAndSet(frozen, null)
+        }
+    }
+}
+
+/** How often the switch checks whether the other version's picture is up. */
+private const val LIVE_SWITCH_FRAME_POLL_MS = 80L
+
+/** Long enough for the frozen picture to be drawn (a few screen refreshes). */
+internal const val LIVE_SWITCH_FRAME_SHOW_MS = 60L
 
 /**
  * RCTV (owner, as YouTube TV's Quality): the channel's version picked by hand (4K, 1080p...), played
@@ -225,6 +323,8 @@ internal fun PlayerRuntimeController.reconnectLiveTv(reason: String, light: Bool
 internal fun PlayerRuntimeController.playLiveVersion(url: String) {
     if (!isLiveTvStreamNow() || url == currentStreamUrl) return
     if (url !in com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(currentStreamUrl)) return
+    // RCTV (owner): the quality picked is the one kept from now on (a failure turns to one as good).
+    com.nuvio.tv.ui.screens.livetv.LiveVersionScores.chosen(url)
     reconnectLiveTv(reason = "version picked", version = url)
 }
 
@@ -242,8 +342,12 @@ internal fun PlayerRuntimeController.startLiveTvWatchdog(url: String) {
         liveTvUrl = channelKey
         liveTvHasPlayed = false
         liveReconnectAttempts = 0
+        // RCTV (owner): the game it was opened for (its other channels), or none.
+        followLiveGame(url, channelKey)
     }
     liveStuckSinceMs = SystemClock.elapsedRealtime()
+    // RCTV ("Cambio sin pausa"): a new player's video is counted from its own start.
+    LiveHandover.watch.playerRebuilt()
     liveWatchdogJob = scope.launch {
         var stalledSinceMs = 0L
         var lastProgressAtMs = 0L
@@ -253,6 +357,7 @@ internal fun PlayerRuntimeController.startLiveTvWatchdog(url: String) {
         var stallStartMarker = 0L
         val recentMarkers = ArrayDeque<Pair<Long, Long>>()
         var lastRunningDryAtMs = 0L
+        var lastQualityCheckAtMs = 0L
         while (isActive) {
             delay(1_000L)
             val now = SystemClock.elapsedRealtime()
@@ -269,16 +374,38 @@ internal fun PlayerRuntimeController.startLiveTvWatchdog(url: String) {
                 healthySinceMs = 0L
                 continue
             }
+            // RCTV (owner: "Cambio sin pausa", on in Settings): a stall handed over to a fresh
+            // connection is left to it this second. Off, it never starts one (all as before).
+            if (liveHandoverTick(
+                    started = snapshot.started,
+                    playing = snapshot.playing,
+                    stalled = snapshot.stalled,
+                    markerMs = snapshot.bufferedMarkerMs,
+                    positionMs = snapshot.positionMs
+                )
+            ) {
+                stalledSinceMs = 0L
+                recentMarkers.clear()
+                continue
+            }
             when {
                 !snapshot.started -> {
                     stalledSinceMs = 0L
                     healthySinceMs = 0L
                     val stuckMs = now - liveStuckSinceMs
                     val neverPlayed = !liveTvHasPlayed
-                    when {
+                    // RCTV (owner): a game's channel showing nothing once each of its versions was
+                    // tried: the game's next channel (another city's station, a team's channel...).
+                    val gameNext = neverPlayed && liveGame != null &&
+                        liveReconnectAttempts >= com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(currentStreamUrl).size &&
+                        stuckMs >= LiveTvPlaybackTuning.FIRST_START_VERSION_SWITCH_MS
+                    if (gameNext && switchToNextGameChannel("no picture on any version")) {
+                        // The game's next channel is opening.
+                    } else when {
                         // RCTV (owner): the first start showing nothing no longer waits forever.
                         liveReconnectAttempts == 0 -> {
-                            val hasOtherVersion = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.next(currentStreamUrl) != null
+                            val hasOtherVersion = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.next(currentStreamUrl) != null ||
+                                nextGameChannel() != null
                             val limit = if (hasOtherVersion) LiveTvPlaybackTuning.FIRST_START_VERSION_SWITCH_MS else LiveTvPlaybackTuning.FIRST_START_STUCK_MS
                             if (stuckMs >= limit) reconnectLiveTv(reason = "no picture on first start")
                         }
@@ -334,11 +461,15 @@ internal fun PlayerRuntimeController.startLiveTvWatchdog(url: String) {
                 snapshot.playing -> {
                     stalledSinceMs = 0L
                     liveStuckSinceMs = now
+                    // RCTV (owner): how long each version of the channel plays (with its stops: the best one opens).
+                    com.nuvio.tv.ui.screens.livetv.LiveVersionScores.played(context, currentStreamUrl, 1_000L)
                     if (healthySinceMs == 0L) healthySinceMs = now
                     if (now - healthySinceMs >= LiveTvPlaybackTuning.HEALTHY_RESET_MS) {
                         liveTvHasPlayed = true
                         liveReconnectAttempts = 0
                     }
+                    // RCTV (owner): a game's channel it turned to, playing well: opened first next time.
+                    if (now - healthySinceMs >= LiveGameTuning.GAME_WORKED_MS) noteGameChannelWorks()
                     // RCTV (owner): about to run dry on a slow connection: a fresh one before it stops.
                     recentMarkers.addLast(now to snapshot.bufferedMarkerMs)
                     while (recentMarkers.size > 1 &&
@@ -358,7 +489,25 @@ internal fun PlayerRuntimeController.startLiveTvWatchdog(url: String) {
                         lastRunningDryAtMs = now
                         recentMarkers.clear()
                         healthySinceMs = 0L
-                        reconnectLiveTv(reason = "running dry, ${aheadMs}ms left")
+                        // RCTV ("Cambio sin pausa" on): a fresh connection behind the picture instead.
+                        if (!tryLiveHandoverRunningDry(aheadMs, snapshot.bufferedMarkerMs)) {
+                            reconnectLiveTv(reason = "running dry, ${aheadMs}ms left")
+                        }
+                    }
+                    // RCTV (owner, "baja un rato para no pararse"): on a lower quality than the channel
+                    // opened with (its better versions failed), healthy a while: back to the better one,
+                    // the picture held on screen meanwhile.
+                    if (healthySinceMs > 0L &&
+                        now - healthySinceMs >= LiveTvPlaybackTuning.QUALITY_RETURN_AFTER_MS &&
+                        now - lastQualityCheckAtMs >= LiveTvPlaybackTuning.QUALITY_CHECK_EVERY_MS
+                    ) {
+                        lastQualityCheckAtMs = now
+                        val better = com.nuvio.tv.ui.screens.livetv.LiveVersionScores.betterToReturnTo(context, currentStreamUrl)
+                        if (better != null) {
+                            healthySinceMs = 0L
+                            recentMarkers.clear()
+                            reconnectLiveTv(reason = "back to its quality", version = better, holdPicture = true)
+                        }
                     }
                 }
                 else -> {
@@ -380,6 +529,15 @@ private fun PlayerRuntimeController.giveUpLiveTv() {
     Log.w(PlayerRuntimeController.TAG, "LIVE_GIVE_UP: no picture after $liveReconnectAttempts tries")
     errorRetryJob?.cancel()
     runCatching { _exoPlayer?.stop() }
+    // RCTV (owner): a game: its next channel. Every version failed: the provider's list first (it
+    // may have changed the channel).
+    if (switchToNextGameChannel("no picture after its tries")) return
+    if (tryChannelFromNewList()) return
+    showLiveChannelFailed()
+}
+
+/** "This channel isn't working" (Back leaves; the error's own button tries again). */
+internal fun PlayerRuntimeController.showLiveChannelFailed() {
     _uiState.update {
         it.copy(
             error = context.getString(com.nuvio.tv.R.string.player_live_channel_failed, it.title.ifBlank { "this channel" }),
@@ -387,6 +545,73 @@ private fun PlayerRuntimeController.giveUpLiveTv() {
             showLoadingOverlay = false
         )
     }
+}
+
+/**
+ * RCTV (owner: "they update the list, they change channels' versions"): every version of the
+ * channel failed, so the provider may have changed it. Its list is read again now (at most
+ * [LiveTvPlaybackTuning.LIST_READ_MAX_MS], loading meanwhile) and the channel, found by its name,
+ * opens with its new versions. Once per channel every [LiveTvPlaybackTuning.LIST_READ_AGAIN_MS];
+ * when its versions didn't change, or it's no longer there, "this channel isn't working" as before.
+ * False: nothing to try (a recording, a channel without a name, read already, no list).
+ */
+internal fun PlayerRuntimeController.tryChannelFromNewList(): Boolean {
+    if (!isLiveTvPlayback || liveRecordingPlayback) return false
+    val name = _uiState.value.title.trim()
+    if (name.isEmpty()) return false
+    val nowMs = SystemClock.elapsedRealtime()
+    val readKey = name.lowercase(java.util.Locale.ROOT)
+    if (liveListReadFor == readKey && nowMs - liveListReadAtMs < LiveTvPlaybackTuning.LIST_READ_AGAIN_MS) return false
+    val entry = runCatching {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            com.nuvio.tv.ui.screens.livetv.LiveTvListEntryPoint::class.java
+        )
+    }.getOrNull() ?: return false
+    val loader = entry.guideLoader()
+    val sources = entry.liveTvDataStore().sources.value.filter { it.enabled }
+    if (sources.isEmpty()) return false
+    liveListReadFor = readKey
+    liveListReadAtMs = nowMs
+    val oldVersions = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(currentStreamUrl).toSet()
+    Log.w(PlayerRuntimeController.TAG, "LIVE_LIST_READ: every version failed, the provider's list read again")
+    errorRetryJob?.cancel()
+    _uiState.update { it.copy(error = null, isBuffering = true) }
+    errorRetryJob = scope.launch {
+        val startedAt = System.currentTimeMillis()
+        val found = try {
+            loader.refreshNow(sources, onlyIfOld = false)
+            kotlinx.coroutines.withTimeoutOrNull(LiveTvPlaybackTuning.LIST_READ_MAX_MS) {
+                loader.channelsReadAt.first { it >= startedAt }
+            }
+            val guide = loader.guide.value
+            (guide?.channels.orEmpty() + guide?.hiddenChannels.orEmpty().filter { it.versionOf == null })
+                .firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+                ?.let { channel -> channel to loader.resolvePlaybackUrl(channel, sources) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val changed = found != null && found.second.isNotBlank() &&
+            com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(found.first.streamUrl).toSet() != oldVersions
+        if (found == null || !changed) {
+            Log.w(
+                PlayerRuntimeController.TAG,
+                "LIVE_LIST_READ: ${if (found == null) "the channel isn't in the list" else "its versions didn't change"}"
+            )
+            showLiveChannelFailed()
+            return@launch
+        }
+        Log.i(PlayerRuntimeController.TAG, "LIVE_LIST_READ: the channel has new versions, opened again")
+        liveReconnectAttempts = 0
+        liveTvHasPlayed = false
+        val (channel, url) = found
+        val logo = channel.logoUrl ?: _uiState.value.logo
+        // Its own job (this one is the channel switch's to cancel).
+        scope.launch { switchToLiveChannel(url, channel.name.ifBlank { name }, logo) }
+    }
+    return true
 }
 
 internal fun PlayerRuntimeController.stopLiveTvWatchdog() {

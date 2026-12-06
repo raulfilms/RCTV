@@ -187,6 +187,8 @@ data class LibraryUiState(
     val extraLogos: Map<String, List<String>> = emptyMap(),
     /** The saved games (when they start, whether they're on), by "type:id". */
     val extraEvents: Map<String, SportsEvent> = emptyMap(),
+    /** RCTV Cloud DVR: the recording of each event ("type:id"): REC while it's recorded, then Recorded. */
+    val extraRecordings: Map<String, com.nuvio.tv.data.dvr.DvrRecording> = emptyMap(),
     /** The IMDb watchlist, as titles (the "IMDb List" type). */
     val imdbItems: List<LibraryEntry> = emptyList(),
     /** The series rated on IMDb (the "IMDb TV Rated" type). */
@@ -223,7 +225,9 @@ class LibraryViewModel @Inject constructor(
     private val imdbSync: com.nuvio.tv.data.imdb.ImdbSyncService,
     @ApplicationContext private val context: Context,
     // RCTV Control: the account's plan (Light has no teams, leagues, games or channels); none in tests.
-    private val rctvAccess: com.nuvio.tv.core.rctvcontrol.RctvAccessManager? = null
+    private val rctvAccess: com.nuvio.tv.core.rctvcontrol.RctvAccessManager? = null,
+    // RCTV Cloud DVR: the account's recordings (shown on every profile's Events); none in tests.
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr? = null
 ) : ViewModel() {
 
     /**
@@ -1393,15 +1397,109 @@ class LibraryViewModel @Inject constructor(
                 }
                 Triple(items.toList(), logos.toMap(), events.toMap())
             }.combine(
+                cloudDvr?.recordings ?: flowOf(emptyList<com.nuvio.tv.data.dvr.DvrRecording>())
+            ) { extras, recordings ->
+                withRecordings(extras, recordings)
+            }.combine(
                 rctvAccess?.state?.map { isLightPlan(it.plan) }?.distinctUntilChanged() ?: flowOf(false)
             ) { extras, light ->
                 lightPlan = light
-                if (light) Triple(emptyList<LibraryEntry>(), emptyMap<String, List<String>>(), emptyMap<String, SportsEvent>()) else extras
-            }.collectLatest { (items, logos, events) ->
+                if (light) LibraryExtras() else extras
+            }.collectLatest { extras ->
                 _uiState.update { current ->
-                    current.copy(extraItems = items, extraLogos = logos, extraEvents = events).withVisibleItems()
+                    current.copy(
+                        extraItems = extras.items,
+                        extraLogos = extras.logos,
+                        extraEvents = extras.events,
+                        extraRecordings = extras.recordings
+                    ).withVisibleItems()
                 }
             }
+        }
+        // RCTV Cloud DVR: the recordings' state kept current while the Library is around (every
+        // minute while one is coming up or being recorded, else every 5 minutes).
+        val dvr = cloudDvr ?: return
+        viewModelScope.launch {
+            dvr.refresh(force = true)
+            while (true) {
+                val busy = dvr.recordings.value.any {
+                    it.status == com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED || it.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
+                }
+                delay(if (busy) DVR_REFRESH_BUSY_MS else DVR_REFRESH_IDLE_MS)
+                if (dvr.enabled.value) dvr.refresh()
+            }
+        }
+    }
+
+    /** The Library's extra items (teams, leagues, events, channels) with what the card needs. */
+    private data class LibraryExtras(
+        val items: List<LibraryEntry> = emptyList(),
+        val logos: Map<String, List<String>> = emptyMap(),
+        val events: Map<String, SportsEvent> = emptyMap(),
+        val recordings: Map<String, com.nuvio.tv.data.dvr.DvrRecording> = emptyMap()
+    )
+
+    /**
+     * RCTV Cloud DVR: each event's recording, and the account's recordings this profile didn't add
+     * (recordings are the account's: every profile sees them, under Events).
+     */
+    private fun withRecordings(
+        extras: Triple<List<LibraryEntry>, Map<String, List<String>>, Map<String, SportsEvent>>,
+        recordings: List<com.nuvio.tv.data.dvr.DvrRecording>
+    ): LibraryExtras {
+        val (items, logos, events) = extras
+        if (recordings.isEmpty()) return LibraryExtras(items, logos, events)
+        val allItems = items.toMutableList()
+        val allLogos = logos.toMutableMap()
+        val allEvents = events.toMutableMap()
+        val byKey = mutableMapOf<String, com.nuvio.tv.data.dvr.DvrRecording>()
+        val present = items.filter { it.type == LIBRARY_TYPE_EVENT }.map { it.id }.toSet()
+        recordings.forEach { rec ->
+            val key = "$LIBRARY_TYPE_EVENT:${rec.eventKey}"
+            if (rec.eventKey in present) {
+                byKey[key] = rec
+                return@forEach
+            }
+            // Another profile's: shown once it's being recorded or recorded (not its plans or failures).
+            if (!rec.playable) return@forEach
+            byKey[key] = rec
+            val art = rec.imageUrl ?: rec.channelLogo
+            allItems += extraEntry(
+                id = rec.eventKey, type = LIBRARY_TYPE_EVENT, name = rec.title,
+                description = rec.channelName.takeIf { it.isNotBlank() }, genre = null, art = art, addedAt = rec.startMs
+            )
+            allLogos[key] = listOfNotNull(art)
+            allEvents[key] = SportsEvent(
+                id = rec.eventKey, name = rec.title, sportName = null, leagueId = null,
+                leagueName = rec.channelName, homeTeamId = null, homeTeamName = rec.title, homeTeamBadgeUrl = art,
+                awayTeamId = null, awayTeamName = "", awayTeamBadgeUrl = null, homeScore = null, awayScore = null,
+                startTimeMs = rec.startMs, venue = null,
+                status = if (rec.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED) SportsEventStatus.FINISHED else SportsEventStatus.LIVE
+            )
+        }
+        return LibraryExtras(allItems, allLogos, allEvents, byKey)
+    }
+
+    /** RCTV Cloud DVR: the event's recording, when it can be watched (being recorded, or recorded). */
+    fun playableRecordingOf(entry: LibraryEntry): com.nuvio.tv.data.dvr.DvrRecording? {
+        if (entry.type != LIBRARY_TYPE_EVENT) return null
+        return _uiState.value.extraRecordings["$LIBRARY_TYPE_EVENT:${entry.id}"]?.takeIf { it.playable }
+    }
+
+    /**
+     * RCTV Cloud DVR: plays the event's recording from its start (while it's still being recorded
+     * too). It plays from the account's cloud, never from an IPTV connection.
+     */
+    fun playRecording(entry: LibraryEntry, onRoute: (String) -> Unit) {
+        val recording = playableRecordingOf(entry) ?: return
+        val dvr = cloudDvr ?: return
+        viewModelScope.launch {
+            val url = dvr.playUrl(recording)
+            if (url == null) {
+                android.widget.Toast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = false))
         }
     }
 
@@ -1561,6 +1659,9 @@ class LibraryViewModel @Inject constructor(
     private companion object {
         /** A game is taken as over this long after it started. */
         const val GAME_OVER_AFTER_MS = 4L * 60 * 60 * 1000
+        /** RCTV Cloud DVR: how often the recordings' state is asked (one coming up or recording / none). */
+        const val DVR_REFRESH_BUSY_MS = 60_000L
+        const val DVR_REFRESH_IDLE_MS = 5L * 60 * 1000
     }
 }
 

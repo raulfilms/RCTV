@@ -564,6 +564,22 @@ internal fun PlaybackSettingsSections(
                 )
             }
 
+            item(key = "stream_live_seamless_switch") {
+                // RCTV (owner): "Cambio sin pausa" for live channels; off at the start.
+                val context = LocalContext.current
+                val seamless by remember(context) {
+                    com.nuvio.tv.ui.screens.player.LiveSeamlessSwitch.state(context)
+                }.collectAsState()
+                ToggleSettingsItem(
+                    icon = Icons.Default.SwapHoriz,
+                    title = stringResource(R.string.playback_live_seamless_switch),
+                    subtitle = stringResource(R.string.playback_live_seamless_switch_sub),
+                    isChecked = seamless,
+                    onCheckedChange = { on -> com.nuvio.tv.ui.screens.player.LiveSeamlessSwitch.set(context, on) },
+                    onFocused = { focusedSection = PlaybackSection.STREAM_SELECTION }
+                )
+            }
+
             autoPlaySettingsItems(
                 playerSettings = playerSettings,
                 onShowModeDialog = onShowStreamAutoPlayModeDialog,

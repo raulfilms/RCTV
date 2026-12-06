@@ -233,7 +233,12 @@ class PlayerRuntimeController(
 
     init {
         val initialPlaybackRequest = PlayerMediaSourceFactory.normalizePlaybackRequest(
-            initialStreamUrl,
+            // RCTV (owner): a live channel opens its version that has stopped least on this TV.
+            if (LivePlaybackUiPolicy.isLiveTvContentType(contentType)) {
+                com.nuvio.tv.ui.screens.livetv.LiveVersionScores.pick(context, initialStreamUrl)
+            } else {
+                initialStreamUrl
+            },
             PlayerMediaSourceFactory.parseHeaders(headersJson)
         )
         currentStreamUrl = initialPlaybackRequest.url
@@ -366,12 +371,15 @@ class PlayerRuntimeController(
         playerReportsLive: Boolean,
         isPlaying: Boolean
     ) {
+        // RCTV Cloud DVR: a recording still being recorded looks live to the player, but it's a video:
+        // it goes back and forward (up to what's recorded so far), pauses and resumes.
+        val reportsLive = playerReportsLive && !isDvrPlayback
         livePlaybackLatched = LivePlaybackUiPolicy.nextLiveLatch(
-            playerReportsLive = playerReportsLive,
+            playerReportsLive = reportsLive,
             previouslyLatched = livePlaybackLatched
         )
         val isLive = LivePlaybackUiPolicy.isLivePlayback(
-            playerReportsLive = playerReportsLive,
+            playerReportsLive = reportsLive,
             contentType = contentType,
             latchedLive = livePlaybackLatched
         )
@@ -401,6 +409,8 @@ class PlayerRuntimeController(
         get() = _exoPlayer
     @Volatile var videoAspectRatio: Float = 0f
     @Volatile var exoPlayerView: androidx.media3.ui.PlayerView? = null
+    /** RCTV (owner): the live picture kept on screen while the channel turns to its other version. */
+    internal val liveSwitchFrame = kotlinx.coroutines.flow.MutableStateFlow<LiveSwitchFrame?>(null)
     internal var _loadControl: DefaultLoadControl? = null
     internal var playbackSpeedAwareAudioSink: PlaybackSpeedAwareAudioSink? = null
 
@@ -514,6 +524,12 @@ class PlayerRuntimeController(
     internal var backgroundCrashSavedPositionMs: Long = 0L
 
     internal var skipIntervals: List<SkipInterval> = emptyList()
+    /**
+     * RCTV: a movie's credit times as fetched (some release's), and its TMDB runtime; they become
+     * [skipIntervals] only once this file's length shows they fit it (see movieSkipTimesFit).
+     */
+    internal var movieSkipTimes: List<SkipInterval> = emptyList()
+    internal var movieRuntimeMinutes: Int? = null
     internal var skipIntroEnabled: Boolean = true
     internal var parentalGuideEnabled: Boolean = false
     internal var autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet()
@@ -653,6 +669,17 @@ class PlayerRuntimeController(
     internal var liveReconnectAttempts: Int = 0
     internal var liveTvHasPlayed: Boolean = false
     internal var liveTvUrl: String? = null
+    // RCTV (owner): the channel whose provider's list was last read again (every version failed), and when.
+    internal var liveListReadFor: String? = null
+    internal var liveListReadAtMs: Long = 0L
+    // RCTV (owner): the game the channel was opened for (every channel showing it), the ones that
+    // failed, its visible stops lately, a turn to its next channel under way, and whether the one
+    // it turned to was noted as working.
+    internal var liveGame: LiveGameChannels.Game? = null
+    internal val liveGameFailed = HashSet<String>()
+    internal val liveGameStopsMs = ArrayDeque<Long>()
+    internal var liveGameTurning = false
+    internal var liveGameWorkedNoted = false
     internal var liveStuckSinceMs: Long = 0L
     // RCTV (owner, the DVR): the channel's recording (catch-up) plays instead of the live stream.
     internal var liveRecordingPlayback: Boolean = false

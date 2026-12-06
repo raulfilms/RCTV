@@ -31,6 +31,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Hard ceiling for next-episode stream search to prevent hanging forever. */
 private const val NEXT_EPISODE_HARD_TIMEOUT_MS = 120_000L
+/** RCTV: how much longer the next episode's search may go on after the wait set in Settings. */
+private const val NEXT_EPISODE_EXTRA_WAIT_MS = 30_000L
 private const val CLOUD_LIBRARY_AUTO_NEXT_TIMEOUT_MS = 65_000L
 
 /**
@@ -1482,6 +1484,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
 
     playbackStartedForParentalGuide = false
     skipIntervals = emptyList()
+    movieSkipTimes = emptyList()
     skipIntroFetchedKey = null
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()
@@ -1594,6 +1597,7 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
 
     playbackStartedForParentalGuide = false
     skipIntervals = emptyList()
+    movieSkipTimes = emptyList()
     skipIntroFetchedKey = null
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()
@@ -1928,19 +1932,15 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 withTimeoutOrNull(timeoutMs) { searchSettled.await() }
                 timeoutElapsed = true
                 if (!autoSelectTriggered) {
-                    val data = lastSuccessData
-                    if (data != null) {
-                        // Streams arrived: full select once. If nothing matches,
-                        // respect the timeout and stop (the caller shows the picker).
-                        trySelectStream(data)?.let { recordSelection(it) }
-                    } else {
-                        // No addon responded yet: keep waiting for the first usable
-                        // result, bounded so we never hang indefinitely.
-                        withTimeoutOrNull(timeoutMs) { searchSettled.await() }
-                        if (!autoSelectTriggered) {
-                            lastSuccessData?.let { trySelectStream(it)?.let { s -> recordSelection(s) } }
-                        }
-                    }
+                    lastSuccessData?.let { data -> trySelectStream(data)?.let { recordSelection(it) } }
+                }
+                // RCTV (owner: the next episode showed the source list instead of starting; from far
+                // away the sources take longer than the wait, and the first to answer may have none
+                // that fits): still nothing, the search goes on until every source has answered (one
+                // that fits starts as soon as it comes, see the collector), up to a limit. The source
+                // list shows only when none fits at all.
+                if (!autoSelectTriggered) {
+                    withTimeoutOrNull(NEXT_EPISODE_EXTRA_WAIT_MS) { searchSettled.await() }
                 }
                 innerJob.cancel()
             } else if (timeoutSeconds == 0) {

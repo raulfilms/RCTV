@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
@@ -83,7 +84,9 @@ private val Divider = Color.White.copy(alpha = 0.14f)
 @Composable
 fun LiveGameCenterPanel(
     state: GameCenterUiState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** RCTV (owner, as YouTube TV): OK on another live game's card: watch it. */
+    onChooseGame: (SportsEvent) -> Unit = {}
 ) {
     var savedTab by rememberSaveable { mutableStateOf(GameCenterTab.SCORES) }
     // A tab that isn't shown (Key plays, kept from before) opens on Scores.
@@ -132,7 +135,7 @@ fun LiveGameCenterPanel(
                 }
         ) {
             when (tab) {
-                GameCenterTab.SCORES -> scoresItems(state, listEntry)
+                GameCenterTab.SCORES -> scoresItems(state, listEntry, onChooseGame)
                 GameCenterTab.STATS -> statsItems(state, listEntry)
                 GameCenterTab.KEY_PLAYS -> playsItems(state, listEntry)
             }
@@ -184,12 +187,29 @@ private fun TabPill(text: String, selected: Boolean, focusRequester: FocusReques
 
 /** A card of the list: dark, rounded, a white frame when it has the focus. */
 @Composable
-private fun PanelCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun PanelCard(
+    modifier: Modifier = Modifier,
+    /** RCTV: what OK on the card does (none: nothing). */
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
+            .then(
+                if (onClick == null) {
+                    Modifier
+                } else {
+                    Modifier.onKeyEvent { event ->
+                        val ok = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+                        if (!ok) return@onKeyEvent false
+                        if (event.type == KeyEventType.KeyUp) onClick()
+                        true
+                    }
+                }
+            )
             .focusable()
             .clip(CardShape)
             .background(CardColor)
@@ -216,24 +236,31 @@ private fun Modifier.entryIf(first: Boolean, requester: FocusRequester): Modifie
 
 // ---------------------------------------------------------------------- Scores
 
-private fun LazyListScope.scoresItems(state: GameCenterUiState, entry: FocusRequester) {
+private fun LazyListScope.scoresItems(state: GameCenterUiState, entry: FocusRequester, onChooseGame: (SportsEvent) -> Unit) {
     if (state.games.isEmpty()) {
         message(if (state.isLoading) R.string.game_center_loading else R.string.game_center_no_games)
         return
     }
     itemsIndexed(state.games, key = { _, game -> game.id }) { index, game ->
-        GameScoreCard(game = game, isPlaying = game.id == state.eventId, modifier = Modifier.entryIf(index == 0, entry))
+        val isPlaying = game.id == state.eventId
+        GameScoreCard(
+            game = game,
+            isPlaying = isPlaying,
+            modifier = Modifier.entryIf(index == 0, entry),
+            // RCTV (owner): another game being played can be watched from here.
+            onClick = if (!isPlaying && game.status == SportsEventStatus.LIVE) ({ onChooseGame(game) }) else null
+        )
     }
 }
 
 @Composable
-private fun GameScoreCard(game: SportsEvent, isPlaying: Boolean, modifier: Modifier) {
+private fun GameScoreCard(game: SportsEvent, isPlaying: Boolean, modifier: Modifier, onClick: (() -> Unit)? = null) {
     val homeFirst = game.leagueId?.startsWith("soccer:") == true
     val home = Triple(game.homeTeamBadgeUrl, game.homeTeamName, game.homeScore)
     val away = Triple(game.awayTeamBadgeUrl, game.awayTeamName, game.awayScore)
     val (first, second) = if (homeFirst) home to away else away to home
     val showScores = game.status != SportsEventStatus.UPCOMING
-    PanelCard(modifier = modifier) {
+    PanelCard(modifier = modifier, onClick = onClick) {
         Column {
             listOf(first, second).forEachIndexed { i, (badge, name, score) ->
                 if (i > 0) Spacer(modifier = Modifier.height(8.dp))

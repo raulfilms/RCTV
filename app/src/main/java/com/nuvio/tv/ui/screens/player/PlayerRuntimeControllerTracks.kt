@@ -177,6 +177,12 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
         .sortedByDescending { it.height }
     val playingVideoHeight = selectedVideoFormat?.height?.takeIf { it > 0 }
     _uiState.update { it.copy(videoQualities = videoQualities, playingVideoHeight = playingVideoHeight) }
+    // RCTV (owner's rule): each version of a live channel's quality, so it never opens a lower one.
+    if (isLiveTvPlayback && !liveRecordingPlayback) {
+        (videoQualities.firstOrNull()?.height ?: playingVideoHeight)?.let { height ->
+            com.nuvio.tv.ui.screens.livetv.LiveVersionScores.playedHeight(context, currentStreamUrl, height)
+        }
+    }
     val effectiveVideoFormat = selectedVideoFormat ?: firstVideoFormat
     if (effectiveVideoFormat != null) {
         currentVideoTrackMimeType = effectiveVideoFormat.sampleMimeType

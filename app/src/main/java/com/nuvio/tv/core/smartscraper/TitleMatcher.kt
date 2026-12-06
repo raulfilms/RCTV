@@ -43,6 +43,108 @@ object TitleMatcher {
         return names.none { wanted -> sameShow(found, wanted) }
     }
 
+    /**
+     * RCTV (owner's rule: "The Beast" is The Beast, never "Heart of the Beast", never "Beast"; it
+     * can't happen again): a movie's release is the one asked for only when its title is this
+     * one's word for word, articles included (accents, signs, "&"/"and" and numbers written as
+     * words aside: "Mission Impossible Part One" is "Mission: Impossible – Part 1"). A version's
+     * words after it are the same movie ("The Beast Extended Cut", "The Beast IMAX Edition"), and
+     * either name of an "AKA" release counts ("La Bestia AKA The Beast").
+     */
+    fun sameMovieTitle(releaseTitle: String?, request: SmartSourceRequest): Boolean {
+        val found = releaseTitle?.takeIf { it.isNotBlank() } ?: return false
+        val names = movieNames(request)
+        if (names.isEmpty()) return false
+        return akaParts(found).any { part ->
+            val words = movieWords(part)
+            words.isNotEmpty() && names.any { name -> words == name || editionAfter(words, name) }
+        }
+    }
+
+    /**
+     * RCTV: a Spanish server's name of the movie asked for (it finds the movie by its id and names
+     * it in Spanish): another name altogether ("La bestia", "Batman: El caballero de la noche"), this
+     * one without its article ("Batman" for "The Batman"), or this one with Spanish words before or
+     * after it ("Frozen: Una aventura congelada", "La bestia - The Beast"). Never this title with
+     * other words around it that aren't Spanish ("Heart of the Beast", "The Beast Within").
+     */
+    fun spanishNameOf(releaseTitle: String?, request: SmartSourceRequest, match: TitleMatch): Boolean {
+        if (match != TitleMatch.PARTIAL) return true
+        val found = releaseTitle?.let(::movieWords)?.takeIf { it.isNotEmpty() } ?: return false
+        val names = movieNames(request).flatMap { name ->
+            listOf(name, name.dropWhile { it in ARTICLES }).filter { it.isNotEmpty() }
+        }
+        return names.any { name ->
+            if (found.size <= name.size) return@any false
+            val rest = when {
+                found.subList(0, name.size) == name -> found.drop(name.size)
+                found.subList(found.size - name.size, found.size) == name -> found.dropLast(name.size)
+                else -> return@any false
+            }
+            rest.any { it in SPANISH_WORDS }
+        }
+    }
+
+    /**
+     * RCTV: a word of the movie asked for is in the release's title ("Beasts" and "Heart of the
+     * Beast" for "The Beast"; not "La bête" or "Gisaengchung"). A name with none of its words is
+     * another language's name of it; one with some is another title like it.
+     */
+    fun sharesWords(releaseTitle: String?, request: SmartSourceRequest): Boolean {
+        val found = releaseTitle?.let(::keyWords)?.takeIf { it.isNotEmpty() } ?: return false
+        return (listOfNotNull(request.title) + request.alternateTitles).any { name -> keyWords(name).any { it in found } }
+    }
+
+    /** The movie's names ([SmartSourceRequest.title] and its others) as [movieWords]. */
+    private fun movieNames(request: SmartSourceRequest): List<List<String>> =
+        (listOfNotNull(request.title) + request.alternateTitles).map(::movieWords).filter { it.isNotEmpty() }
+
+    /** [normalize]d words, articles kept, without "and", numbers as digits ("The Matrix Part II" → the matrix part 2). */
+    private fun movieWords(text: String): List<String> =
+        normalize(text).split(' ')
+            .filter { it.isNotEmpty() && it != "and" && it != "y" }
+            .map { ROMAN[it] ?: NUMBER_WORDS[it] ?: it }
+
+    /** "La Bestia AKA The Beast" → "La Bestia", "The Beast"; a name without "AKA", itself. */
+    private fun akaParts(title: String): List<String> {
+        val words = normalize(title).split(' ').filter { it.isNotEmpty() }
+        if ("aka" !in words) return listOf(title)
+        val parts = ArrayList<String>()
+        var current = ArrayList<String>()
+        for (word in words) {
+            if (word == "aka") {
+                if (current.isNotEmpty()) parts += current.joinToString(" ")
+                current = ArrayList()
+            } else {
+                current += word
+            }
+        }
+        if (current.isNotEmpty()) parts += current.joinToString(" ")
+        return parts
+    }
+
+    /**
+     * [found] is [name] and a version's words after it ("extended cut", "imax edition", "25th
+     * anniversary edition"), or its first part's ("Dune Part One" is Dune of 2021, "It Chapter
+     * One" is It: named so once the second came; "Part Two" never is).
+     */
+    private fun editionAfter(found: List<String>, name: List<String>): Boolean {
+        if (found.size <= name.size || found.subList(0, name.size) != name) return false
+        var after = found.drop(name.size)
+        if (after.size >= 2 && after[0] in PART_WORDS && (after[1] == "1" || after[1] == "i")) {
+            after = after.drop(2)
+            if (after.isEmpty()) return true
+        }
+        return after.all { it in EDITION_WORDS || ORDINAL.matches(it) } && after.any { it in EDITION_MARKS }
+    }
+
+    /** The words that tell a title apart (three letters or more, not an article, "of", a number...), "beasts" as "beast". */
+    private fun keyWords(text: String): Set<String> =
+        normalize(text).split(' ')
+            .filter { it.length >= 3 && it !in ARTICLES && it !in COMMON_WORDS && !it.all(Char::isDigit) && it !in ROMAN }
+            .map { if (it.length > 4 && it.endsWith('s')) it.dropLast(1) else it }
+            .toSet()
+
     private fun sameShow(found: List<String>, wanted: List<String>): Boolean {
         if (found == wanted) return true
         val inFound = indexOf(found, wanted)
@@ -102,4 +204,26 @@ object TitleMatcher {
         "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
         "uno" to "1", "dos" to "2", "tres" to "3", "cuatro" to "4", "cinco" to "5"
     )
+    /** A version's words after a movie's title; one of [EDITION_MARKS] must be among them. */
+    private val EDITION_WORDS = setOf(
+        "extended", "extendida", "extendido", "edition", "edicion", "cut", "director", "directors",
+        "version", "del", "unrated", "uncut", "remastered", "remasterizada", "remasterizado", "restored",
+        "theatrical", "imax", "special", "ultimate", "collectors", "anniversary", "criterion", "final",
+        "open", "matte", "enhanced", "expanded"
+    )
+    /** The words that make words after a title a version's ("special" alone, "final" alone aren't). */
+    private val EDITION_MARKS = setOf(
+        "extended", "extendida", "extendido", "edition", "edicion", "cut", "director", "directors", "unrated", "uncut",
+        "remastered", "remasterizada", "remasterizado", "restored", "theatrical", "imax", "criterion", "matte"
+    )
+    private val ORDINAL = Regex("\\d+(st|nd|rd|th)")
+    private val PART_WORDS = setOf("part", "chapter", "vol", "volume", "parte", "capitulo")
+    /** Spanish words a Spanish name of a movie has and an English title doesn't. */
+    private val SPANISH_WORDS = setOf(
+        "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "y", "en", "con", "para",
+        "por", "al", "que", "su", "sus", "mi", "tu", "lo", "se", "sin", "como", "mas", "muy", "nuestro",
+        "nuestra", "entre", "hacia", "desde", "hasta", "sobre", "contra", "otra", "otro", "parte"
+    )
+    /** Words too common to tell two titles apart. */
+    private val COMMON_WORDS = setOf("and", "of", "in", "on", "to", "for", "with", "from", "at", "by", "part", "movie", "film")
 }

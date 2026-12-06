@@ -91,6 +91,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -176,6 +178,8 @@ fun PlayerScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val postPlayRecommendationState by viewModel.postPlayRecommendationUiState.collectAsState()
+    // RCTV (owner): the live picture kept on screen while the channel turns to its other version.
+    val liveSwitchFrame by viewModel.controller.liveSwitchFrame.collectAsState()
     // RCTV (owner, smoothness): only whether it's live, never the position (it moves twice a
     // second): reading the position here redrew the whole player each time.
     val timelineIsLive by remember(viewModel) {
@@ -334,11 +338,30 @@ fun PlayerScreen(
     }
     // RCTV (owner): the game's audio: the same game on a channel in English or in Spanish.
     val sportsWatch: com.nuvio.tv.ui.screens.sports.SportsWatchViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    // RCTV (owner: he chose Spanish and nothing changed; the provider may not have it in Spanish):
+    // the Spanish broadcast is looked for first, and the choice is offered only when there is one.
+    var spanishBroadcast by remember { mutableStateOf<com.nuvio.tv.domain.model.LiveTvChannel?>(null) }
+    LaunchedEffect(languageGame?.id) {
+        spanishBroadcast = null
+        val event = languageGame ?: return@LaunchedEffect
+        // Once the game has started playing, so the look doesn't compete with its start.
+        kotlinx.coroutines.delay(5_000L)
+        val found = try {
+            sportsWatch.liveChannelFor(event, spanish = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        // Not the channel already playing (one of its versions).
+        val playing = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(viewModel.uiState.value.currentStreamUrl.orEmpty())
+        spanishBroadcast = found?.takeIf { it.streamUrl.isNotBlank() && it.streamUrl !in playing }
+    }
     val chooseGameLanguage: (Boolean) -> Unit = { spanish ->
         languageGame?.let { event ->
             liveSwitchJob[0]?.cancel()
             liveSwitchJob[0] = liveScope.launch {
-                val found = try {
+                val found = if (spanish && spanishBroadcast != null) spanishBroadcast else try {
                     sportsWatch.liveChannelFor(event, spanish)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -545,6 +568,16 @@ fun PlayerScreen(
     LaunchedEffect(isLiveTvChannel) { if (!isLiveTvChannel) showGameCenter = false }
     // RCTV: opens the game center (the stats button at the right above the live timeline).
     val openGameCenter: () -> Unit = { if (isLiveTvChannel) showGameCenter = true }
+    // RCTV (owner, as YouTube TV): a live game chosen in the game center plays on the channel
+    // showing it, full screen (as from Sports); one no channel shows says so.
+    val openOtherGame = com.nuvio.tv.ui.screens.sports.rememberSportsGameOpener(
+        onOpenGamePage = {},
+        onPlayChannel = { channel ->
+            showGameCenter = false
+            runCatching { containerFocusRequester.requestFocus() }
+            switchLiveChannel(channel)
+        }
+    )
     // The button shows only for a game the panel knows; the controls showing look for it.
     val gameCenterAvailable = isLiveTvChannel && gameCenterState.eventId != null
     LaunchedEffect(uiState.showControls, liveProgramText) {
@@ -1558,6 +1591,23 @@ fun PlayerScreen(
                     }
                 }
 
+                // RCTV (owner): the channel turning to its other version by itself: its last picture
+                // stays here (same size and zoom) until the other version shows its own.
+                liveSwitchFrame?.let { frame ->
+                    val picture = remember(frame) { frame.bitmap.asImageBitmap() }
+                    androidx.compose.foundation.Image(
+                        bitmap = picture,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = frame.scaleX
+                                scaleY = frame.scaleY
+                            }
+                    )
+                }
+
                 if (postPlayRecommendationState.canReturnToPlayer) {
                     PostPlayRecommendationPlayerWindow(
                         focusRequester = postPlayRecommendationPlayerWindowFocusRequester,
@@ -1589,7 +1639,8 @@ fun PlayerScreen(
                 state = gameCenterState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 32.dp, end = 32.dp)
+                    .padding(top = 32.dp, end = 32.dp),
+                onChooseGame = openOtherGame
             )
         }
 
@@ -1634,7 +1685,8 @@ fun PlayerScreen(
         }
 
         LoadingOverlay(
-            visible = uiState.showLoadingOverlay && uiState.error == null && !postPlayRecommendationState.isVisible,
+            visible = uiState.showLoadingOverlay && uiState.error == null && !postPlayRecommendationState.isVisible &&
+                liveSwitchFrame == null,
             backdropUrl = uiState.backdrop,
             logoUrl = uiState.logo,
             title = uiState.title,
@@ -1648,6 +1700,7 @@ fun PlayerScreen(
 
         if (uiState.playbackIssueReportsEnabled &&
             uiState.showLoadingOverlay &&
+            liveSwitchFrame == null &&
             uiState.error == null &&
             uiState.loadingIssueReportVisible &&
             !postPlayRecommendationState.isVisible
@@ -1731,7 +1784,9 @@ fun PlayerScreen(
         // of the entire PlayerScreen.
         PlayerBufferingIndicator(
             isBuffering = uiState.isBuffering && !postPlayRecommendationState.isVisible,
-            showLoadingOverlay = uiState.showLoadingOverlay,
+            // RCTV (owner): over the frozen picture of a channel turning to its other version, the
+            // same small spinner as any pause of the picture (not the loading screen).
+            showLoadingOverlay = uiState.showLoadingOverlay && liveSwitchFrame == null,
             isTorrentStream = uiState.isTorrentStream,
             torrentBufferingMessage = uiState.torrentBufferingMessage,
             torrentBufferingProgress = uiState.torrentBufferingProgress
@@ -1931,7 +1986,9 @@ fun PlayerScreen(
                     onOpenTitle = openLiveTitle,
                     onOpenEpisode = openLiveEpisode,
                     onOpenGameCenter = openGameCenter.takeIf { gameCenterAvailable },
-                    gameLanguage = languageGame?.let { LiveGameLanguage(spanish = gameSpanish, onChoose = chooseGameLanguage) },
+                    gameLanguage = languageGame
+                        ?.takeIf { gameSpanish || spanishBroadcast != null }
+                        ?.let { LiveGameLanguage(spanish = gameSpanish, onChoose = chooseGameLanguage) },
                     onReportProblem = { viewModel.openBugReport() },
                     onOpenMoreToWatch = openMoreToWatch,
                     // RCTV (owner, the DVR): a recorded program of the channel playing: right here,
@@ -2510,11 +2567,21 @@ private fun MpvPlayerSurface(
 ) {
     val context = LocalContext.current
     val latestAspectMode by rememberUpdatedState(aspectMode)
+    // Sentry RCTV-TV-3: creating the view loads libmpv; when it can't load (no room left on a 32-bit
+    // TV) the app used to close. Now nothing is created and the video goes back to ExoPlayer.
     val mpvView = remember(context) {
-        NuvioMpvSurfaceView(context).apply {
-            isFocusable = false
-            isFocusableInTouchMode = false
+        if (com.nuvio.tv.core.player.MpvNative.isAvailable()) {
+            NuvioMpvSurfaceView(context).apply {
+                isFocusable = false
+                isFocusableInTouchMode = false
+            }
+        } else {
+            null
         }
+    }
+    if (mpvView == null) {
+        LaunchedEffect(Unit) { viewModel.onMpvUnavailable() }
+        return
     }
 
     AndroidView(

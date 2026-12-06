@@ -300,6 +300,8 @@ class SportsViewModel @Inject constructor(
             if (event.id in uiState.value.libraryEventIds) {
                 libraryPreferences.removeItem(itemId = event.id, itemType = SPORTS_EVENT_LIBRARY_TYPE)
             } else {
+                // Its details go along (the Library's card, and RCTV Cloud DVR records it by them).
+                runCatching { sportsLibraryStore.rememberEvent(event) }
                 libraryPreferences.addItem(item = event.toSavedLibraryItem())
             }
         }

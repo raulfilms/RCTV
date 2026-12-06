@@ -74,11 +74,17 @@ class TmdbDiscoverViewModel @Inject constructor(
     private class Stream(
         val mediaType: TmdbCollectionMediaType,
         val genreId: Int?,
-        val pager: TmdbDeepPager<MetaPreview>?
+        val pager: TmdbDeepPager<MetaPreview>?,
+        /** RCTV (owner): English titles, or Spain's (a few among them). */
+        val origin: com.nuvio.tv.data.discover.DiscoverOrigin = com.nuvio.tv.data.discover.DiscoverOrigin.ENGLISH
     ) {
         var nextPage = 1
         var lastPage = TmdbDiscoverRepository.TMDB_MAX_PAGE
-        val done get() = pager?.isDone ?: (nextPage > lastPage)
+        /** RCTV: titles fetched and not shown yet (Spain's: a few per batch). */
+        val waiting = ArrayDeque<MetaPreview>()
+        val perRound: Int get() = if (origin == com.nuvio.tv.data.discover.DiscoverOrigin.SPAIN) SPAIN_PER_ROUND else Int.MAX_VALUE
+        val fetchedAll get() = pager?.isDone ?: (nextPage > lastPage)
+        val done get() = fetchedAll && waiting.isEmpty()
     }
 
     private var streams: List<Stream> = emptyList()
@@ -172,16 +178,23 @@ class TmdbDiscoverViewModel @Inject constructor(
         }
         loadJob = viewModelScope.launch {
             val language = repository.language()
+            // RCTV (owner): English titles, and Spain's own in Spanish among them.
+            val origins = com.nuvio.tv.data.discover.DiscoverOrigin.entries
             streams = buildList {
-                if (wantMovies) add(stream(TmdbCollectionMediaType.MOVIE, genre?.movieId, state, language))
-                if (wantShows) add(stream(TmdbCollectionMediaType.TV, genre?.tvId, state, language))
+                if (wantMovies) origins.forEach { add(stream(TmdbCollectionMediaType.MOVIE, genre?.movieId, state, language, it)) }
+                if (wantShows) origins.forEach { add(stream(TmdbCollectionMediaType.TV, genre?.tvId, state, language, it)) }
             }
             loadNextBatch()
         }
     }
 
-    private fun stream(mediaType: TmdbCollectionMediaType, genreId: Int?, state: TmdbDiscoverUiState, language: String) =
-        Stream(mediaType, genreId, repository.deepPager(mediaType, state.category, genreId, state.year, language))
+    private fun stream(
+        mediaType: TmdbCollectionMediaType,
+        genreId: Int?,
+        state: TmdbDiscoverUiState,
+        language: String,
+        origin: com.nuvio.tv.data.discover.DiscoverOrigin
+    ) = Stream(mediaType, genreId, repository.deepPager(mediaType, state.category, genreId, state.year, language, origin), origin)
 
     /**
      * Fetches the next page of each kind of title together and mixes them (a movie, a show, a movie...).
@@ -202,22 +215,28 @@ class TmdbDiscoverViewModel @Inject constructor(
                 active.map { stream ->
                     async {
                         try {
-                            val pager = stream.pager
-                            if (pager != null) {
-                                pager.next()
-                            } else {
-                                val result: DiscoverPage = repository.page(
-                                    mediaType = stream.mediaType,
-                                    category = state.category,
-                                    genreId = stream.genreId,
-                                    year = state.year,
-                                    page = stream.nextPage,
-                                    language = language
-                                )
-                                stream.lastPage = result.lastPage
-                                stream.nextPage += 1
-                                result.items
+                            // RCTV: a page is fetched when what's waiting won't fill this round.
+                            if (!stream.fetchedAll && stream.waiting.size < stream.perRound) {
+                                val pager = stream.pager
+                                val fetched = if (pager != null) {
+                                    pager.next()
+                                } else {
+                                    val result: DiscoverPage = repository.page(
+                                        mediaType = stream.mediaType,
+                                        category = state.category,
+                                        genreId = stream.genreId,
+                                        year = state.year,
+                                        page = stream.nextPage,
+                                        language = language,
+                                        origin = stream.origin
+                                    )
+                                    stream.lastPage = result.lastPage
+                                    stream.nextPage += 1
+                                    result.items
+                                }
+                                stream.waiting.addAll(fetched)
                             }
+                            List(minOf(stream.perRound, stream.waiting.size)) { stream.waiting.removeFirst() }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -231,7 +250,14 @@ class TmdbDiscoverViewModel @Inject constructor(
                 break
             }
             anySucceeded = true
-            val lists = pages.filterNotNull()
+            // RCTV (owner): Spain's few spread among the English ones of the same kind.
+            val lists = active.indices.groupBy { active[it].mediaType }.values.mapNotNull { indices ->
+                val english = indices.filter { active[it].origin != com.nuvio.tv.data.discover.DiscoverOrigin.SPAIN }
+                    .flatMap { pages[it].orEmpty() }
+                val spain = indices.filter { active[it].origin == com.nuvio.tv.data.discover.DiscoverOrigin.SPAIN }
+                    .flatMap { pages[it].orEmpty() }
+                spread(english, spain).takeIf { it.isNotEmpty() }
+            }
             val longest = lists.maxOfOrNull { it.size } ?: 0
             for (i in 0 until longest) {
                 for (list in lists) {
@@ -252,7 +278,24 @@ class TmdbDiscoverViewModel @Inject constructor(
         }
     }
 
+    /** RCTV: [few] spread among [many]: one after every few of them (any left at the end). */
+    private fun spread(many: List<MetaPreview>, few: List<MetaPreview>): List<MetaPreview> {
+        if (few.isEmpty()) return many
+        if (many.isEmpty()) return few
+        val every = (many.size / (few.size + 1)).coerceAtLeast(1)
+        val out = ArrayList<MetaPreview>(many.size + few.size)
+        var next = 0
+        many.forEachIndexed { index, item ->
+            out += item
+            if ((index + 1) % every == 0 && next < few.size) out += few[next++]
+        }
+        while (next < few.size) out += few[next++]
+        return out
+    }
+
     private companion object {
+        /** RCTV (owner): Spain's titles in each batch of a kind (the rest are in English). */
+        const val SPAIN_PER_ROUND = 4
         /** Titles to gather before showing a batch (a few rows of the grid). */
         const val MIN_BATCH = 20
         /**

@@ -87,7 +87,17 @@ internal fun SportsEvent.withClock(now: Long): SportsEvent = when {
 // ---------------------------------------------------------------------------------------------
 
 /** A game on a channel of the guide: the channel, its program, and how sure the match is. */
-internal data class GameAiring(val channel: LiveTvChannel, val program: EpgProgram, val score: Int)
+internal data class GameAiring(
+    val channel: LiveTvChannel,
+    val program: EpgProgram,
+    val score: Int,
+    /** How it was found: its guide program, a team's own channel, or a channel named after the game. */
+    val kind: GameAiringKind = GameAiringKind.PROGRAM,
+    /** RCTV (owner's order): its place among the channels showing the game ([SportsGameChannels.find]). */
+    val tier: Int = 0
+)
+
+internal enum class GameAiringKind { PROGRAM, TEAM_CHANNEL, GAME_CHANNEL }
 
 /**
  * Finds a game in the Live TV guide (the IPTV channels and their EPG): the programs on now (or
@@ -153,10 +163,32 @@ internal object SportsGameChannels {
      * provider's guide doesn't name the game: a US channel first, then any. Over-the-air networks
      * match their local stations ("FOX 5 New York" for FOX), never their other channels.
      */
-    fun byNetwork(channels: List<LiveTvChannel>, networks: List<String>, spanish: Boolean = false): LiveTvChannel? {
+    fun byNetwork(
+        channels: List<LiveTvChannel>,
+        networks: List<String>,
+        spanish: Boolean = false,
+        /** RCTV (owner): the event, for its teams' cities' local stations. */
+        event: SportsEvent? = null
+    ): LiveTvChannel? {
+        val usOrder = event != null && !spanish && isUsMajorLeague(event)
+        val markets = if (usOrder && event != null) teamMarkets(event) else emptyList()
         for (network in networks) {
             val wanted = networkKey(network)
             if (wanted.length < 2) continue
+            // RCTV (owner's order): a game on ABC, CBS, FOX or NBC is surely on that network's
+            // station in the teams' cities ("CO | Denver ABC KMGH"); ESPN may name the station itself
+            // ("KMGH"). Those first, then the network's main channel.
+            if (markets.isNotEmpty()) {
+                channels.firstOrNull { channel ->
+                    isLocalStation(channel) && inMarket(channel, markets) && localStationOf(channel, wanted) &&
+                        !inSpanish(channel)
+                }?.let { return it }
+            }
+            if (usOrder && wanted.length == 4 && (wanted[0] == 'k' || wanted[0] == 'w')) {
+                channels.firstOrNull { channel ->
+                    isLocalStation(channel) && has(normalize(channel.name), wanted) && !inSpanish(channel)
+                }?.let { return it }
+            }
             val matches = channels.filter { channel ->
                 val key = channelKey(channel.name)
                 val aliased = NETWORK_ALIASES[key] ?: key
@@ -170,11 +202,80 @@ internal object SportsGameChannels {
                 }
             }
             if (matches.isEmpty()) continue
-            // RCTV (owner): in English, the US's first (never another language's).
-            val english = matches.mapNotNull { m -> languageRank(m, emptyList(), emptyList(), spanish)?.let { m to it } }
+            // RCTV (owner): in English, the US's first (never another language's). For his leagues,
+            // never a US channel in Spanish either (Univision, Telemundo, ESPN Deportes).
+            val english = matches.mapNotNull { m ->
+                if (usOrder && inSpanish(m)) null else languageRank(m, emptyList(), emptyList(), spanish)?.let { m to it }
+            }
             english.minByOrNull { it.second }?.first?.let { return it }
         }
         return null
+    }
+
+    /**
+     * RCTV (owner): every channel of the networks showing the game ([byNetwork]'s, in its order),
+     * for when the one opened can't play: the teams' cities' stations of that network (both
+     * cities), the stations ESPN names, then the network's own channels; never in Spanish for his
+     * leagues.
+     */
+    fun byNetworkAll(
+        channels: List<LiveTvChannel>,
+        networks: List<String>,
+        spanish: Boolean = false,
+        event: SportsEvent? = null
+    ): List<LiveTvChannel> {
+        val usOrder = event != null && !spanish && isUsMajorLeague(event)
+        val markets = if (usOrder && event != null) teamMarkets(event) else emptyList()
+        val found = LinkedHashSet<LiveTvChannel>()
+        for (network in networks) {
+            val wanted = networkKey(network)
+            if (wanted.length < 2) continue
+            if (markets.isNotEmpty()) {
+                // The home team's city first, then the other's.
+                markets.forEach { market ->
+                    channels.filterTo(found) { channel ->
+                        isLocalStation(channel) && inMarket(channel, listOf(market)) && localStationOf(channel, wanted) &&
+                            !inSpanish(channel)
+                    }
+                }
+            }
+            if (usOrder && wanted.length == 4 && (wanted[0] == 'k' || wanted[0] == 'w')) {
+                channels.filterTo(found) { channel ->
+                    isLocalStation(channel) && has(normalize(channel.name), wanted) && !inSpanish(channel)
+                }
+            }
+            val matches = channels.filter { channel ->
+                val key = channelKey(channel.name)
+                val aliased = NETWORK_ALIASES[key] ?: key
+                when {
+                    aliased == wanted || key == wanted -> true
+                    wanted in BROADCAST_NETWORKS -> {
+                        val words = normalize(com.nuvio.tv.ui.screens.livetv.LiveTvViewModel.stripCountryTag(channel.name)).split(' ')
+                        words.firstOrNull() == wanted && words.drop(1).none { it in NOT_THE_NETWORK }
+                    }
+                    else -> false
+                }
+            }
+            matches
+                .mapNotNull { m -> if (usOrder && inSpanish(m)) null else languageRank(m, emptyList(), emptyList(), spanish)?.let { m to it } }
+                .sortedBy { it.second }
+                .mapTo(found) { it.first }
+        }
+        return found.toList()
+    }
+
+    /**
+     * RCTV (owner's order) for a network's channel among a game's channels: national, the teams'
+     * cities' stations, other stations; an over-the-air network's main channel (it may show another
+     * region's game) after the provider's game channels. Outside his leagues, after the guide's.
+     */
+    fun networkTier(channel: LiveTvChannel, event: SportsEvent, spanish: Boolean = false): Int {
+        if (spanish || !isUsMajorLeague(event)) return TIER_OTHER_COUNTRY
+        return when {
+            isLocalStation(channel) -> if (inMarket(channel, teamMarkets(event))) TIER_LOCAL_TEAM_CITY else TIER_LOCAL
+            isOverTheAirMain(channel) -> TIER_GAME_CHANNEL + 1
+            else -> TIER_NATIONAL
+        }
     }
 
     /** A program starting this soon can be the game (the guide's slot may start on the hour). */
@@ -186,6 +287,23 @@ internal object SportsGameChannels {
     private const val MIN_SCORE = 60
     /** A Banana Ball game with no time yet ("TBA", put in the evening): a program that day can be it. */
     private const val BANANA_BALL_DAY_MS = 14L * 60 * 60 * 1000
+
+    /**
+     * RCTV (owner): channels that talk about games and never show them (betting and talk
+     * networks): "In-Game Live Gameday Denver Broncos vs. Pittsburgh Steelers" isn't the game.
+     */
+    private val NOT_GAME_CHANNELS = listOf("sports grid", "sportsgrid", "vsin")
+
+    private fun isNotGameChannel(channel: LiveTvChannel): Boolean {
+        val name = normalize(channel.name)
+        return NOT_GAME_CHANNELS.any { has(name, it) }
+    }
+
+    /** RCTV (owner): programs about a game (by their title), not the game. */
+    private val NOT_THE_GAME_SHOWS = listOf(
+        "gameday", "game day", "countdown", "betting", "odds", "picks", "fantasy", "watch party",
+        "watchalong", "live reaction", "in game live"
+    )
 
     /** Shows about a game, not the game. */
     private val NOT_THE_GAME = listOf(
@@ -287,9 +405,15 @@ internal object SportsGameChannels {
         // Banana Ball's times are often "TBA" (or just its schedule's), as are some PPV shows': any
         // program of the game on now is it.
         val gameStart = event.startTimeMs?.takeUnless { event.isBananaBall() || event.isGolf() || event.startTimeTba() }
+        // RCTV (owner): his order (the US first, in English) is for the NFL, NBA, MLB and NHL and the
+        // NCAA's football, basketball and baseball only.
+        val usOrder = !spanish && isUsMajorLeague(event)
+        val markets = if (usOrder) teamMarkets(event) else emptyList()
         val found = ArrayList<GameAiring>()
         val seen = HashSet<String>()
         channels.forEach { channel ->
+            // RCTV (owner): a betting or talk channel's show about the game isn't the game.
+            if (usOrder && isNotGameChannel(channel)) return@forEach
             val channelPrograms = epgByChannel[channel.epgChannelId ?: channel.id]
             // A channel named after the game, often with no guide: a PPV show ("PPV 1: Fundora vs
             // Hadribeaj"); RCTV, any game a provider's event channels carry today ("NBA 1: Boston
@@ -308,20 +432,211 @@ internal object SportsGameChannels {
                 if (program.endMs <= now || program.startMs > now + STARTING_SOON_MS) return@program
                 // Around the game's own time (not an old game between the same teams).
                 if (gameStart != null && (program.endMs <= gameStart || program.startMs >= gameStart + LIVE_WINDOW_MS)) return@program
-                val score = scoreOf(program, home, away, sportWords, gameStart)
+                var score = scoreOf(program, home, away, sportWords, gameStart, usOrder)
+                // RCTV (owner): a local station in one of the teams' cities with its league's game
+                // on at the game's time ("NFL Football" on Denver's ABC during the Broncos' game).
+                if (usOrder && score < MIN_SCORE && gameStart != null && markets.isNotEmpty() &&
+                    isLocalStation(channel) && inMarket(channel, markets) &&
+                    leagueGameHeading(program, event) && program.startMs <= gameStart + SAME_START_MS
+                ) {
+                    score = LOCAL_LEAGUE_GAME_SCORE
+                }
                 if (score < MIN_SCORE) return@program
                 if (!seen.add("${channel.id}|${program.startMs}")) return@program
                 found += GameAiring(channel, program, score + channelBonus(channel))
             }
         }
-        // RCTV (owner): games in English: the US's channels first (and the provider's channels
-        // named after the game), then the UK's, then other English-speaking countries'; never a
-        // channel in another language (a Brazilian SporTV for Thursday Night Football).
-        return found
-            .mapNotNull { airing -> languageRank(airing.channel, home, away, spanish)?.let { airing to it } }
-            .sortedWith(compareBy<Pair<GameAiring, Int>> { it.second }.thenByDescending { it.first.score })
-            .map { it.first }
+        if (!usOrder) {
+            // Every other game as before: in English, the US's channels first, then the UK's, then
+            // other English-speaking countries'; never one in another language. In Spanish, the US's
+            // Spanish networks, then Spain's, then Latin America's.
+            return found
+                .mapNotNull { airing -> languageRank(airing.channel, home, away, spanish)?.let { airing.copy(tier = it) } }
+                .sortedWith(compareBy<GameAiring> { it.tier }.thenByDescending { it.score })
+        }
+        // RCTV (owner's order, games in English): the US first, always: a national channel showing
+        // it, then a local station (the teams' cities' first), then the playlist's team channels,
+        // then its channels named after the game. Another country's channel (Canada's, the UK's)
+        // only when no US channel has the game; never one in another language, not even a US
+        // channel in Spanish (Univision, Telemundo).
+        val ranked = found.mapNotNull { airing ->
+            englishTier(airing, home, away, markets)?.let { airing.copy(tier = it) }
+        }
+        val inTheUs = ranked.filter { it.tier < TIER_OTHER_COUNTRY }
+        return (inTheUs.ifEmpty { ranked })
+            .sortedWith(compareBy<GameAiring> { it.tier }.thenByDescending { it.score })
     }
+
+    /**
+     * RCTV (owner): the leagues his order (the US first, in English) is for: the NFL, NBA, MLB and
+     * NHL, and the NCAA's football, basketball (men's and women's) and baseball.
+     */
+    private val US_MAJOR_LEAGUES = setOf(
+        "nfl", "nba", "mlb", "nhl",
+        "college-football", "mens-college-basketball", "womens-college-basketball", "college-baseball"
+    )
+
+    /** An NFL, NBA, MLB, NHL or NCAA football, basketball or baseball game. */
+    fun isUsMajorLeague(event: SportsEvent): Boolean =
+        event.leagueId?.substringAfter(':')?.substringBefore('.')?.lowercase() in US_MAJOR_LEAGUES
+
+    /** One of those leagues' feeds ("nfl", "college-football"), for More to Watch. */
+    fun isUsMajorLeaguePath(leaguePath: String): Boolean = leaguePath.lowercase() in US_MAJOR_LEAGUES
+
+    /** RCTV (owner's order): national, local (the teams' cities', any), team channel, game channel, other countries. */
+    const val TIER_NATIONAL = 0
+    const val TIER_LOCAL_TEAM_CITY = 1
+    const val TIER_LOCAL = 2
+    const val TIER_TEAM_CHANNEL = 3
+    const val TIER_GAME_CHANNEL = 4
+    const val TIER_OTHER_COUNTRY = 10
+
+    private fun englishTier(airing: GameAiring, home: List<String>, away: List<String>, markets: List<String>): Int? {
+        // RCTV (owner): his leagues' games in English: never a channel in Spanish, even the US's.
+        if (inSpanish(airing.channel)) return null
+        val rank = languageRank(airing.channel, home, away) ?: return null
+        if (rank != 0) return TIER_OTHER_COUNTRY + rank
+        return when (airing.kind) {
+            GameAiringKind.TEAM_CHANNEL -> TIER_TEAM_CHANNEL
+            GameAiringKind.GAME_CHANNEL -> TIER_GAME_CHANNEL
+            GameAiringKind.PROGRAM -> when {
+                !isLocalStation(airing.channel) -> TIER_NATIONAL
+                inMarket(airing.channel, markets) -> TIER_LOCAL_TEAM_CITY
+                else -> TIER_LOCAL
+            }
+        }
+    }
+
+    /** An over-the-air network's main channel ("ABC", "FOX"), not one of its local stations. */
+    fun isOverTheAirMain(channel: LiveTvChannel): Boolean {
+        if (isLocalStation(channel)) return false
+        val words = normalize(com.nuvio.tv.ui.screens.livetv.LiveTvViewModel.stripCountryTag(channel.name)).split(' ')
+        return words.firstOrNull() in BROADCAST_NETWORKS && words.drop(1).none { it in NOT_THE_NETWORK }
+    }
+
+    /**
+     * RCTV (owner): a US channel in English, for the lists that keep to the US when they can (not
+     * Puerto Rico's, nor a US channel in Spanish).
+     */
+    fun isUsEnglishChannel(channel: LiveTvChannel): Boolean = countryOf(channel) == "US" && !inSpanish(channel)
+
+    /**
+     * RCTV (owner): a channel in Spanish, the US's too ("CA | San Francisco Univision 14 KDTV",
+     * "Telemundo 52 Los Angeles", "ESPN Deportes"): never one for his leagues' games, which are in
+     * English. By its name; by its group only when the group says it's in Spanish ("USA | Latino").
+     */
+    internal fun inSpanish(channel: LiveTvChannel): Boolean {
+        val name = canonical(normalize(channel.name))
+        if (SPANISH_CHANNEL_WORDS.any { has(name, it) }) return true
+        val group = canonical(normalize(channel.groupTitle.orEmpty()))
+        return SPANISH_GROUP_WORDS.any { has(group, it) }
+    }
+
+    private val SPANISH_CHANNEL_WORDS = listOf(
+        "univision", "unimas", "telemundo", "galavision", "tudn", "universo", "deportes", "espanol",
+        "estrella", "azteca", "latino", "telexitos", "canal"
+    )
+    private val SPANISH_GROUP_WORDS = listOf("latino", "latin", "espanol", "spanish", "hispan")
+
+    // -------------------------------------------------------------- the teams' cities' local stations
+
+    /**
+     * RCTV: a local over-the-air station ("CO | Denver ABC KMGH", "FOX 5 WNYW"): the owner's list
+     * puts them in Local; else a US call sign (K or W and three letters) beside a network's name.
+     */
+    internal fun isLocalStation(channel: LiveTvChannel): Boolean {
+        if (channel.guideCategory == com.nuvio.tv.ui.screens.livetv.GuideBrowse.LOCAL.name) return true
+        val words = normalize(channel.name).split(' ')
+        return words.any { it in LOCAL_NETWORK_WORDS } &&
+            words.any { it.length == 4 && (it[0] == 'k' || it[0] == 'w') && it !in NOT_CALL_SIGNS }
+    }
+
+    private val LOCAL_NETWORK_WORDS = setOf("abc", "cbs", "nbc", "fox", "cw", "pbs", "my", "mytv", "ion", "telemundo", "univision", "independent")
+    private val NOT_CALL_SIGNS = setOf("west", "wild", "kids", "king", "kings", "wolf", "wing", "wins", "keys", "kick", "wire", "wave", "word", "work", "wwe")
+
+    /** [channel] is a local station of [network] ("abc" for "PA | Pittsburgh ABC WTAE"). */
+    private fun localStationOf(channel: LiveTvChannel, network: String): Boolean {
+        if (network !in BROADCAST_NETWORKS) return false
+        val words = normalize(channel.name).split(' ')
+        val at = words.indexOf(network)
+        return at >= 0 && words.drop(at + 1).none { it in NOT_THE_NETWORK }
+    }
+
+    /**
+     * RCTV: the cities whose local stations carry the game: each team's city ("Pittsburgh
+     * Steelers" -> "pittsburgh"), or its market when the team is named after a region ("New
+     * England" -> Boston, "Golden State" -> San Francisco).
+     */
+    internal fun teamMarkets(event: SportsEvent): List<String> {
+        val result = LinkedHashSet<String>()
+        for (team in listOf(event.homeTeamName, event.awayTeamName)) {
+            val words = canonical(normalize(team)).split(' ').filter { it.isNotBlank() }
+            if (words.size < 2) continue
+            // Every name before the nickname ("los angeles", "los"): the longer first.
+            for (size in (words.size - 1) downTo 1) {
+                val place = words.take(size).joinToString(" ")
+                REGION_MARKETS[place]?.let { result += it }
+                if (place.length >= 4 && place !in NOT_A_CITY) result += place
+            }
+        }
+        return result.toList()
+    }
+
+    private fun inMarket(channel: LiveTvChannel, markets: List<String>): Boolean {
+        if (markets.isEmpty()) return false
+        val name = canonical(normalize(channel.name))
+        return markets.any { has(name, it) }
+    }
+
+    /** Teams named after a region: the cities of its local stations. */
+    private val REGION_MARKETS: Map<String, List<String>> = mapOf(
+        "new england" to listOf("boston"),
+        "golden state" to listOf("san francisco", "oakland", "san jose"),
+        "minnesota" to listOf("minneapolis"),
+        "carolina" to listOf("charlotte", "raleigh"),
+        "arizona" to listOf("phoenix"),
+        "utah" to listOf("salt lake"),
+        "florida" to listOf("miami", "fort lauderdale"),
+        "colorado" to listOf("denver"),
+        "texas" to listOf("dallas", "fort worth"),
+        "tennessee" to listOf("nashville"),
+        "indiana" to listOf("indianapolis"),
+        "green bay" to listOf("green bay", "milwaukee"),
+        "vegas" to listOf("las vegas"),
+        "anaheim" to listOf("los angeles"),
+        "la" to listOf("los angeles"),
+        "new jersey" to listOf("new york"),
+        "brooklyn" to listOf("new york"),
+        "tampa bay" to listOf("tampa"),
+        "washington" to listOf("washington"),
+        "seattle" to listOf("seattle")
+    )
+
+    /** First words of team names that aren't a station's city. */
+    private val NOT_A_CITY = setOf(
+        "golden", "team", "real", "inter", "club", "saint", "santa", "fort", "green",
+        // College teams ("North Carolina", "West Virginia", "Central Michigan").
+        "north", "south", "east", "west", "central", "northern", "southern", "eastern", "western", "middle"
+    )
+
+    /** "NFL Football", "NBA Basketball", "Thursday Night Football": the league's game, as a local station lists it. */
+    private fun leagueGameHeading(program: EpgProgram, event: SportsEvent): Boolean {
+        val heading = canonical(normalize(listOfNotNull(program.title, program.subtitle).joinToString(" ")))
+        if (NOT_THE_GAME.any { has(heading, it) } || NOT_THE_GAME_SHOWS.any { has(heading, it) }) return false
+        val league = event.leagueId?.substringAfter(':')?.substringBefore('.')?.lowercase() ?: return false
+        val sport = when (league) {
+            "nfl" -> "football"
+            "nba", "wnba" -> "basketball"
+            "mlb" -> "baseball"
+            "nhl" -> "hockey"
+            else -> return false
+        }
+        if (!has(heading, sport)) return false
+        return has(heading, league) || has(heading, "night") || has(heading, "sunday") || has(heading, "thanksgiving")
+    }
+
+    /** A local station in a team's city with its league's game on at the game's time. */
+    private const val LOCAL_LEAGUE_GAME_SCORE = 70
 
     /**
      * Where [channel] stands for a game in English: 0 the US's (or one named after the game, which
@@ -426,7 +741,10 @@ internal object SportsGameChannels {
             endMs = now + LIVE_WINDOW_MS,
             isLive = true
         )
-        return GameAiring(channel, program, TEAM_CHANNEL_SCORE + (if (homeIn) 1 else 0) + channelBonus(channel))
+        return GameAiring(
+            channel, program, TEAM_CHANNEL_SCORE + (if (homeIn) 1 else 0) + channelBonus(channel),
+            kind = GameAiringKind.TEAM_CHANNEL
+        )
     }
 
     /** A team's own channel: below one named after the game. */
@@ -455,7 +773,7 @@ internal object SportsGameChannels {
             return if (score >= MIN_SCORE) score else 0
         }
         if (program.endMs <= gameStart || program.startMs >= gameStart + LIVE_WINDOW_MS) return 0
-        val score = scoreOf(program, home, away, sportWords(event), gameStart)
+        val score = scoreOf(program, home, away, sportWords(event), gameStart, isUsMajorLeague(event))
         return if (score >= MIN_SCORE) score else 0
     }
 
@@ -464,10 +782,13 @@ internal object SportsGameChannels {
         home: List<String>,
         away: List<String>,
         sportWords: List<String>,
-        gameStart: Long?
+        gameStart: Long?,
+        /** RCTV (owner): one of his leagues' games (the NFL, the NCAA's...): shows about it ("Gameday", betting) aren't it. */
+        usOrder: Boolean = false
     ): Int {
         val heading = canonical(normalize(listOfNotNull(program.title, program.subtitle).joinToString(" ")))
         if (NOT_THE_GAME.any { has(heading, it) }) return 0
+        if (usOrder && NOT_THE_GAME_SHOWS.any { has(heading, it) }) return 0
         val description = canonical(normalize(program.description.orEmpty().take(400)))
         val homeInHeading = teamIn(heading, home)
         val awayInHeading = teamIn(heading, away)
@@ -522,7 +843,7 @@ internal object SportsGameChannels {
             endMs = now + LIVE_WINDOW_MS,
             isLive = true
         )
-        return GameAiring(channel, program, PPV_CHANNEL_SCORE + channelBonus(channel))
+        return GameAiring(channel, program, PPV_CHANNEL_SCORE + channelBonus(channel), kind = GameAiringKind.GAME_CHANNEL)
     }
 
     /** A channel named after the show: as sure as a program with both teams in its title. */
@@ -560,19 +881,90 @@ class SportsWatchViewModel @Inject constructor(
     suspend fun liveChannelFor(event: SportsEvent, spanish: Boolean = false): LiveTvChannel? {
         val sources = runCatching { liveTvDataStore.sources.first() }.getOrDefault(emptyList()).filter { it.enabled }
         if (sources.isEmpty()) return null
-        guideLoader.ensure(sources)
+        // RCTV (owner): an old guide isn't read again as a game opens (its channel is about to
+        // play): it's read again once nothing plays.
+        guideLoader.ensureLoaded(sources)
         val now = System.currentTimeMillis()
-        // On the guide as it is; else once its programs have loaded (a little while at most).
-        var airing = guideLoader.guide.value?.let { guide -> com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { bestAiring(guide, event, now, spanish) } }
-        if (airing == null) {
+        // On the guide as it is.
+        val first = guideLoader.guide.value
+        var airings = first?.let { guide -> com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { allAirings(guide, event, now, spanish) } }.orEmpty()
+        var airing = airings.firstOrNull()
+        // RCTV (owner's rule): the provider's guide doesn't name the game: the channel of the network
+        // showing it (ESPN, TNT, FOX...), as ESPN says. RCTV (owner: a game took long to open): that
+        // right away, on the guide as it is; the guide's programs still loading (or being read
+        // again) are waited for only when no channel of that network is there either.
+        var networks: List<String>? = null
+        suspend fun networkChannel(guide: LiveGuideSnapshot?): LiveTvChannel? {
+            if (guide == null || guide.isPreview || guide.channels.isEmpty()) return null
+            val names = networks ?: networksOf(event).also { networks = it }
+            if (names.isEmpty()) return null
+            return withContext(Dispatchers.Default) { SportsGameChannels.byNetwork(guide.allChannels, names, spanish, event) }
+        }
+        var byNetwork = if (airing == null) networkChannel(first) else null
+        if (airing == null && byNetwork == null) {
             val loaded = withTimeoutOrNull(GUIDE_WAIT_MS) {
                 guideLoader.guide.first { guide -> guide != null && !guide.isLoading && !guide.isEpgLoading }
             } ?: guideLoader.guide.value
-            airing = loaded?.let { guide -> com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { bestAiring(guide, event, System.currentTimeMillis(), spanish) } }
+            // The same guide already looked through: nothing new to find on it.
+            if (loaded != null && loaded !== first) {
+                airings = com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { allAirings(loaded, event, System.currentTimeMillis(), spanish) }
+                airing = airings.firstOrNull()
+                if (airing == null) byNetwork = networkChannel(loaded)
+            }
         }
-        // RCTV (owner's rule): the provider's guide doesn't name the game: the channel of the network
-        // showing it (ESPN, TNT, FOX...), as ESPN says.
-        val channel = airing?.channel ?: networkChannelFor(event, spanish) ?: return null
+        // RCTV (owner's order): also when only a team channel, a channel named after the game or
+        // another country's has it: a US national or local channel of that network comes first.
+        val usOrder = !spanish && SportsGameChannels.isUsMajorLeague(event)
+        val found = airing
+        if (found != null && usOrder && found.tier >= SportsGameChannels.TIER_TEAM_CHANNEL) {
+            byNetwork = networkChannel(guideLoader.guide.value)
+        }
+        val network = byNetwork
+        val channel = when {
+            found == null -> network
+            network == null || !usOrder || !SportsGameChannels.isUsEnglishChannel(network) -> found.channel
+            // Only another country's channel has it: the US network's channel.
+            found.tier >= SportsGameChannels.TIER_OTHER_COUNTRY -> network
+            // A team's channel surely shows it; an ABC/CBS/FOX/NBC main channel may show another
+            // region's game (Sunday afternoons): the network's channel only when it's a cable
+            // network's or a local station.
+            SportsGameChannels.isLocalStation(network) || !SportsGameChannels.isOverTheAirMain(network) -> network
+            else -> found.channel
+        } ?: return null
+        // RCTV (owner: "ABC Miami doesn't connect"): every channel showing the game, in his order
+        // after the one chosen (the network's stations in both teams' cities, the teams' channels,
+        // the provider's channels named after the game): the player turns to the next when one
+        // can't play. The one that played well after the first failed opens first next time.
+        val gameKey = "${event.id}|${if (spanish) "es" else "en"}"
+        val gameChannels = try {
+            val guideNow = guideLoader.guide.value?.takeIf { !it.isPreview }
+            val names = networks.orEmpty()
+            val byNetworks = if (guideNow != null && names.isNotEmpty()) {
+                withContext(Dispatchers.Default) { SportsGameChannels.byNetworkAll(guideNow.allChannels, names, spanish, event) }
+            } else {
+                emptyList()
+            }
+            val ranked = (airings.map { it.channel to it.tier } +
+                byNetworks.map { it to SportsGameChannels.networkTier(it, event, spanish) })
+                .sortedBy { it.second }
+                .map { it.first }
+            com.nuvio.tv.ui.screens.player.LiveGameChannels.withWorkedFirst(
+                gameKey,
+                (listOf(channel) + ranked)
+                    .distinctBy { com.nuvio.tv.ui.screens.player.LiveGameChannels.keyOf(it) }
+                    .take(MAX_GAME_CHANNELS)
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            listOf(channel)
+        }
+        val opening = gameChannels.first()
+        val openingUrl = guideLoader.resolvePlaybackUrl(opening, sources)
+        com.nuvio.tv.ui.screens.player.LiveGameChannels.set(
+            gameKey,
+            listOf(opening.copy(streamUrl = openingUrl)) + gameChannels.drop(1)
+        )
         // RCTV (owner): the player's Networks row has the Guide's channels even when Live TV wasn't
         // opened first (it was empty from a game).
         guideLoader.guide.value?.takeIf { !it.isPreview && it.channels.isNotEmpty() }?.let { guide ->
@@ -586,34 +978,32 @@ class SportsWatchViewModel @Inject constructor(
                 )
             }
         }
-        return channel.copy(streamUrl = guideLoader.resolvePlaybackUrl(channel, sources))
+        return opening.copy(streamUrl = openingUrl)
     }
 
-    private suspend fun networkChannelFor(event: SportsEvent, spanish: Boolean = false): LiveTvChannel? {
-        val guide = guideLoader.guide.value ?: return null
-        if (guide.isPreview || guide.channels.isEmpty()) return null
-        val networks = withContext(Dispatchers.IO) {
-            try {
-                espnClient.fetchBroadcasts(event.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                emptyList()
-            }
+    /** The networks ESPN says show [event] ("ABC", "FS1"); empty when it can't say. */
+    private suspend fun networksOf(event: SportsEvent): List<String> = withContext(Dispatchers.IO) {
+        try {
+            espnClient.fetchBroadcasts(event.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            emptyList()
         }
-        if (networks.isEmpty()) return null
-        return withContext(Dispatchers.Default) { SportsGameChannels.byNetwork(guide.allChannels, networks, spanish) }
     }
 
-    private suspend fun bestAiring(guide: LiveGuideSnapshot, event: SportsEvent, now: Long, spanish: Boolean = false): GameAiring? {
-        if (guide.isPreview || guide.channels.isEmpty()) return null
+    /** Every channel showing [event] on [guide], in his order (the best first). */
+    private suspend fun allAirings(guide: LiveGuideSnapshot, event: SportsEvent, now: Long, spanish: Boolean = false): List<GameAiring> {
+        if (guide.isPreview || guide.channels.isEmpty()) return emptyList()
         return withContext(Dispatchers.Default) {
-            SportsGameChannels.find(guide.allChannels, guide.epgByChannel, event, now, spanish).firstOrNull()
+            SportsGameChannels.find(guide.allChannels, guide.epgByChannel, event, now, spanish)
         }
     }
 
     private companion object {
         const val GUIDE_WAIT_MS = 12_000L
+        /** A game's channels the player may turn to (the first one opened). */
+        const val MAX_GAME_CHANNELS = 8
     }
 }
 

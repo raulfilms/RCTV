@@ -197,7 +197,9 @@ class LiveTvViewModel @Inject constructor(
     private val liveEventLibrary: LiveEventLibrary,
     private val titleArtService: com.nuvio.tv.core.tmdb.TmdbTitleArtService,
     private val playerSession: com.nuvio.tv.data.livetv.LiveTvPlayerSession,
-    private val liveVodFinder: com.nuvio.tv.data.livetv.LiveVodFinder
+    private val liveVodFinder: com.nuvio.tv.data.livetv.LiveVodFinder,
+    /** RCTV Cloud DVR: games, news and events added to the Library are recorded. */
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr
 ) : ViewModel() {
 
     // ------------------------------------------------------------------ guide artwork
@@ -284,11 +286,14 @@ class LiveTvViewModel @Inject constructor(
         val looksLikeMovie = (program.categories + listOfNotNull(program.category))
             .any { val word = it.lowercase(java.util.Locale.ROOT); "movie" in word || "film" in word }
         val looksLikeGame = !looksLikeMovie && LiveEventLibrary.looksLikeGame(program)
+        // RCTV Cloud DVR: with recording on, a game or a news program goes to the Library's Events
+        // (and is recorded), not as a TMDB series.
+        val recordedEvent = !looksLikeMovie && recordsAsEvent(program, looksLikeGame)
         val lookup = viewModelScope.async { liveProgramLibrary.match(program) }
         val gameLookup = if (looksLikeGame) viewModelScope.async { liveEventLibrary.findGame(program, channel.name) } else null
         libraryMatch = lookup
         gameMatch = gameLookup
-        _libraryPrompt.value = if (looksLikeMovie) null else LiveLibraryPrompt(channel, program, looksLikeMovie = false, looksLikeGame = looksLikeGame)
+        _libraryPrompt.value = if (looksLikeMovie) null else LiveLibraryPrompt(channel, program, looksLikeMovie = false, looksLikeGame = looksLikeGame || recordedEvent)
         viewModelScope.launch {
             // A game ESPN has: saved as the game, nothing to ask.
             if (gameLookup != null) {
@@ -303,7 +308,7 @@ class LiveTvViewModel @Inject constructor(
                 if (game != null) {
                     if (_libraryPrompt.value?.isAdding == true) return@launch
                     _libraryPrompt.update { prompt -> if (prompt?.program == program) prompt.copy(isAdding = true) else prompt }
-                    val result = liveEventLibrary.addGame(game)
+                    val result = liveEventLibrary.addGame(game, channel, program)
                     toastEvent(result, gameName(game))
                     if (result == LiveEventResult.FAILED) {
                         _libraryPrompt.update { prompt -> if (prompt?.program == program) prompt.copy(isAdding = false, isMatching = false) else prompt }
@@ -312,6 +317,14 @@ class LiveTvViewModel @Inject constructor(
                     }
                     return@launch
                 }
+            }
+            // RCTV Cloud DVR: a game ESPN doesn't have, or news: the program, recorded as an event
+            // (TMDB isn't waited for).
+            if (recordedEvent) {
+                if (libraryMatch !== lookup) return@launch
+                lookup.cancel()
+                if (_libraryPrompt.value?.isAdding != true) addProgramEvent(channel, program)
+                return@launch
             }
             val result = try {
                 Result.success(lookup.await())
@@ -351,6 +364,34 @@ class LiveTvViewModel @Inject constructor(
             }
         }
     }
+
+    /** RCTV Cloud DVR: the account's recordings (a program being recorded or recorded can be watched). */
+    val dvrRecordings: kotlinx.coroutines.flow.StateFlow<List<com.nuvio.tv.data.dvr.DvrRecording>> = cloudDvr.recordings
+
+    /** RCTV Cloud DVR: the program's recording, when it can be watched ("Start from beginning"). */
+    fun playableRecordingFor(channel: LiveTvChannel, program: EpgProgram): com.nuvio.tv.data.dvr.DvrRecording? =
+        cloudDvr.playableRecordingFor(channel, program)
+
+    /**
+     * RCTV Cloud DVR: "Start from beginning": the program's recording from its first minute (while
+     * it's still being recorded too). It plays from the cloud: no IPTV connection.
+     */
+    fun playRecordingFromBeginning(recording: com.nuvio.tv.data.dvr.DvrRecording, onRoute: (String) -> Unit) {
+        viewModelScope.launch {
+            val url = cloudDvr.playUrl(recording)
+            if (url == null) {
+                android.widget.Toast.makeText(appContext, appContext.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            dismissProgramDetails()
+            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = true))
+        }
+    }
+
+    /** RCTV Cloud DVR: recording is on and this is a game or news (recorded as an event). */
+    private fun recordsAsEvent(program: EpgProgram, looksLikeGame: Boolean): Boolean =
+        cloudDvr.enabled.value && (looksLikeGame ||
+            com.nuvio.tv.data.dvr.DvrRules.isNews(program.title, program.categories + listOfNotNull(program.category)))
 
     fun dismissLibraryPrompt() {
         libraryMatch?.cancel()
@@ -751,6 +792,8 @@ class LiveTvViewModel @Inject constructor(
      */
     fun openProgramDetails(channel: LiveTvChannel, program: EpgProgram) {
         _uiState.update { it.copy(selectedProgramChannel = channel, selectedProgram = program) }
+        // RCTV Cloud DVR: whether it's being recorded (or was), asked again now.
+        viewModelScope.launch { cloudDvr.refresh() }
         programDetailsJob?.cancel()
         _programDetailsTmdb.value = ProgramDetailsTmdb(art = cachedProgramArt(program))
         programDetailsJob = viewModelScope.launch {
@@ -773,7 +816,12 @@ class LiveTvViewModel @Inject constructor(
             // RCTV: its movie or episode from its sources, as soon as that's known.
             if (!_uiState.value.isPreviewGuide) launch { watchVod(program) }
             val art = programArt(program)
-            val found = try {
+            // RCTV Cloud DVR: with recording on, a game or news is added as an event (recorded),
+            // never as its TMDB series.
+            val looksLikeMovie = (program.categories + listOfNotNull(program.category))
+                .any { val word = it.lowercase(java.util.Locale.ROOT); "movie" in word || "film" in word }
+            val recordedEvent = !looksLikeMovie && recordsAsEvent(program, LiveEventLibrary.looksLikeGame(program))
+            val found = if (recordedEvent) null else try {
                 liveProgramLibrary.findTitle(program)
             } catch (e: CancellationException) {
                 throw e
@@ -859,7 +907,7 @@ class LiveTvViewModel @Inject constructor(
             _programDetailsTmdb.update { it.copy(isAdding = true) }
             viewModelScope.launch {
                 val result = when {
-                    game != null -> liveEventLibrary.addGame(game)
+                    game != null -> liveEventLibrary.addGame(game, channel, program)
                     channel != null && program != null -> liveEventLibrary.addProgram(channel, program)
                     else -> LiveEventResult.FAILED
                 }

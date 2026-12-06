@@ -92,6 +92,19 @@ object SessionTrail {
         if (state == RUNNING) writeSoon()
     }
 
+    /**
+     * RCTV (owner: the app closed on the Mi Box while a movie's trailer played in its page): the
+     * trailer playing in a page now (its picture's size and kind, in a picture drawn by the app),
+     * null when none: shown on every screen's notes, not only the player's.
+     */
+    @Volatile private var trailer: String? = null
+
+    fun noteTrailer(text: String?) {
+        if (text == trailer) return
+        trailer = text
+        if (state == RUNNING) writeSoon()
+    }
+
     /** A jump in the movie: [detail] says how ("forward 30 s, outside the buffer, scrubbing"). */
     fun noteSeek(detail: String) {
         lastSeekAt = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + " · " + detail
@@ -144,10 +157,7 @@ object SessionTrail {
 
             override fun onActivityStopped(activity: Activity) {
                 startedActivities = (startedActivities - 1).coerceAtLeast(0)
-                if (startedActivities == 0 && state == RUNNING) {
-                    state = AWAY
-                    writeSoon()
-                }
+                if (startedActivities == 0 && state == RUNNING) leaveNow()
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
@@ -174,9 +184,42 @@ object SessionTrail {
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
         })
 
+        // RCTV (owner's Mi Box, turned off with the TV): the box going to sleep is the app left too;
+        // waking with the app on screen, it's back.
+        runCatching {
+            val screenWatcher = object : android.content.BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: android.content.Intent?) {
+                    when (intent?.action) {
+                        android.content.Intent.ACTION_SCREEN_OFF -> if (state == RUNNING) leaveNow()
+                        android.content.Intent.ACTION_SCREEN_ON -> if (startedActivities > 0 && state == AWAY) {
+                            state = RUNNING
+                            writeSoon()
+                        }
+                    }
+                }
+            }
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                app, screenWatcher, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+
         runCatching {
             writer.scheduleWithFixedDelay({ if (state == RUNNING) write() }, EVERY_MS, EVERY_MS, TimeUnit.MILLISECONDS)
         }
+    }
+
+    /**
+     * RCTV (owner's Mi Box: the box went to sleep with the app open, and the notes still said it was
+     * on screen): leaving is written at once, not queued, since the box may sleep (and the app be
+     * closed in it) before a queued note is written.
+     */
+    private fun leaveNow() {
+        state = AWAY
+        write(readKinds = false)
     }
 
     /** The screen on now (its route, without what's in it). */
@@ -297,10 +340,13 @@ object SessionTrail {
             val process = status?.let(::processLine)
             val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
             val onScreenFor = (System.currentTimeMillis() - screenSinceMs) / 1000
+            // RCTV: a note started before the app was left (or came back) isn't written over a newer one.
+            val noteState = state
             val text = synchronized(this) { buildString {
-                append("state=").append(state).append('\n')
+                append("state=").append(noteState).append('\n')
                 append("time=").append(time).append('\n')
                 append("screen=").append(screen).append(" (").append(onScreenFor).append(" s)\n")
+                trailer?.let { append("trailer=").append(it).append('\n') }
                 if (screen == "player") {
                     playing?.let { append("playing=").append(it).append('\n') }
                     lastSeekAt?.let { append("seek=").append(it).append('\n') }
@@ -336,7 +382,10 @@ object SessionTrail {
                 append("device=Android ").append(Build.VERSION.RELEASE).append(" · ").append(Build.MANUFACTURER)
                     .append(' ').append(Build.MODEL).append('\n')
             } }
-            synchronized(fileLock) { File(context.filesDir, FILE_NAME).writeText(text) }
+            synchronized(fileLock) {
+                if (noteState != state) return@runCatching
+                File(context.filesDir, FILE_NAME).writeText(text)
+            }
         }
     }
 
@@ -348,11 +397,17 @@ object SessionTrail {
             if (key.isBlank()) null else key to line.substringAfter('=')
         }.toMap()
         if (values["state"] != RUNNING) return null
+        // RCTV (owner: "the box turned off by itself"): the box itself started again since these
+        // notes were last written (every few seconds while the app is open): it turned off or
+        // restarted with the app open; the app didn't close.
+        val bootedAtMs = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+        if (file.lastModified() in 1 until bootedAtMs) return null
         return buildString {
             append(values["time"].orEmpty()).append(" · system exit\n")
             append("reason: closed with no error (the system closed it, most likely for memory, or a native crash)\n")
             append("screen: ").append(values["screen"].orEmpty()).append('\n')
             values["playing"]?.let { append("playing: ").append(it).append('\n') }
+            values["trailer"]?.let { append("trailer playing: ").append(it).append('\n') }
             values["seek"]?.let { append("last jump (seek): ").append(it).append('\n') }
             if (values["soundread"] == "yes") append("subtitle sync was reading the movie's sound from the file\n")
             append("app memory: ").append(values["app"].orEmpty()).append('\n')
