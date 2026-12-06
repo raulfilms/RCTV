@@ -44,14 +44,8 @@ private const val MOVIE_CUT_END_TOLERANCE_SEC = 120.0
 private const val MOVIE_MAX_AFTER_CREDITS_SEC = 8 * 60.0
 private const val MOVIE_CUT_RUNTIME_TOLERANCE_MIN = 4.0
 
-/** RCTV: a runtime as metadata writes it ("155 min", "2h 35m", "2h", "155") in minutes; null if none. */
-internal fun runtimeMinutesOf(text: String?): Int? {
-    if (text.isNullOrBlank()) return null
-    val hours = Regex("""(\d+)\s*h""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toIntOrNull()
-    val minutes = Regex("""(\d+)\s*m""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toIntOrNull()
-    if (hours != null) return hours * 60 + (minutes ?: 0)
-    return minutes ?: Regex("""\d+""").find(text)?.value?.toIntOrNull()
-}
+// A runtime as metadata writes it ("155 min", "2h 35m") in minutes: runtimeMinutesOf, in
+// PlayerRuntimeControllerAutoStream.kt (the same package; one function, never two with the same name).
 
 internal fun nextActiveSkipInterval(
     intervals: List<SkipInterval>,
