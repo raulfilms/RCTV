@@ -3635,6 +3635,7 @@
     <string name="livetv_library_added">Agregado a tu biblioteca: %1$s</string>
     <string name="player_live_badge">EN VIVO</string>
     <string name="player_live_networks">Canales</string>
+    <string name="player_live_not_the_game">No es el juego</string>
     <string name="player_live_quality">Calidad</string>
     <string name="player_live_quality_auto">Auto</string>
     <string name="player_live_quality_version">Versión %1$d</string>

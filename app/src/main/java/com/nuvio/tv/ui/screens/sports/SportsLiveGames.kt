@@ -396,7 +396,13 @@ internal object SportsGameChannels {
         event: SportsEvent,
         now: Long,
         /** RCTV (owner): La Liga's or the Champions League's game in Spanish (else in English). */
-        spanish: Boolean = false
+        spanish: Boolean = false,
+        /**
+         * RCTV (owner: the game was on NBA TV Canada while Altitude showed a talk show): another
+         * country's channels after the US's instead of left out, for the game's list of channels
+         * to turn to. The US's still come first.
+         */
+        otherCountriesLast: Boolean = false
     ): List<GameAiring> {
         val home = teamNames(event.homeTeamName, event.homeTeamAliases)
         val away = teamNames(event.awayTeamName, event.awayTeamAliases)
@@ -463,7 +469,8 @@ internal object SportsGameChannels {
             englishTier(airing, home, away, markets)?.let { airing.copy(tier = it) }
         }
         val inTheUs = ranked.filter { it.tier < TIER_OTHER_COUNTRY }
-        return (inTheUs.ifEmpty { ranked })
+        // Another country's tiers are all after the US's: kept, they come last.
+        return (if (otherCountriesLast) ranked else inTheUs.ifEmpty { ranked })
             .sortedWith(compareBy<GameAiring> { it.tier }.thenByDescending { it.score })
     }
 
@@ -996,14 +1003,16 @@ class SportsWatchViewModel @Inject constructor(
     private suspend fun allAirings(guide: LiveGuideSnapshot, event: SportsEvent, now: Long, spanish: Boolean = false): List<GameAiring> {
         if (guide.isPreview || guide.channels.isEmpty()) return emptyList()
         return withContext(Dispatchers.Default) {
-            SportsGameChannels.find(guide.allChannels, guide.epgByChannel, event, now, spanish)
+            // The first is the one opened (the US's when it has the game); the rest are what the
+            // player turns to, another country's last.
+            SportsGameChannels.find(guide.allChannels, guide.epgByChannel, event, now, spanish, otherCountriesLast = true)
         }
     }
 
     private companion object {
         const val GUIDE_WAIT_MS = 12_000L
-        /** A game's channels the player may turn to (the first one opened). */
-        const val MAX_GAME_CHANNELS = 8
+        /** A game's channels the player may turn to (the first one opened; another country's last). */
+        const val MAX_GAME_CHANNELS = 10
     }
 }
 

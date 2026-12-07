@@ -43,6 +43,23 @@ internal fun PlayerRuntimeController.followLiveGame(url: String, channelKey: Str
     liveGameTurning = false
     liveGameStopsMs.clear()
     liveGameWorkedNoted = false
+    showGameOtherChannel()
+}
+
+/** "Not the game" shows while the game has another channel to turn to. */
+internal fun PlayerRuntimeController.showGameOtherChannel() {
+    val has = isLiveTvPlayback && !liveRecordingPlayback && nextGameChannel() != null
+    if (_uiState.value.liveGameHasOtherChannel != has) _uiState.update { it.copy(liveGameHasOtherChannel = has) }
+}
+
+/**
+ * RCTV (owner: "Kings at Nuggets" on Altitude Sports showed people talking about the Broncos; the
+ * game was on NBA TV Canada): the guide said it was the game, and the app can't see the picture.
+ * "Not the game" turns to the game's next channel, as when one can't play; this one isn't opened
+ * again for this game, and the one that then plays well opens first if the game is opened again.
+ */
+internal fun PlayerRuntimeController.notTheGame() {
+    if (!switchToNextGameChannel("not the game (chosen)")) showGameOtherChannel()
 }
 
 /** The game's next channel to turn to (not the one playing, nor one that failed); null when none. */
@@ -84,7 +101,11 @@ internal fun PlayerRuntimeController.switchToNextGameChannel(reason: String): Bo
     if (!isLiveTvPlayback || liveRecordingPlayback) return false
     val game = liveGame ?: return false
     liveGameFailed += LiveTvChannelVersions.channelKey(currentStreamUrl)
-    val next = nextGameChannel() ?: return false
+    val next = nextGameChannel()
+    if (next == null) {
+        _uiState.update { it.copy(liveGameHasOtherChannel = false) }
+        return false
+    }
     val position = game.channels.indexOf(next) + 1
     // Never the address: it carries the IPTV login.
     Log.w(PlayerRuntimeController.TAG, "LIVE_GAME_CHANNEL: $reason, the game's channel $position of ${game.channels.size}")

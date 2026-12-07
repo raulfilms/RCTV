@@ -1670,6 +1670,10 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             }
             scheduleHideControls()
         }
+        PlayerEvent.OnNotTheGame -> {
+            notTheGame()
+            scheduleHideControls()
+        }
         PlayerEvent.OnRetry -> {
             hasRenderedFirstFrame = false
             endDetectionArmed = false

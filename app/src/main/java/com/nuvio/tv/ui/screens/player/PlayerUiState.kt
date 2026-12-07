@@ -63,6 +63,11 @@ data class PlayerUiState(
     val playbackEnded: Boolean = false,
     /** RCTV (owner, the DVR): the channel's recording being played reached its end. */
     val liveRecordingEnded: Boolean = false,
+    /**
+     * RCTV (owner: Altitude showed a talk show while its guide said Kings at Nuggets): a game opened
+     * from Sports with another channel showing it to turn to ("Not the game").
+     */
+    val liveGameHasOtherChannel: Boolean = false,
     val pendingExitReason: PlayerExitReason? = null,
     val title: String = "",
     val contentName: String? = null, // Series/show name (for series content)
@@ -351,6 +356,8 @@ sealed class PlayerEvent {
     data class OnSourceStreamSelected(val stream: Stream) : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
     data object OnRetry : PlayerEvent()
+    /** RCTV (owner): the game's channel shows something else (a talk show): its next channel. */
+    data object OnNotTheGame : PlayerEvent()
     data object OnReportPlaybackIssue : PlayerEvent()
     data object OnParentalGuideHide : PlayerEvent()
     data class OnShowDisplayModeInfo(val info: DisplayModeInfo) : PlayerEvent()

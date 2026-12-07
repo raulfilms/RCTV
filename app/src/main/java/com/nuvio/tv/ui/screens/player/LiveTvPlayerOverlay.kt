@@ -502,6 +502,22 @@ internal fun LiveTvPlayerOverlay(
                     onClick = { runCatching { contentEntry.requestFocus() } },
                     modifier = tabModifier(LiveTab.NETWORKS)
                 )
+                // RCTV (owner: Altitude showed a talk show while its guide said Kings at Nuggets):
+                // a game opened from Sports, one press and its next channel showing it opens.
+                if (uiState.liveGameHasOtherChannel) {
+                    LiveTextTab(
+                        icon = Icons.Default.SwapHoriz,
+                        label = stringResource(R.string.player_live_not_the_game),
+                        selected = false,
+                        onClick = {
+                            onEvent(PlayerEvent.OnNotTheGame)
+                            onHideControls()
+                        },
+                        modifier = Modifier
+                            .focusProperties { up = progressFocusRequester }
+                            .onFocusChanged { if (it.isFocused) onResetHideTimer() }
+                    )
+                }
                 if (hasCatchUp) {
                     LiveTextTab(
                         icon = Icons.Default.History,
