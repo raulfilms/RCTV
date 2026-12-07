@@ -839,7 +839,7 @@ class LiveProgramLibrary @Inject constructor(
 
         /** A guide title without its badges and leading symbols ("🏈 Show [NEW]" -> "Show"). */
         fun cleanTitle(raw: String): String {
-            val withoutTags = withoutTinyTags(raw).replace(BRACKET_TAGS, "").trim()
+            val withoutTags = raw.replace(BRACKET_TAGS, "").trim()
             var index = 0
             while (index < withoutTags.length) {
                 val codePoint = withoutTags.codePointAt(index)
@@ -852,36 +852,6 @@ class LiveProgramLibrary @Inject constructor(
             }
             return withoutTags.substring(index).trim().ifBlank { raw.trim() }
         }
-
-        /**
-         * RCTV (owner: next to YouTube TV's, the guide's titles read badly): "FOX and Friends ᴸᶦᵛᵉ",
-         * "Eyewitness News at 11 ᴺᵉʷ": a guide's tags written in tiny letters (another font on the TV,
-         * and LIVE already shows). A word of two or more of them is left out; one alone (an
-         * apostrophe like ʼ) stays. No regular expression unless there is one (it runs for the guide).
-         */
-        internal fun withoutTinyTags(text: String): String {
-            if (text.none { isTinyLetter(it) }) return text
-            val out = StringBuilder(text.length)
-            var i = 0
-            while (i < text.length) {
-                if (isTinyLetter(text[i])) {
-                    var end = i
-                    while (end < text.length && isTinyLetter(text[end])) end++
-                    if (end - i >= 2) {
-                        i = end
-                        continue
-                    }
-                }
-                out.append(text[i])
-                i++
-            }
-            return out.toString().replace(SPACES, " ").trim()
-        }
-
-        /** Small capitals, superscript and modifier letters (ᴸ ᶦ ᵛ ᵉ ⱽ ʟ ɪ ⁿ...). */
-        private fun isTinyLetter(c: Char): Boolean =
-            c in '\u1D00'..'\u1DBF' || c in '\u02B0'..'\u02FF' || c in '\u2070'..'\u209F' ||
-                c in '\u0250'..'\u02AF' || c == '\u2C7C' || c == '\u2C7D' || c == '\uA7F8' || c == '\uA7F9'
 
         /** RCTV (MEM-07): without regular expressions (it runs for the guide's programs; see [FastText]). */
         private fun normalize(value: String): String = FastText.asciiCompact(value)
