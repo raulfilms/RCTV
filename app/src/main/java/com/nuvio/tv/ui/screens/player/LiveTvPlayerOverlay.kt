@@ -62,24 +62,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.isSpecified
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -89,7 +84,6 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -247,19 +241,20 @@ internal fun LiveTvPlayerOverlay(
                 .align(Alignment.TopCenter)
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
         )
-        // RCTV (owner: "the text can hardly be seen", next to YouTube TV's): darker where the text is.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.68f)
+                .fillMaxHeight(0.62f)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
+                        // RCTV (owner): a little darker under the text below (the cards'), not too much: the
+                        // channel still shows.
                         colorStops = arrayOf(
                             0f to Color.Transparent,
-                            0.22f to Color.Black.copy(alpha = 0.6f),
-                            0.45f to Color.Black.copy(alpha = 0.82f),
-                            1f to Color.Black.copy(alpha = 0.94f)
+                            0.35f to Color.Black.copy(alpha = 0.55f),
+                            0.6f to Color.Black.copy(alpha = 0.78f),
+                            1f to Color.Black.copy(alpha = 0.92f)
                         )
                     )
                 )
@@ -294,9 +289,8 @@ internal fun LiveTvPlayerOverlay(
                     Text(
                         text = program?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: uiState.title,
                         color = Color.White,
-                        fontSize = 28.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        style = overTheVideo(34.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -307,10 +301,9 @@ internal fun LiveTvPlayerOverlay(
                     if (secondLine.isNotBlank()) {
                         Text(
                             text = secondLine,
-                            color = Color.White.copy(alpha = 0.92f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            style = overTheVideo(20.sp),
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -855,18 +848,16 @@ private fun LiveTimeline(
             Text(
                 text = dvrPositionLabel(atMs, nowMs),
                 color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                style = overTheVideo()
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
             )
         } else if (program != null) {
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = timeRange(program),
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                style = overTheVideo()
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -925,9 +916,9 @@ private fun LiveTextTab(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(7.dp))
-            Text(text = label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = label, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -952,10 +943,9 @@ private fun MoreToWatchRow(
     if (items.isEmpty() && channels.isEmpty()) {
         Text(
             text = stringResource(if (isLoading) R.string.livetv_library_looking_up else R.string.player_live_more_to_watch_empty),
-            color = Color.White.copy(alpha = 0.88f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            style = overTheVideo(),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp)
         )
         return
@@ -1011,10 +1001,9 @@ private fun CatchUpRow(
     if (state.programs.isEmpty()) {
         Text(
             text = stringResource(if (state.isLoading) R.string.player_live_catch_up_loading else R.string.player_live_catch_up_empty),
-            color = Color.White.copy(alpha = 0.88f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            style = overTheVideo(),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp)
         )
         return
@@ -1112,18 +1101,16 @@ private fun CatchUpRow(
                 Text(
                     text = LiveProgramLibrary.cleanTitle(item.title),
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    style = overTheVideo(19.sp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = catchUpDayLabel(item),
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    style = overTheVideo(16.sp),
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1315,18 +1302,16 @@ private fun LiveChannelCard(
         Text(
             text = onNow?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: item.name,
             color = Color.White,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            style = overTheVideo(19.sp),
             maxLines = if (next != null) 1 else 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = listOfNotNull(item.name, onNow?.let { airingLabel(it) }).joinToString(" · "),
-            color = Color.White.copy(alpha = 0.88f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            style = overTheVideo(16.sp),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1336,10 +1321,9 @@ private fun LiveChannelCard(
                     R.string.player_live_next_program,
                     LiveProgramLibrary.cleanTitle(next.title)
                 ),
-                color = Color.White.copy(alpha = 0.75f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                style = overTheVideo(16.sp),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1514,21 +1498,6 @@ private fun LivePillButton(
 private val RowBleed = 14.dp
 
 /**
- * RCTV (owner: "the text can hardly be seen", next to YouTube TV's): text over the video gets a soft
- * dark shadow so a bright picture behind it never washes it out.
- */
-private val OverTheVideo = TextStyle(
-    shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 2f), blurRadius = 8f)
-)
-
-/** The app's text style (its font) with [OverTheVideo]'s shadow, and [lineHeight] when given. */
-@Composable
-private fun overTheVideo(lineHeight: TextUnit = TextUnit.Unspecified): TextStyle {
-    val style = LocalTextStyle.current.merge(OverTheVideo)
-    return if (lineHeight.isSpecified) style.copy(lineHeight = lineHeight) else style
-}
-
-/**
  * Lets a row reach [bleed] past its sides while its first card stays lined up with the tabs: a
  * row cuts off what's outside it, so a focused card at either end (bigger, with its border) would
  * be cut. With the row's own padding of [bleed] at both ends, it shows whole.
@@ -1661,10 +1630,9 @@ private fun EpisodesContent(
     if (state.isLoading || state.seasons.isEmpty()) {
         Text(
             text = stringResource(if (state.isLoading) R.string.livetv_library_looking_up else R.string.player_live_no_episodes),
-            color = Color.White.copy(alpha = 0.88f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            style = overTheVideo(),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp)
         )
         return
@@ -1732,10 +1700,9 @@ private fun EpisodesContent(
         if (state.isLoadingEpisodes) {
             Text(
                 text = stringResource(R.string.livetv_library_looking_up),
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                style = overTheVideo()
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
             )
         }
         LazyRow(
@@ -1797,9 +1764,8 @@ private fun EpisodesContent(
                         text = stringResource(R.string.player_live_episode_code, episode.episode) +
                             (episode.name?.let { " · $it" } ?: ""),
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        style = overTheVideo(19.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1810,10 +1776,9 @@ private fun EpisodesContent(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.episodes_aired_on, shown),
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            style = overTheVideo(16.sp),
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
