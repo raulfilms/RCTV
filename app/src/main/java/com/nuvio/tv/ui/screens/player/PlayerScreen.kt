@@ -402,6 +402,11 @@ fun PlayerScreen(
     // the video. The game: the one opened from Sports, or else the one the channel's program is.
     var showGameCenter by remember { mutableStateOf(false) }
     val gameCenterState by gameCenterViewModel.state.collectAsState()
+    // RCTV (owner): with the game center open, Left from Scores (or a card) goes to the video, which
+    // shows a frame; OK on it, the game full screen again; Right, back to the panel's tab.
+    val gameCenterVideoFocus = remember { FocusRequester() }
+    var gameCenterVideoFocused by remember { mutableStateOf(false) }
+    var gameCenterTabSignal by remember { mutableStateOf(0) }
     // RCTV (owner): the minute only (what's on changes by the minute): the whole player isn't
     // redrawn each time the clock ticks.
     val liveMinute by remember(liveTvViewModel) {
@@ -971,6 +976,8 @@ fun PlayerScreen(
                 // Focus requester may not be ready yet
             }
         } else if (!uiState.showControls) {
+            // RCTV (owner): the game center has the focus (it opens on Scores); the player doesn't take it back.
+            if (showGameCenter) return@LaunchedEffect
             // When controls are hidden, let skip intro button take focus if visible
             val skipVisible = uiState.activeSkipInterval != null && !uiState.skipIntervalDismissed
             val nextEpisodeVisible = uiState.postPlayMode is PostPlayMode.AutoPlay
@@ -1564,7 +1571,42 @@ fun PlayerScreen(
                 playerView?.setAssOverlayVisibility(vis)
             }
 
-            Box(modifier = playerSurfaceModifier) {
+            Box(
+                modifier = playerSurfaceModifier.then(
+                    if (showGameCenter) {
+                        Modifier
+                            .focusRequester(gameCenterVideoFocus)
+                            .onFocusChanged { gameCenterVideoFocused = it.isFocused }
+                            .onKeyEvent { event ->
+                                if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onKeyEvent false
+                                when (event.nativeKeyEvent.keyCode) {
+                                    // OK: the game full screen again.
+                                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                        showGameCenter = false
+                                        runCatching { containerFocusRequester.requestFocus() }
+                                        true
+                                    }
+                                    // Right: back to the panel, on its tab.
+                                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                        gameCenterTabSignal++
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                            .focusable()
+                            .then(
+                                if (gameCenterVideoFocused) {
+                                    Modifier.border(BorderStroke(3.dp, Color.White), RoundedCornerShape(16.dp))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    } else {
+                        Modifier
+                    }
+                )
+            ) {
                 if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
                     MpvPlayerSurface(
                         viewModel = viewModel,
@@ -1640,7 +1682,8 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = 32.dp, end = 32.dp),
-                onChooseGame = openOtherGame
+                onChooseGame = openOtherGame,
+                focusTabSignal = gameCenterTabSignal
             )
         }
 

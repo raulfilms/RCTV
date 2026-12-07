@@ -86,13 +86,16 @@ fun LiveGameCenterPanel(
     state: GameCenterUiState,
     modifier: Modifier = Modifier,
     /** RCTV (owner, as YouTube TV): OK on another live game's card: watch it. */
-    onChooseGame: (SportsEvent) -> Unit = {}
+    onChooseGame: (SportsEvent) -> Unit = {},
+    /** RCTV (owner): changed (from the video, Right): the focus back on the tab shown. */
+    focusTabSignal: Int = 0
 ) {
     var savedTab by rememberSaveable { mutableStateOf(GameCenterTab.SCORES) }
     // A tab that isn't shown (Key plays, kept from before) opens on Scores.
     val tab = savedTab.takeIf { it in SHOWN_TABS } ?: GameCenterTab.SCORES
     val tabFocus = remember { GameCenterTab.entries.associateWith { FocusRequester() } }
     val listEntry = remember { FocusRequester() }
+    var panelHasFocus by remember { mutableStateOf(false) }
     // RCTV (owner, as YouTube TV): Left and Right change tabs at once, from the tabs or from a card
     // (focus goes up to the tab chosen); at either end they do what they did.
     fun switchTab(step: Int): Boolean {
@@ -102,7 +105,7 @@ fun LiveGameCenterPanel(
         return true
     }
 
-    Column(modifier = modifier) {
+    Column(modifier = modifier.onFocusChanged { panelHasFocus = it.hasFocus }) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SHOWN_TABS.forEach { entry ->
                 TabPill(
@@ -143,15 +146,24 @@ fun LiveGameCenterPanel(
     }
 
     // Opened: on the tabs (as YouTube TV), so Left and Right change them at once; Down goes into
-    // the cards (or the first card, when the tabs can't take focus yet).
+    // the cards (or the first card, when the tabs can't take focus yet). RCTV (owner: "I had to press
+    // OK to get to Scores"): asked again while the player's controls go away, until the panel has it.
     LaunchedEffect(Unit) {
-        delay(FOCUS_DELAY_MS)
-        val onTab = runCatching { tabFocus.getValue(tab).requestFocus() }.isSuccess
-        if (!onTab) runCatching { listEntry.requestFocus() }
+        for (wait in OPEN_FOCUS_WAITS_MS) {
+            delay(wait)
+            if (panelHasFocus) break
+            val onTab = runCatching { tabFocus.getValue(tab).requestFocus() }.isSuccess
+            if (!onTab) runCatching { listEntry.requestFocus() }
+        }
+    }
+    // From the video (Right): the tab shown.
+    LaunchedEffect(focusTabSignal) {
+        if (focusTabSignal > 0) runCatching { tabFocus.getValue(tab).requestFocus() }
     }
 }
 
-private const val FOCUS_DELAY_MS = 120L
+/** When the panel asks for the focus after opening (each wait after the last), until it has it. */
+private val OPEN_FOCUS_WAITS_MS = listOf(120L, 180L, 300L)
 
 // ---------------------------------------------------------------------- Tabs and cards
 
