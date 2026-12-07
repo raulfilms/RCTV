@@ -4205,6 +4205,7 @@
     <string name="wtw_pick_random">Elección de la ruleta</string>
     <string name="wtw_play_now">Reproducir</string>
     <string name="wtw_spin_again">Girar otra vez</string>
+    <string name="wtw_details">Detalles</string>
     <string name="wtw_my_list">Mi lista</string>
     <string name="wtw_in_my_list">En mi lista</string>
     <string name="wtw_back_hint_mood">Presiona Atrás para cambiar el estado de ánimo:</string>

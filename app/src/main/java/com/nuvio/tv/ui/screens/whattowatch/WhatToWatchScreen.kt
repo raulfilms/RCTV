@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
@@ -138,6 +139,8 @@ private fun wtwStyle(
 @Composable
 fun WhatToWatchScreen(
     onPlay: (itemId: String, itemType: String) -> Unit,
+    /** RCTV (owner): the picked title's details page. */
+    onOpenDetails: (itemId: String, itemType: String) -> Unit,
     viewModel: WhatToWatchViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -193,6 +196,7 @@ fun WhatToWatchScreen(
                             moodRes = state.spinMoodRes,
                             inMyList = pick.itemId in myListIds,
                             onPlay = { onPlay(pick.itemId, pick.itemType) },
+                            onDetails = { onOpenDetails(pick.itemId, pick.itemType) },
                             onSpinAgain = viewModel::spinAgain,
                             onMyList = viewModel::toggleMyList
                         )
@@ -585,6 +589,7 @@ private fun ResultStage(
     @StringRes moodRes: Int?,
     inMyList: Boolean,
     onPlay: () -> Unit,
+    onDetails: () -> Unit,
     onSpinAgain: () -> Unit,
     onMyList: () -> Unit
 ) {
@@ -619,6 +624,7 @@ private fun ResultStage(
                 moodName = moodName,
                 inMyList = inMyList,
                 onPlay = onPlay,
+                onDetails = onDetails,
                 onSpinAgain = onSpinAgain,
                 onMyList = onMyList,
                 playFocus = playFocus,
@@ -652,6 +658,7 @@ private fun ResultCard(
     moodName: String?,
     inMyList: Boolean,
     onPlay: () -> Unit,
+    onDetails: () -> Unit,
     onSpinAgain: () -> Unit,
     onMyList: () -> Unit,
     playFocus: FocusRequester,
@@ -740,7 +747,11 @@ private fun ResultCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Four buttons are wider than the text above them: the row may go past it (the card has room).
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                ) {
                     PrimaryButton(
                         text = stringResource(R.string.wtw_play_now),
                         icon = Icons.Default.PlayArrow,
@@ -751,6 +762,12 @@ private fun ResultCard(
                         text = stringResource(R.string.wtw_spin_again),
                         icon = Icons.Default.Refresh,
                         onClick = onSpinAgain
+                    )
+                    // RCTV (owner): the title's details page, before My List.
+                    GlassButton(
+                        text = stringResource(R.string.wtw_details),
+                        icon = Icons.Default.Info,
+                        onClick = onDetails
                     )
                     GlassButton(
                         text = stringResource(if (inMyList) R.string.wtw_in_my_list else R.string.wtw_my_list),

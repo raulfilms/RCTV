@@ -1464,6 +1464,11 @@ private fun PlaybackNavHost(
                     navController.navigate(
                         Screen.Detail.createRoute(itemId = itemId, itemType = itemType, addonBaseUrl = "", playOnLoad = true)
                     )
+                },
+                onOpenDetails = { itemId, itemType ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(itemId = itemId, itemType = itemType, addonBaseUrl = "")
+                    )
                 }
             )
         }

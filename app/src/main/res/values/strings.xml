@@ -4715,6 +4715,7 @@
     <string name="wtw_pick_random">Roulette Pick</string>
     <string name="wtw_play_now">Play Now</string>
     <string name="wtw_spin_again">Spin Again</string>
+    <string name="wtw_details">Details</string>
     <string name="wtw_my_list">My List</string>
     <string name="wtw_in_my_list">In My List</string>
     <string name="wtw_back_hint_mood">Press Back to change mood:</string>
