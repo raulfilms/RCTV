@@ -887,6 +887,38 @@ class SportsWatchViewModel @Inject constructor(
 
     /** The channel showing [event] now, ready to play; null when no channel is showing it. */
     suspend fun liveChannelFor(event: SportsEvent, spanish: Boolean = false): LiveTvChannel? {
+        lastListReadAgain = null
+        channelOnGuide(event, spanish)?.let { return it }
+        // RCTV (owner: Julio watched TV all day and no game opened; on a TV just set up they do):
+        // the provider names its event channels for each day's games, and a TV that always has
+        // something playing (or up in Now Playing) never reads its channel list again, so today's
+        // games weren't in it. Not found on a list read over an hour ago: what plays behind stops
+        // (the game takes its place; never two connections), the list is read again now (the
+        // game's teams showing; Back stops it) and the game looked for on it. Not inside the player.
+        if (spanish) return null
+        val sources = runCatching { liveTvDataStore.sources.first() }.getOrDefault(emptyList()).filter { it.enabled }
+        if (sources.isEmpty()) return null
+        val guide = guideLoader.guide.value
+        if (guide == null || guide.isPreview) return null
+        val startedAt = System.currentTimeMillis()
+        // Its list is recent, or was just read (a read already under way, say): nothing more to find.
+        if (!guideLoader.isOld(sources) || startedAt - guideLoader.channelsReadAt.value < LIST_JUST_READ_MS) return null
+        val reading = withContext(Dispatchers.Main) {
+            com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
+            // The full player open (a game chosen inside it): its list isn't read under its picture.
+            !com.nuvio.tv.core.playback.PlaybackSession.hasPlayer && guideLoader.refreshNow(sources, onlyIfOld = true)
+        }
+        if (!reading) return null
+        lastListReadAgain = event.id
+        withTimeoutOrNull(LIST_READ_WAIT_MS) { guideLoader.channelsReadAt.first { it >= startedAt } } ?: return null
+        return channelOnGuide(event, spanish)
+    }
+
+    /** RCTV (Julio's games): the game whose search read the channel list again (for its note). */
+    @Volatile private var lastListReadAgain: String? = null
+
+    /** The channel showing [event] on the guide as loaded (its programs waited for while they load). */
+    private suspend fun channelOnGuide(event: SportsEvent, spanish: Boolean): LiveTvChannel? {
         val sources = runCatching { liveTvDataStore.sources.first() }.getOrDefault(emptyList()).filter { it.enabled }
         if (sources.isEmpty()) return null
         // RCTV (owner): an old guide isn't read again as a game opens (its channel is about to
@@ -1006,6 +1038,8 @@ class SportsWatchViewModel @Inject constructor(
     fun noteNotFound(event: SportsEvent, waitedMs: Long) {
         val guide = guideLoader.guide.value
         val networks = lastNetworks?.takeIf { it.first == event.id }?.second
+        val listReadAgain = lastListReadAgain
+        val listReadAt = guideLoader.channelsReadAt.value
         viewModelScope.launch(Dispatchers.Default) {
             runCatching {
                 val now = System.currentTimeMillis()
@@ -1028,6 +1062,8 @@ class SportsWatchViewModel @Inject constructor(
                     "owner_list" to (guide?.curated == true).toString(),
                     "networks" to (networks?.joinToString(", ")?.ifBlank { null } ?: "none"),
                     "playing_behind" to com.nuvio.tv.core.playback.PlaybackSession.isMinimized.toString(),
+                    "list_read_again" to (listReadAgain == event.id).toString(),
+                    "list_read_min_ago" to (listReadAt.takeIf { it > 0L }?.let { ((now - it) / 60_000L).toString() } ?: "not this session"),
                     "league_id" to event.leagueId.orEmpty()
                 )
                 com.nuvio.tv.core.diagnostics.GameLookupNotes.notFound(event, details)
@@ -1060,6 +1096,10 @@ class SportsWatchViewModel @Inject constructor(
         const val GUIDE_WAIT_MS = 12_000L
         /** RCTV: the guide's programs coming in for the first time (a new TV) are waited for this long. */
         const val GUIDE_FIRST_LOAD_WAIT_MS = 45_000L
+        /** RCTV: a game not found: its channel list read again unless it was read this recently. */
+        const val LIST_JUST_READ_MS = 10L * 60 * 1000
+        /** RCTV: how long the channel list read again for a game is waited for. */
+        const val LIST_READ_WAIT_MS = 30_000L
         /** A game's channels the player may turn to (the first one opened; another country's last). */
         const val MAX_GAME_CHANNELS = 10
     }
@@ -1176,5 +1216,5 @@ fun rememberSportsGameOpener(
     }
 }
 
-/** RCTV: the longest a game's channel is looked for before its page opens instead. */
-private const val LOOKUP_MAX_MS = 60_000L
+/** RCTV: the longest a game's channel is looked for (its list read again included) before its page opens instead. */
+private const val LOOKUP_MAX_MS = 90_000L

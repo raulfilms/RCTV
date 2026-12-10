@@ -389,6 +389,16 @@ class LiveTvGuideLoader @Inject constructor(
         return true
     }
 
+    /**
+     * RCTV (Sports: a game not found): [sources]' guide is loaded and over its refresh age, the
+     * same test [refreshNow]'s onlyIfOld makes (nothing is read here).
+     */
+    fun isOld(sources: List<LiveTvSource>): Boolean {
+        if (sources.isEmpty()) return false
+        val current = _guide.value?.takeIf { it.key == keyOf(sources) } ?: return false
+        return current.isUsable() && current.isStale()
+    }
+
     /** Forgets the Stalker sessions (the sources were disconnected). */
     fun clearSessions() {
         stalkerSessions.clear()
