@@ -193,6 +193,8 @@ fun NowPlayingBannerHost(
     nameFocusRequester: FocusRequester? = null,
     /** False where the page itself shows the playback (the Guide, behind it): the bar doesn't take it. */
     showVideo: Boolean = true,
+    /** RCTV (owner): Left on the bar opens the app's menu, as everywhere (true when it opened). */
+    onOpenMenu: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     val nowPlaying by PlaybackSession.nowPlaying.collectAsState()
@@ -240,6 +242,8 @@ fun NowPlayingBannerHost(
                             true
                         }
                         Key.DirectionLeft, Key.DirectionRight -> {
+                            // RCTV (owner): Left opens the menu (nothing is left of the name).
+                            if (event.key == Key.DirectionLeft && onOpenMenu()) return@onPreviewKeyEvent true
                             val direction = if (event.key == Key.DirectionLeft) FocusDirection.Left else FocusDirection.Right
                             if (!focusManager.moveFocus(direction)) onBackToPage()
                             true

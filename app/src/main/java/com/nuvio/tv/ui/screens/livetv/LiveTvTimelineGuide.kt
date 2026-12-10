@@ -303,6 +303,7 @@ internal fun LiveTvTimelineGuide(
     val listState = rememberLazyListState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val requesterFor: (String) -> FocusRequester = remember { { key -> requesters.getOrPut(key) { FocusRequester() } } }
+    val guideMenuBridge = com.nuvio.tv.ui.components.LocalAppMenuBridge.current
     var focusedRow by remember { mutableIntStateOf(-1) }
     var focusedStart by remember { mutableLongStateOf(Long.MIN_VALUE) }
     // True while a channel logo (left column) has focus rather than a program.
@@ -438,7 +439,8 @@ internal fun LiveTvTimelineGuide(
                         true
                     }
                 }
-                // Left: on to the menu.
+                // Left: on to the menu (RCTV, owner: always the menu, never a filter above).
+                Key.DirectionLeft -> guideMenuBridge?.openIfAvailable() ?: false
                 else -> false
             }
         }

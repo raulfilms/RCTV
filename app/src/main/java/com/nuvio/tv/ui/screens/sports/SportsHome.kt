@@ -272,6 +272,7 @@ internal fun SportsHeroCarousel(
         shownId = current[(at + 1) % current.size].id
     }
     val step: (Int) -> Unit = { delta -> shownId = events[Math.floorMod(index + delta, events.size)].id }
+    val sportsMenuBridge = com.nuvio.tv.ui.components.LocalAppMenuBridge.current
 
     Box(
         modifier = modifier
@@ -354,12 +355,13 @@ internal fun SportsHeroCarousel(
                     onClick = { onWatch(event) },
                     modifier = Modifier
                         .focusRequester(primaryFocusRequester)
+                        // RCTV (owner): Left here opens the menu, as everywhere (it used to go to the
+                        // game before; the games still change with Right, all the way around).
                         .onPreviewKeyEvent { key ->
                             if (key.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                                key.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && events.size > 1
+                                key.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
                             ) {
-                                step(-1)
-                                true
+                                sportsMenuBridge?.openIfAvailable() ?: false
                             } else {
                                 false
                             }

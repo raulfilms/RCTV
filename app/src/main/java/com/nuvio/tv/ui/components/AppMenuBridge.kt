@@ -33,6 +33,16 @@ class AppMenuBridge {
     /** Whether the menu is open (set by the menu's host). */
     var isMenuOpen: () -> Boolean = { false }
 
+    /** RCTV (owner): whether the menu can open on this page (set by the menu's host). */
+    var canOpen: () -> Boolean = { false }
+
+    /** RCTV (owner): opens the menu when this page has it (true when it did). Left at the edge of any page. */
+    fun openIfAvailable(): Boolean {
+        if (!canOpen()) return false
+        open()
+        return true
+    }
+
     /** RCTV (owner's rule): Back with the menu open closes the app (set by the menu's host). */
     var exitApp: () -> Unit = {}
 }

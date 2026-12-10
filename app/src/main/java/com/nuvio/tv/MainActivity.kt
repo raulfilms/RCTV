@@ -1414,6 +1414,8 @@ open class MainActivity : ComponentActivity() {
                             // RCTV (owner): the pages under the Now Playing banner: Down from the banner goes
                             // back to where it was on the page (Up to it from anywhere, Down back there).
                             val pageFocus = remember { FocusRequester() }
+                            // RCTV (owner): the app's menu, also for the Now Playing bar (Left there opens it).
+                            val appMenuBridge = remember { com.nuvio.tv.ui.components.AppMenuBridge() }
                             // RCTV (owner, as YouTube TV): while something goes on playing behind the
                             // app, the pages start under the Now Playing bar (the playback shows in it).
                             val nowPlayingBar by com.nuvio.tv.core.playback.PlaybackSession.nowPlaying.collectAsState()
@@ -1452,6 +1454,7 @@ open class MainActivity : ComponentActivity() {
                             Box(modifier = pageModifier) {
                             if (modernSidebarEnabled) {
                                 ModernSidebarScaffold(
+                                    menuBridge = appMenuBridge,
                                     longPressBackHeld = longPressBackHeld,
                                     navController = navController,
                                     startDestination = startDestination,
@@ -1564,6 +1567,7 @@ open class MainActivity : ComponentActivity() {
                                 nameFocusRequester = barFocus,
                                 // The Guide shows the playback behind itself: the bar leaves it there.
                                 showVideo = currentRoute != Screen.LiveTv.route,
+                                onOpenMenu = appMenuBridge::openIfAvailable,
                                 modifier = Modifier.align(Alignment.TopCenter)
                             )
 
@@ -2247,6 +2251,7 @@ private fun LegacySidebarButton(
 
 @Composable
 private fun ModernSidebarScaffold(
+    menuBridge: com.nuvio.tv.ui.components.AppMenuBridge,
     longPressBackHeld: MutableState<Boolean>,
     navController: NavHostController,
     startDestination: String,
@@ -2269,7 +2274,6 @@ private fun ModernSidebarScaffold(
     val showSidebar = currentRoute in rootRoutes
     // A streaming service's page opens the menu on Back too (see AppMenuBridge): only the
     // expanded menu, no pill. Back with the menu open then returns Home.
-    val menuBridge = remember { com.nuvio.tv.ui.components.AppMenuBridge() }
     val serviceHome = !showSidebar && menuBridge.pageOpensMenu
     val menuRoute = showSidebar || serviceHome
     // On a service's page the menu has Home picked (that's where Back goes).
@@ -2289,6 +2293,8 @@ private fun ModernSidebarScaffold(
     var pendingContentFocusTransfer by remember { mutableStateOf(false) }
     var pendingSidebarFocusRequest by remember { mutableStateOf(false) }
     var focusedDrawerIndex by remember { mutableStateOf(-1) }
+    // RCTV (owner): whether the menu has the focus (so it's never open without it).
+    var sidebarHasFocus by remember { mutableStateOf(false) }
     var isFloatingPillIconOnly by remember { mutableStateOf(false) }
     var pillExpandRequestCount by remember { mutableIntStateOf(0) }
     val keepFloatingPillExpanded = false
@@ -2311,7 +2317,14 @@ private fun ModernSidebarScaffold(
             }
         }
         menuBridge.isMenuOpen = { isSidebarExpanded }
+        menuBridge.canOpen = { menuRoute }
         menuBridge.exitApp = { onExitApp() }
+    }
+    androidx.compose.runtime.DisposableEffect(menuBridge) {
+        onDispose {
+            menuBridge.canOpen = { false }
+            menuBridge.open = {}
+        }
     }
 
     LaunchedEffect(menuRoute) {
@@ -2424,7 +2437,6 @@ private fun ModernSidebarScaffold(
     }
 
     // derivedStateOf prevents per-frame recomposition — only triggers when the boolean crosses the threshold
-    val sidebarBlocksContentKeys by remember { derivedStateOf { sidebarExpandProgress > 0.2f } }
     val sidebarShowExpandedPanel by remember { derivedStateOf { sidebarExpandProgress > 0.01f } }
     val sidebarShowCollapsedPill by remember { derivedStateOf { sidebarExpandProgress < 0.98f } }
 
@@ -2455,8 +2467,19 @@ private fun ModernSidebarScaffold(
             return@LaunchedEffect
         }
         repeat(2) { withFrameNanos { } }
-        runCatching { requester.requestFocus() }
+        // RCTV (owner): the menu always gets the focus once it shows, so Up and Down move in it
+        // right away (it used to show without it now and then, and only Back got out). Tried
+        // again for a moment: the menu may not be laid out yet, or the page may hold on to it.
+        var attempt = 0
+        do {
+            if (attempt == SIDEBAR_FOCUS_FORCE_AFTER) focusManager.clearFocus(force = true)
+            runCatching { requester.requestFocus() }
+            withFrameNanos { }
+            attempt++
+        } while (!sidebarHasFocus && attempt < SIDEBAR_FOCUS_ATTEMPTS)
         pendingSidebarFocusRequest = false
+        // Still not there (very rare): the menu doesn't stay open without the focus.
+        if (!sidebarHasFocus) isSidebarExpanded = false
     }
 
     SidebarFocusRecoveryEffect(
@@ -2514,18 +2537,20 @@ private fun ModernSidebarScaffold(
                     if (
                         isSidebarExpanded &&
                         !sidebarCollapsePending &&
-                        sidebarBlocksContentKeys &&
                         keyEvent.type == KeyEventType.KeyDown &&
                         isBlockedContentKey(keyEvent.key)
                     ) {
+                        // RCTV (owner): the menu is open but the page still had the focus: the
+                        // press brings it to the menu (never stuck until Back).
+                        if (!sidebarHasFocus) pendingSidebarFocusRequest = true
                         true
                     } else {
                         false
                     }
                 }
                 .onKeyEvent { keyEvent ->
-                    if (showSidebar && !isSidebarExpanded && keyEvent.type == KeyEventType.KeyDown) {
-                        if (!keepFloatingPillExpanded) {
+                    if (menuRoute && !isSidebarExpanded && keyEvent.type == KeyEventType.KeyDown) {
+                        if (showSidebar && !keepFloatingPillExpanded) {
                             when (keyEvent.key) {
                                 Key.DirectionDown -> isFloatingPillIconOnly = true
                                 Key.DirectionUp -> {
@@ -2583,6 +2608,7 @@ private fun ModernSidebarScaffold(
                         scaleY = s
                         transformOrigin = TransformOrigin(0f, 0f)
                     }
+                    .onFocusChanged { sidebarHasFocus = it.hasFocus }
                     .selectableGroup()
                     .onPreviewKeyEvent { keyEvent ->
                         if (!isSidebarExpanded || keyEvent.type != KeyEventType.KeyDown) {
@@ -2633,6 +2659,8 @@ private fun ModernSidebarScaffold(
                         }
                     }
             ) {
+                // Gone with the menu: it doesn't have the focus any more.
+                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { sidebarHasFocus = false } }
                 if (showExpandedPanel) {
                     ModernSidebarBlurPanel(
                         drawerItems = drawerItems,
@@ -2912,6 +2940,12 @@ private fun navigateToDrawerRoute(
         Log.w("NuvioNavigation", "Route not found in nav graph: $targetRoute", e)
     }
 }
+
+/** RCTV (owner): frames the menu keeps asking for the focus once it opens, until it has it. */
+private const val SIDEBAR_FOCUS_ATTEMPTS = 14
+
+/** RCTV: after this many tries, the page's hold on the focus is let go first. */
+private const val SIDEBAR_FOCUS_FORCE_AFTER = 3
 
 private fun isBlockedContentKey(key: Key): Boolean {
     return key == Key.DirectionUp ||
