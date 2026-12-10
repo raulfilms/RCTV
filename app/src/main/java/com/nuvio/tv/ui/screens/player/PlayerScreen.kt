@@ -224,6 +224,36 @@ fun PlayerScreen(
     // RCTV: opened for a game from Sports: its loading shows the two teams (taken once).
     // A channel switched to from Networks shows its own loading, not the game's.
     var gameMatchup by remember { mutableStateOf(LiveGameMatchup.take()) }
+    // RCTV: the teams shown while the game's channel was found give way to the player's own, once
+    // the page under them has faded out (the same picture: nothing seen changes).
+    LaunchedEffect(Unit) {
+        delay(GAME_TEAMS_HANDOFF_MS)
+        GameOpening.hide()
+    }
+    // RCTV (Julio's TV: a game's channel opened and was gone in under a second): told in Sentry
+    // when a game's player closes within seconds, with what closed it (never an address).
+    val gameOpenedFor = remember { gameMatchup?.event }
+    val stateAtClose by rememberUpdatedState(uiState)
+    val exitedItself by rememberUpdatedState(exitDispatched)
+    DisposableEffect(Unit) {
+        val openedAt = android.os.SystemClock.elapsedRealtime()
+        onDispose {
+            val game = gameOpenedFor ?: return@onDispose
+            val openMs = android.os.SystemClock.elapsedRealtime() - openedAt
+            if (openMs >= GAME_CLOSED_RIGHT_AWAY_MS) return@onDispose
+            com.nuvio.tv.core.diagnostics.GameLookupNotes.closedRightAway(
+                game,
+                mapOf(
+                    "open_ms" to openMs.toString(),
+                    "closed_by" to if (exitedItself) "the player (Back or its own exit)" else "another screen or the app",
+                    "left_playing" to minimizedOnExit[0].toString(),
+                    "error" to (stateAtClose.error != null).toString(),
+                    "ended" to stateAtClose.playbackEnded.toString(),
+                    "buffering" to stateAtClose.isBuffering.toString()
+                )
+            )
+        }
+    }
     // RCTV (owner): a La Liga or Champions League game can be watched in English or Spanish.
     var languageGame by remember {
         mutableStateOf(gameMatchup?.event?.takeIf { com.nuvio.tv.ui.screens.sports.SportsGameChannels.hasSpanish(it) })
@@ -577,6 +607,8 @@ fun PlayerScreen(
     // showing it, full screen (as from Sports); one no channel shows says so.
     val openOtherGame = com.nuvio.tv.ui.screens.sports.rememberSportsGameOpener(
         onOpenGamePage = {},
+        // The player keeps its own picture while the game's channel is found.
+        showTeams = false,
         onPlayChannel = { channel ->
             showGameCenter = false
             runCatching { containerFocusRequester.requestFocus() }
@@ -4779,6 +4811,12 @@ private fun PlayerBufferingIndicator(
 
 /** RCTV: how long OK is held (on a live channel) to go back to the channel watched before. */
 private const val LIVE_OK_LONG_PRESS_MS = 600L
+
+/** RCTV: a game's teams (found from Sports) stay over the player until the page under them faded out. */
+private const val GAME_TEAMS_HANDOFF_MS = 350L
+
+/** RCTV: a game's player closing sooner than this is noted (see GameLookupNotes.closedRightAway). */
+private const val GAME_CLOSED_RIGHT_AWAY_MS = 5_000L
 
 /** RCTV (game center): the video's share of the screen beside the panel, where it starts, the panel's share. */
 private const val GAME_CENTER_VIDEO_WIDTH = 0.58f

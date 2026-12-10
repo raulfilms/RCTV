@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.util.FastText
 import com.nuvio.tv.data.local.LiveTvDataStore
@@ -903,13 +904,19 @@ class SportsWatchViewModel @Inject constructor(
         var networks: List<String>? = null
         suspend fun networkChannel(guide: LiveGuideSnapshot?): LiveTvChannel? {
             if (guide == null || guide.isPreview || guide.channels.isEmpty()) return null
-            val names = networks ?: networksOf(event).also { networks = it }
+            val names = networks ?: networksOf(event).also {
+                networks = it
+                lastNetworks = event.id to it
+            }
             if (names.isEmpty()) return null
             return withContext(Dispatchers.Default) { SportsGameChannels.byNetwork(guide.allChannels, names, spanish, event) }
         }
         var byNetwork = if (airing == null) networkChannel(first) else null
         if (airing == null && byNetwork == null) {
-            val loaded = withTimeoutOrNull(GUIDE_WAIT_MS) {
+            // RCTV (owner: Julio's new TV, its guide's programs still coming the first time): the
+            // game's teams show meanwhile (Back stops it), so their first load is waited for longer.
+            val firstLoad = first == null || first.isLoading || (first.isEpgLoading && first.epgByChannel.isEmpty())
+            val loaded = withTimeoutOrNull(if (firstLoad) GUIDE_FIRST_LOAD_WAIT_MS else GUIDE_WAIT_MS) {
                 guideLoader.guide.first { guide -> guide != null && !guide.isLoading && !guide.isEpgLoading }
             } ?: guideLoader.guide.value
             // The same guide already looked through: nothing new to find on it.
@@ -988,6 +995,46 @@ class SportsWatchViewModel @Inject constructor(
         return opening.copy(streamUrl = openingUrl)
     }
 
+    /** RCTV (Julio's games): the networks ESPN named for the last game looked for (for its note). */
+    @Volatile private var lastNetworks: Pair<String, List<String>>? = null
+
+    /**
+     * RCTV (owner: on Julio's TV a game "says it's finding the game and does nothing"): no channel
+     * showed [event]: noted in Sentry with the guide as it was then (counts and yes/no only, never
+     * an address), so why shows without the TV in hand.
+     */
+    fun noteNotFound(event: SportsEvent, waitedMs: Long) {
+        val guide = guideLoader.guide.value
+        val networks = lastNetworks?.takeIf { it.first == event.id }?.second
+        viewModelScope.launch(Dispatchers.Default) {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val programs = guide?.epgByChannel.orEmpty()
+                val withProgramNow = programs.values.count { list -> list.any { it.startMs <= now && it.endMs > now } }
+                val details = linkedMapOf(
+                    "waited_s" to (waitedMs / 1000).toString(),
+                    "guide" to when {
+                        guide == null -> "none"
+                        guide.isPreview -> "sample"
+                        guide.isLoading -> "loading"
+                        else -> "loaded"
+                    },
+                    "programs_loading" to (guide?.isEpgLoading == true).toString(),
+                    "channels" to (guide?.channels?.size ?: 0).toString(),
+                    "league_and_event_channels" to (guide?.hiddenChannels?.count { it.versionOf == null } ?: 0).toString(),
+                    "channels_with_programs" to programs.size.toString(),
+                    "channels_with_a_program_now" to withProgramNow.toString(),
+                    "guide_age_min" to (guide?.loadedAtMs?.takeIf { it > 0L }?.let { ((now - it) / 60_000L).toString() } ?: "unknown"),
+                    "owner_list" to (guide?.curated == true).toString(),
+                    "networks" to (networks?.joinToString(", ")?.ifBlank { null } ?: "none"),
+                    "playing_behind" to com.nuvio.tv.core.playback.PlaybackSession.isMinimized.toString(),
+                    "league_id" to event.leagueId.orEmpty()
+                )
+                com.nuvio.tv.core.diagnostics.GameLookupNotes.notFound(event, details)
+            }
+        }
+    }
+
     /** The networks ESPN says show [event] ("ABC", "FS1"); empty when it can't say. */
     private suspend fun networksOf(event: SportsEvent): List<String> = withContext(Dispatchers.IO) {
         try {
@@ -1011,6 +1058,8 @@ class SportsWatchViewModel @Inject constructor(
 
     private companion object {
         const val GUIDE_WAIT_MS = 12_000L
+        /** RCTV: the guide's programs coming in for the first time (a new TV) are waited for this long. */
+        const val GUIDE_FIRST_LOAD_WAIT_MS = 45_000L
         /** A game's channels the player may turn to (the first one opened; another country's last). */
         const val MAX_GAME_CHANNELS = 10
     }
@@ -1027,6 +1076,11 @@ fun rememberSportsGameOpener(
     onPlayChannel: (LiveTvChannel) -> Unit,
     /** A stream to play as live (a Banana Ball game streaming on YouTube): its URL and the game. */
     onPlayStream: ((url: String, event: SportsEvent) -> Unit)? = null,
+    /**
+     * RCTV (owner): the game's two teams show at once, full screen, while its channel is found
+     * ([com.nuvio.tv.ui.screens.player.GameOpening]); false inside the player (it has its picture).
+     */
+    showTeams: Boolean = true,
     viewModel: SportsWatchViewModel = hiltViewModel()
 ): (SportsEvent) -> Unit {
     val context = LocalContext.current
@@ -1035,7 +1089,7 @@ fun rememberSportsGameOpener(
     val play by rememberUpdatedState(onPlayChannel)
     val playStream by rememberUpdatedState(onPlayStream)
     val busy = remember { booleanArrayOf(false) }
-    return remember(viewModel, scope, context) {
+    return remember(viewModel, scope, context, showTeams) {
         { event: SportsEvent ->
             val now = System.currentTimeMillis()
             // Its time not set but its day: played if a channel has it on, else its page.
@@ -1044,60 +1098,83 @@ fun rememberSportsGameOpener(
                 openPage(event)
             } else if (!busy[0]) {
                 busy[0] = true
-                scope.launch {
-                    // Looking takes a moment when the guide is still loading: say so.
-                    val notice = launch {
-                        delay(700)
-                        Toast.makeText(context, R.string.sports_finding_game_channel, Toast.LENGTH_SHORT).show()
-                    }
-                    val channel = try {
-                        viewModel.liveChannelFor(event)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        null
-                    } finally {
-                        notice.cancel()
-                        busy[0] = false
-                    }
-                    // Left the page meanwhile: nothing to open.
-                    if (!isActive) return@launch
-                    // Not on a channel: Banana Ball streams its games on YouTube.
-                    val streamPlayer = playStream
-                    val youTubeStream = if (channel == null && streamPlayer != null && event.isBananaBall() && !maybeOn) {
-                        Toast.makeText(context, R.string.sports_finding_game_youtube, Toast.LENGTH_SHORT).show()
-                        busy[0] = true
-                        try {
-                            viewModel.youTubeStreamFor(event)
+                val teams = com.nuvio.tv.ui.screens.player.GameMatchupArt.of(event)
+                var lookup: kotlinx.coroutines.Job? = null
+                if (showTeams) com.nuvio.tv.ui.screens.player.GameOpening.show(teams) { lookup?.cancel() }
+                lookup = scope.launch {
+                    // Found: the player takes the teams over (it hides them as it shows its own).
+                    var handedOff = false
+                    try {
+                        // Looking takes a moment when the guide is still loading: say so.
+                        val notice = launch {
+                            delay(700)
+                            Toast.makeText(context, R.string.sports_finding_game_channel, Toast.LENGTH_SHORT).show()
+                        }
+                        val startedAt = android.os.SystemClock.elapsedRealtime()
+                        var lookupFailed = false
+                        // RCTV: never forever (Back stops it sooner).
+                        val channel = try {
+                            withTimeoutOrNull(LOOKUP_MAX_MS) { viewModel.liveChannelFor(event) }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
+                            // RCTV: told in Sentry (Julio's games), never the stream's address.
+                            lookupFailed = true
+                            com.nuvio.tv.core.diagnostics.GameLookupNotes.failed(event, error)
                             null
                         } finally {
+                            notice.cancel()
                             busy[0] = false
                         }
-                    } else {
-                        null
-                    }
-                    if (!isActive) return@launch
-                    if (channel != null) {
-                        // RCTV: the player loads with the two teams, not the channel's logo.
-                        com.nuvio.tv.ui.screens.player.LiveGameMatchup.set(
-                            com.nuvio.tv.ui.screens.player.GameMatchupArt.of(event)
-                        )
-                        play(channel)
-                    } else if (youTubeStream != null && streamPlayer != null) {
-                        com.nuvio.tv.ui.screens.player.LiveGameMatchup.set(
-                            com.nuvio.tv.ui.screens.player.GameMatchupArt.of(event)
-                        )
-                        streamPlayer(youTubeStream, event)
-                    } else {
-                        // Only a game surely on now says it isn't on the channels.
-                        if (!maybeOn) Toast.makeText(context, R.string.sports_game_not_on_channels, Toast.LENGTH_LONG).show()
-                        openPage(event)
+                        // Left the page meanwhile: nothing to open.
+                        if (!isActive) return@launch
+                        // Not on a channel: Banana Ball streams its games on YouTube.
+                        val streamPlayer = playStream
+                        val youTubeStream = if (channel == null && streamPlayer != null && event.isBananaBall() && !maybeOn) {
+                            Toast.makeText(context, R.string.sports_finding_game_youtube, Toast.LENGTH_SHORT).show()
+                            busy[0] = true
+                            try {
+                                viewModel.youTubeStreamFor(event)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                null
+                            } finally {
+                                busy[0] = false
+                            }
+                        } else {
+                            null
+                        }
+                        if (!isActive) return@launch
+                        if (channel != null) {
+                            // RCTV: the player loads with the two teams, not the channel's logo.
+                            com.nuvio.tv.ui.screens.player.LiveGameMatchup.set(teams)
+                            if (showTeams) com.nuvio.tv.ui.screens.player.GameOpening.handedOff(teams)
+                            handedOff = true
+                            play(channel)
+                        } else if (youTubeStream != null && streamPlayer != null) {
+                            com.nuvio.tv.ui.screens.player.LiveGameMatchup.set(teams)
+                            if (showTeams) com.nuvio.tv.ui.screens.player.GameOpening.handedOff(teams)
+                            handedOff = true
+                            streamPlayer(youTubeStream, event)
+                        } else {
+                            if (showTeams) com.nuvio.tv.ui.screens.player.GameOpening.hide(teams)
+                            // RCTV (Julio's games): why it wasn't found, in Sentry (the guide's state, never an address).
+                            if (!lookupFailed) viewModel.noteNotFound(event, android.os.SystemClock.elapsedRealtime() - startedAt)
+                            // Only a game surely on now says it isn't on the channels.
+                            if (!maybeOn) Toast.makeText(context, R.string.sports_game_not_on_channels, Toast.LENGTH_LONG).show()
+                            openPage(event)
+                        }
+                    } finally {
+                        busy[0] = false
+                        // Stopped (Back, the page left) or not found: the teams go; found, the player has them.
+                        if (showTeams && !handedOff) com.nuvio.tv.ui.screens.player.GameOpening.hide(teams)
                     }
                 }
             }
         }
     }
 }
+
+/** RCTV: the longest a game's channel is looked for before its page opens instead. */
+private const val LOOKUP_MAX_MS = 60_000L

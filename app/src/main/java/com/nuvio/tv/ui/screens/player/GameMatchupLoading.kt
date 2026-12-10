@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -84,6 +85,80 @@ object LiveGameMatchup {
     }
 
     private const val FRESH_MS = 60_000L
+}
+
+/**
+ * RCTV (owner: on Julio's TV "it says it's finding the game and does nothing", no two logos): a live
+ * game chosen in Sports shows its two teams at once, full screen, while its channel is found (on a
+ * TV whose guide is still loading that takes a while); the player then opens on the same picture.
+ * Meanwhile Back stops looking and the other keys wait (MainActivity hands them here first), so a
+ * key pressed while it looked never lands on the player as it opens. Main thread only.
+ */
+object GameOpening {
+    internal var art by androidx.compose.runtime.mutableStateOf<GameMatchupArt?>(null)
+        private set
+    private var onCancel: (() -> Unit)? = null
+    /** Back went down while the teams showed (a Back let go from before doesn't count). */
+    private var backDown = false
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val hideNow = Runnable { hide() }
+
+    val isShowing: Boolean get() = art != null
+
+    /** The teams show while the game's channel is found; [cancel] stops looking (Back). */
+    fun show(art: GameMatchupArt, cancel: () -> Unit) {
+        main.removeCallbacks(hideNow)
+        this.art = art
+        onCancel = cancel
+        backDown = false
+    }
+
+    /** Found: the player is opening (it hides the teams as it shows its own; never later than a moment). */
+    fun handedOff(art: GameMatchupArt) {
+        if (this.art !== art) return
+        onCancel = null
+        main.removeCallbacks(hideNow)
+        main.postDelayed(hideNow, HANDOFF_MAX_MS)
+    }
+
+    /** Gone: the player showed, the game wasn't found, or looking stopped. */
+    fun hide(art: GameMatchupArt? = null) {
+        if (art != null && this.art !== art) return
+        main.removeCallbacks(hideNow)
+        this.art = null
+        onCancel = null
+        backDown = false
+    }
+
+    /** Looking stops (Back, or the app left): the teams go and the page stays as it was. */
+    fun cancel() {
+        val stop = onCancel
+        hide()
+        stop?.invoke()
+    }
+
+    /** True when [event] is taken while the teams show: Back (pressed and let go) stops looking. */
+    fun swallow(event: android.view.KeyEvent): Boolean {
+        if (art == null) return false
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            when (event.action) {
+                android.view.KeyEvent.ACTION_DOWN -> backDown = true
+                android.view.KeyEvent.ACTION_UP -> if (backDown) cancel()
+            }
+            return true
+        }
+        // The TV's own keys (volume, mute) still work.
+        return !event.isSystem
+    }
+
+    private const val HANDOFF_MAX_MS = 2_500L
+}
+
+/** RCTV: where MainActivity draws [GameOpening]'s teams, over everything. */
+@Composable
+fun GameOpeningHost() {
+    val art = GameOpening.art ?: return
+    GameMatchupLoadingArt(art)
 }
 
 @Composable

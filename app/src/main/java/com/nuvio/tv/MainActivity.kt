@@ -1575,6 +1575,9 @@ open class MainActivity : ComponentActivity() {
                             // everything, the bar included, as before there was a bar.
                             com.nuvio.tv.ui.components.AboveNowPlayingBarHost()
 
+                            // RCTV (owner): a live game's two teams while its channel is found.
+                            com.nuvio.tv.ui.screens.player.GameOpeningHost()
+
                             // RCTV (owner): the bug report's list, over any screen, when the bug button opens it.
                             val bugReportOpen by bugReports.isOpen.collectAsState()
                             if (bugReportOpen) {
@@ -1788,6 +1791,8 @@ open class MainActivity : ComponentActivity() {
                 return true
             }
         }
+        // RCTV: a game's teams showing while its channel is found: Back stops looking, the rest wait.
+        if (com.nuvio.tv.ui.screens.player.GameOpening.swallow(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK &&
             externalPlaybackTracker.autoNextOverlay.value != null
         ) {
@@ -1818,6 +1823,8 @@ open class MainActivity : ComponentActivity() {
         // RCTV: the app left (Home, the TV off): what was playing behind it stops, as the player did
         // (nothing keeps running, nor the decoder held, while the app isn't on screen).
         com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
+        // RCTV: a game being looked for isn't opened behind the app's back.
+        com.nuvio.tv.ui.screens.player.GameOpening.cancel()
         com.nuvio.tv.core.runtime.AppForeground.set(false)
         startupSyncService.stopPeriodicSurfacePulls()
         // App going to background (e.g. user returning to the launcher): reconcile the
