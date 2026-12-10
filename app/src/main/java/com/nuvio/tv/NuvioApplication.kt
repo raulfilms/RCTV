@@ -41,15 +41,19 @@ import javax.inject.Inject
 @HiltAndroidApp
 class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
-    @Inject lateinit var startupSyncService: StartupSyncService
-    @Inject lateinit var androidTvChannelSyncService: AndroidTvChannelSyncService
-    @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
-    @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences
-    @Inject lateinit var simklAnimeIdPreferenceHolder: SimklAnimeIdPreferenceHolder
+    // RCTV (Sentry RCTV-TV-7/8, the Shield): Lazy, so the helper process (":speech") never builds
+    // them: building them there started the Supabase client, whose settings only exist in the app's
+    // own process ("Failed to create default settings for SettingsSessionManager"), and the helper
+    // closed before it began. The app's process builds every one at start (onCreate), as before.
+    @Inject lateinit var startupSyncService: dagger.Lazy<StartupSyncService>
+    @Inject lateinit var androidTvChannelSyncService: dagger.Lazy<AndroidTvChannelSyncService>
+    @Inject lateinit var sentrySettingsDataStore: dagger.Lazy<SentrySettingsDataStore>
+    @Inject lateinit var imagePerformancePreferences: dagger.Lazy<ImagePerformancePreferences>
+    @Inject lateinit var simklAnimeIdPreferenceHolder: dagger.Lazy<SimklAnimeIdPreferenceHolder>
     /** RCTV: created at start so every part of the app (the player's next episode too) ranks with it. */
-    @Inject lateinit var smartScraper: com.nuvio.tv.core.smartscraper.SmartScraper
+    @Inject lateinit var smartScraper: dagger.Lazy<com.nuvio.tv.core.smartscraper.SmartScraper>
     // RCTV: which addon is which server (set up from the phone), for the engine from the start.
-    @Inject lateinit var addonRoleStore: com.nuvio.tv.data.local.AddonRoleStore
+    @Inject lateinit var addonRoleStore: dagger.Lazy<com.nuvio.tv.data.local.AddonRoleStore>
 
     companion object {
         /**
@@ -111,7 +115,15 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // the app's start-up (crash screen, memory guard, channels, plugins) belongs there. Its
         // crash is kept for bug reports (it never closes the app): see attachBaseContext.
         if (isSpeechProcess()) return
-        SentryInitializer.start(this, sentrySettingsDataStore)
+        // Built now, in the app's own process (as when they were injected): see the fields.
+        startupSyncService.get()
+        androidTvChannelSyncService.get()
+        sentrySettingsDataStore.get()
+        imagePerformancePreferences.get()
+        simklAnimeIdPreferenceHolder.get()
+        smartScraper.get()
+        addonRoleStore.get()
+        SentryInitializer.start(this, sentrySettingsDataStore.get())
         // RCTV (owner: trailers stopping and going on the Mi Box): a TV with 2 GB or less takes
         // YouTube's fast (60 fps) pictures at 720p.
         com.nuvio.tv.data.trailer.InAppYouTubeExtractor.smallTv = runCatching {
@@ -119,7 +131,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem <= 2048L * 1024 * 1024
         }.getOrDefault(false)
         // RCTV (owner): Firebase (crashes, bug reports, how the app is used), when the build has it.
-        com.nuvio.tv.core.diagnostics.FirebaseDiagnostics.start(this, sentrySettingsDataStore)
+        com.nuvio.tv.core.diagnostics.FirebaseDiagnostics.start(this, sentrySettingsDataStore.get())
         // RCTV: a crash's error is kept and shown the next time the app opens.
         com.nuvio.tv.core.diagnostics.CrashLog.install(this)
         // RCTV (MEM-08): native garbage is collected as soon as it grows fast, never left to pile
@@ -132,7 +144,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             SingletonImageLoader.get(this).memoryCache?.let { it.size to it.maxSize }
         }
         PluginRuntimeHooks.onApplicationCreate(this)
-        androidTvChannelSyncService.start()
+        androidTvChannelSyncService.get().start()
         // Load locale synchronously so it's available before Activity.attachBaseContext.
         // SharedPreferences reads are fast (cached in memory after first access).
         val tag = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
@@ -237,7 +249,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             // (CollectionCardGlow, ClassicFocusGradientBackdrop, TmdbEntityBrowseScreen), and Coil
             // gives software bitmaps to transformations (sports logos, blur, guide logos) by itself.
             .allowHardware(true)
-            .allowRgb565(imagePerformancePreferences.rgb565Enabled)
+            .allowRgb565(imagePerformancePreferences.get().rgb565Enabled)
             // RCTV (MEM-01): on a TV with 2 GB or less (the Mi Box 4), 2 images decode at once
             // instead of 4. On Sports, a burst of logo and poster decodes took native memory from
             // 215 to 528 MB in one second, faster than any cleanup could follow.
