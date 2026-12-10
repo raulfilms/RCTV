@@ -33,17 +33,68 @@ internal fun PlayerRuntimeController.followLiveGame(url: String, channelKey: Str
         opened != null -> {
             liveGame = opened
             liveGameFailed.clear()
+            liveGameVersionPicked = false
         }
         game != null && (liveGameTurning || game.channels.any { LiveGameChannels.keyOf(it) == channelKey || it.streamUrl == url }) -> Unit
         else -> {
             liveGame = null
             liveGameFailed.clear()
+            liveGameVersionPicked = false
         }
     }
     liveGameTurning = false
     liveGameStopsMs.clear()
     liveGameWorkedNoted = false
     showGameOtherChannel()
+    showGameVersions()
+}
+
+/** RCTV (owner): Quality's "Version 1, 2…" for a game: how many, which plays, picked by hand or Auto. */
+internal fun PlayerRuntimeController.showGameVersions() {
+    val game = liveGame?.takeIf { isLiveTvPlayback && !liveRecordingPlayback }
+    val count = game?.channels?.size?.takeIf { it > 1 } ?: 0
+    val playing = if (count > 0) game?.let { playingGameVersion(it) } else null
+    val picked = count > 0 && liveGameVersionPicked
+    _uiState.update {
+        if (it.liveGameVersions == count && it.liveGameVersionPlaying == playing && it.liveGameVersionPicked == picked) it
+        else it.copy(liveGameVersions = count, liveGameVersionPlaying = playing, liveGameVersionPicked = picked)
+    }
+}
+
+/** Which of [game]'s channels plays (its place in the list); null when none of them. */
+private fun PlayerRuntimeController.playingGameVersion(game: LiveGameChannels.Game): Int? {
+    val currentKey = LiveTvChannelVersions.channelKey(currentStreamUrl)
+    return game.channels.indexOfFirst { LiveGameChannels.keyOf(it) == currentKey || it.streamUrl == currentStreamUrl }
+        .takeIf { it >= 0 }
+}
+
+/**
+ * RCTV (owner: "versión 1, versión 2… para que la gente manualmente pueda coger la versión. Si la
+ * versión no funciona… que siga bregando automáticamente"): a version of the game picked in
+ * Quality ([index] in its channels; null = Auto, the first that hasn't failed). It plays without
+ * leaving the game; one that then can't play turns to the next by itself, as always.
+ */
+internal fun PlayerRuntimeController.playGameVersion(index: Int?) {
+    if (!isLiveTvPlayback || liveRecordingPlayback) return
+    val game = liveGame ?: return
+    val target = if (index == null) {
+        game.channels.firstOrNull { LiveGameChannels.keyOf(it) !in liveGameFailed } ?: game.channels.first()
+    } else {
+        game.channels.getOrNull(index) ?: return
+    }
+    liveGameVersionPicked = index != null
+    val playing = playingGameVersion(game)
+    if (playing != null && game.channels[playing] === target) {
+        showGameVersions()
+        return
+    }
+    // Picked by hand, it's tried again even if it failed before.
+    liveGameFailed.remove(LiveGameChannels.keyOf(target))
+    val position = game.channels.indexOf(target)
+    Log.i(PlayerRuntimeController.TAG, "LIVE_GAME_CHANNEL: version ${position + 1} of ${game.channels.size} picked")
+    // The one chosen shows checked at once (it plays in a moment).
+    _uiState.update { it.copy(liveGameVersionPlaying = position, liveGameVersionPicked = index != null) }
+    openGameChannel(target)
 }
 
 /** "Not the game" shows while the game has another channel to turn to. */
@@ -118,6 +169,14 @@ internal fun PlayerRuntimeController.switchToNextGameChannel(reason: String): Bo
             "game_channel" to "$position of ${game.channels.size}"
         )
     )
+    // Turned by itself: Auto again.
+    liveGameVersionPicked = false
+    openGameChannel(next)
+    return true
+}
+
+/** Opens [next], one of the game's channels, without leaving the game (the loading screen meanwhile). */
+private fun PlayerRuntimeController.openGameChannel(next: LiveTvChannel) {
     val entry = runCatching {
         dagger.hilt.android.EntryPointAccessors.fromApplication(
             context.applicationContext,
@@ -146,5 +205,4 @@ internal fun PlayerRuntimeController.switchToNextGameChannel(reason: String): Bo
             }
         }
     }
-    return true
 }

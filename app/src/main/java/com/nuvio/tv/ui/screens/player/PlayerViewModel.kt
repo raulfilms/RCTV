@@ -352,6 +352,11 @@ class PlayerViewModel @Inject constructor(
         controller.playLiveVersion(url)
     }
 
+    /** RCTV (owner): a game's version picked in Quality ([index]: Version index + 1; null = Auto). */
+    fun playGameVersion(index: Int?) {
+        controller.playGameVersion(index)
+    }
+
     fun resyncSubtitles() {
         controller.resyncSubtitlesNow()
     }

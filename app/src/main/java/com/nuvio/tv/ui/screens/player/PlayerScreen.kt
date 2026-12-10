@@ -2058,6 +2058,7 @@ fun PlayerScreen(
                     onHideControls = { viewModel.hideControls() },
                     onPlayChannel = switchLiveChannel,
                     onPlayVersion = { viewModel.playLiveVersion(it) },
+                    onPlayGameVersion = { viewModel.playGameVersion(it) },
                     onOpenTitle = openLiveTitle,
                     onOpenEpisode = openLiveEpisode,
                     onOpenGameCenter = openGameCenter.takeIf { gameCenterAvailable },

@@ -147,6 +147,8 @@ internal fun LiveTvPlayerOverlay(
     onPlayChannel: (LiveTvChannel) -> Unit,
     /** RCTV (owner): a version of the channel picked in Quality (its address). */
     onPlayVersion: (String) -> Unit = {},
+    /** RCTV (owner): a game's version picked in Quality (Version index + 1; null = Auto). */
+    onPlayGameVersion: (Int?) -> Unit = {},
     onOpenTitle: (LiveProgramMatch) -> Unit,
     onOpenEpisode: (LiveProgramMatch, LiveEpisode) -> Unit,
     /** RCTV: the game center (YouTube TV's stats panel); null when what's on isn't a known game. */
@@ -647,6 +649,36 @@ internal fun LiveTvPlayerOverlay(
                     LiveTab.QUALITY -> OptionsRow(
                         options = buildList {
                             val autoLabel = stringResource(R.string.player_live_quality_auto)
+                            // RCTV (owner: "versión 1, versión 2, versión 3, versión 4… para que la
+                            // gente manualmente pueda coger la versión"): a game opened from Sports
+                            // lists every channel showing it, in the order they're tried (Version 1
+                            // the one that opened by itself), never their names (his choice). Auto
+                            // turns among them by itself; one picked that then can't play turns to
+                            // the next by itself too. Each one's own copies (4K, 1080p) stay automatic.
+                            if (uiState.liveGameVersions > 1) {
+                                val playingVersion = uiState.liveGameVersionPlaying
+                                val picked = uiState.liveGameVersionPicked
+                                add(
+                                    LiveOption(
+                                        glyph = "A",
+                                        label = playingVersion
+                                            ?.takeIf { !picked }
+                                            ?.let { "$autoLabel (${stringResource(R.string.player_live_quality_version, it + 1)})" }
+                                            ?: autoLabel,
+                                        checked = !picked
+                                    ) { onPlayGameVersion(null) }
+                                )
+                                repeat(uiState.liveGameVersions) { index ->
+                                    add(
+                                        LiveOption(
+                                            glyph = "HD",
+                                            label = stringResource(R.string.player_live_quality_version, index + 1),
+                                            checked = picked && playingVersion == index
+                                        ) { onPlayGameVersion(index) }
+                                    )
+                                }
+                                return@buildList
+                            }
                             // RCTV (owner, as YouTube TV): a channel the provider has in more than one
                             // quality (4K, 1080p...) shows them all; Auto plays the version that has
                             // stopped least on this TV (the Guide's, unless another clearly does

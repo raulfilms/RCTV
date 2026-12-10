@@ -68,6 +68,15 @@ data class PlayerUiState(
      * from Sports with another channel showing it to turn to ("Not the game").
      */
     val liveGameHasOtherChannel: Boolean = false,
+    /**
+     * RCTV (owner: "versión 1, versión 2, versión 3… para que la gente manualmente pueda coger la
+     * versión"): a game opened from Sports: how many channels show it (Quality's "Version 1, 2…";
+     * 0 = not a game, or only one), which plays (0 = Version 1; null = none of them), and whether
+     * it was picked by hand (else Auto).
+     */
+    val liveGameVersions: Int = 0,
+    val liveGameVersionPlaying: Int? = null,
+    val liveGameVersionPicked: Boolean = false,
     val pendingExitReason: PlayerExitReason? = null,
     val title: String = "",
     val contentName: String? = null, // Series/show name (for series content)

@@ -680,6 +680,8 @@ class PlayerRuntimeController(
     internal val liveGameStopsMs = ArrayDeque<Long>()
     internal var liveGameTurning = false
     internal var liveGameWorkedNoted = false
+    // RCTV (owner): the game's version playing was picked by hand in Quality (else Auto).
+    internal var liveGameVersionPicked = false
     internal var liveStuckSinceMs: Long = 0L
     // RCTV (owner, the DVR): the channel's recording (catch-up) plays instead of the live stream.
     internal var liveRecordingPlayback: Boolean = false
