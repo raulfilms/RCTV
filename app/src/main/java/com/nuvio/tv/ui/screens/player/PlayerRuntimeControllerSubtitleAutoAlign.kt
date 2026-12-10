@@ -13,6 +13,7 @@ import com.nuvio.tv.core.subsync.SubtitleOffsetMap
 import com.nuvio.tv.domain.model.Subtitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,7 +32,8 @@ import kotlin.math.roundToLong
  *
  * 1. Within seconds, when the stream is a file the app can read: a few stretches across the movie
  *    are heard (decoded in the background) and the shift (and, for a subtitle made for another frame
- *    rate, the stretch) where the subtitle's lines fall on the speech is set.
+ *    rate, the stretch) where the subtitle's lines fall on the speech is set. RCTV (owner, faster):
+ *    three stretches first, and the sound the player plays races them: whichever settles it first.
  * 2. As the movie plays, from the sound the player decodes ([LiveSpeechTap]; any source: HLS, this
  *    device's torrent server, a file): every half minute the last two minutes heard are checked.
  *    Where the lines no longer fall on the speech (a subtitle of another cut: a scene more or less,
@@ -51,9 +53,13 @@ import kotlin.math.roundToLong
  */
 
 private const val TAG = "SubtitleAutoSync"
-/** Stretches of the movie heard first (where in it, 0..1), and more when those don't settle it. */
-private val FIRST_WINDOWS = listOf(0.12, 0.30, 0.48, 0.66, 0.84)
-private val MORE_WINDOWS = listOf(0.21, 0.39, 0.57, 0.75)
+/**
+ * Stretches of the movie heard first (where in it, 0..1), and more when those don't settle it.
+ * RCTV (owner, faster sync): three first (it was five: most of the wait was reading them), the
+ * other six only when those three don't settle it (nine at most, as before).
+ */
+private val FIRST_WINDOWS = listOf(0.15, 0.45, 0.75)
+private val MORE_WINDOWS = listOf(0.08, 0.30, 0.60, 0.88, 0.22, 0.52)
 private const val WINDOW_MS = 36_000L
 /** Shorter than this (a trailer, a clip): left alone. */
 private const val MIN_DURATION_MS = 5L * 60 * 1000
@@ -82,8 +88,8 @@ private const val WIDE_RANGE_MS = 180_000L
  * Mi Box the stream is never read (Android 9), so this is the only first match there, and the lines
  * were out of step for minutes. A match still needs the aligner's full confidence.
  */
-private const val FIRST_MATCH_HEARD_MS = 60_000L
-private const val FIRST_MATCH_EVERY_MS = 20_000L
+private const val FIRST_MATCH_HEARD_MS = 45_000L
+private const val FIRST_MATCH_EVERY_MS = 15_000L
 private const val FIRST_MATCH_GIVE_UP_HEARD_MS = 15L * 60 * 1000
 /** Decoded sound waited for this long before the stream is read instead (passthrough). */
 private const val NO_PCM_WAIT_MS = 45_000L
@@ -95,6 +101,8 @@ private const val AHEAD_EVERY_MS = 6L * 60 * 1000
 /** Files of the chosen language compared at most (each a small download), each given this long. */
 private const val MAX_SIBLINGS = 20
 private const val SIBLING_TIMEOUT_MS = 15_000L
+/** RCTV (owner, faster sync): downloaded this many at a time (it was one by one). */
+private const val SIBLINGS_AT_ONCE = 6
 /** Another file is put on when it stands out this much more clearly than the one chosen. */
 private const val SWITCH_MARGIN = 1.0
 
@@ -261,7 +269,7 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
         }
         showPlayerNotice(context.getString(R.string.subtitle_auto_sync_working), NOTICE_MS)
         if (SpeechActivityAnalyzer.canAnalyze(streamUrl)) {
-            val found = alignAcrossMovie(sync, durationMs)
+            val (found, speech) = firstMatch(sync, durationMs, tapSession)
             if (found != null) {
                 if (!applyMatch(sync, found)) return
                 Log.i(
@@ -272,7 +280,6 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
                 showSyncedNotice(sync)
             }
             if (handChanged(sync)) return
-            val speech = HeardSpeech.get(streamUrl)
             if (speech != null && switchToBestOfLanguage(sync, speech, found)) return
         }
         followAlong(sync, tapSession)
@@ -280,6 +287,44 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
         tapSession?.let { liveSpeechTap.stop(it) }
     }
 }
+
+/**
+ * RCTV (owner, faster sync): the first match from whichever comes first: the stretches read from the
+ * file, or the sound the player has played (once enough of it is heard). With the speech it came
+ * from (to compare the other files of the language with), or the file's when nothing matched.
+ */
+private suspend fun PlayerRuntimeController.firstMatch(
+    sync: SubtitleSync,
+    durationMs: Long,
+    tapSession: Int?
+): Pair<SubtitleAlignment?, List<SpeechWindow>?> {
+    // Beside this wait, not inside it: once the sound played settles it, a read still going on
+    // (a slow server) is stopped and not waited for.
+    val fromFile = scope.async { alignAcrossMovie(sync, durationMs) }
+    try {
+        var lastTry = 0L
+        while (true) {
+            // The file's answer, when it's in (waited a second at a time).
+            val done = withTimeoutOrNull(FOLLOW_TICK_MS) { FileAnswer(fromFile.await()) }
+            if (done != null) return done.found to HeardSpeech.get(sync.streamUrl)
+            if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return null to null
+            if (tapSession == null || !liveSpeechTap.hearsPcm) continue
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastTry < FIRST_MATCH_EVERY_MS || liveSpeechTap.heardMs() < FIRST_MATCH_HEARD_MS) continue
+            lastTry = now
+            val speech = withContext(Dispatchers.Default) { liveSpeechTap.speech() } ?: continue
+            val found = align(sync.cues, speech) ?: continue
+            // The sound played settled it first: the file isn't read any further.
+            Log.i(TAG, "First match from the sound played (before the file's)")
+            return found to speech
+        }
+    } finally {
+        if (!fromFile.isCompleted) fromFile.cancel()
+    }
+}
+
+/** What the file read gave (null: no clear match), told apart from "not in yet". */
+private class FileAnswer(val found: SubtitleAlignment?)
 
 /** A few stretches across the movie, read from the stream (more when those don't settle it). */
 private suspend fun PlayerRuntimeController.alignAcrossMovie(sync: SubtitleSync, durationMs: Long): SubtitleAlignment? {
@@ -443,13 +488,19 @@ private suspend fun PlayerRuntimeController.switchToBestOfLanguage(
         .take(MAX_SIBLINGS)
     var best: Subtitle? = null
     var bestFound: SubtitleAlignment? = null
+    // RCTV (owner, faster sync): the files not downloaded yet, several at a time.
+    others.filterNot { sync.siblingCues.containsKey(it.url) }.chunked(SIBLINGS_AT_ONCE).forEach { batch ->
+        if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return false
+        val got = kotlinx.coroutines.coroutineScope {
+            batch.map { other ->
+                async { other.url to withTimeoutOrNull(SIBLING_TIMEOUT_MS) { subtitleCueSpans(other) } }
+            }.map { it.await() }
+        }
+        got.forEach { (url, cues) -> sync.siblingCues[url] = cues }
+    }
     for (other in others) {
         if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return false
-        val cues = if (sync.siblingCues.containsKey(other.url)) {
-            sync.siblingCues[other.url]
-        } else {
-            withTimeoutOrNull(SIBLING_TIMEOUT_MS) { subtitleCueSpans(other) }.also { sync.siblingCues[other.url] = it }
-        }
+        val cues = sync.siblingCues[other.url]
         if (cues == null || cues.size < 20) continue
         val found = align(cues, speech) ?: continue
         if (bestFound == null || found.confidence > bestFound.confidence) {
