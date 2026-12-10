@@ -2274,8 +2274,11 @@ private fun ModernSidebarScaffold(
     val showSidebar = currentRoute in rootRoutes
     // A streaming service's page opens the menu on Back too (see AppMenuBridge): only the
     // expanded menu, no pill. Back with the menu open then returns Home.
-    val serviceHome = !showSidebar && menuBridge.pageOpensMenu
-    val menuRoute = showSidebar || serviceHome
+    // RCTV (owner): never in the full player (a channel, movie or episode on the whole screen):
+    // there Left is the player's, and the menu never shows.
+    val onPlayerRoute = currentRoute?.startsWith("player/") == true
+    val serviceHome = !showSidebar && !onPlayerRoute && menuBridge.pageOpensMenu
+    val menuRoute = (showSidebar || serviceHome) && !onPlayerRoute
     // On a service's page the menu has Home picked (that's where Back goes).
     val menuSelectedRoute = selectedDrawerRoute ?: if (serviceHome) Screen.Home.route else null
     val sidebarTokens = NuvioComponents.tokens.sidebar
