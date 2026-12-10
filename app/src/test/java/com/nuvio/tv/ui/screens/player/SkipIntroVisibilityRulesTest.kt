@@ -195,4 +195,65 @@ class SkipIntroVisibilityRulesTest {
     fun `auto-hide remaining duration collapses to 1ms when progress already complete`() {
         assertEquals(1, skipIntroAutoHideRemainingMs(progress = 1f))
     }
+
+    // ── RCTV (owner): intro times fitted to this file ──────────────────────
+
+    private val ncisIntro = SkipInterval(startTime = 119.0, endTime = 148.0, type = "intro", provider = "introdb")
+
+    @Test
+    fun `an intro lands half a second before its end`() {
+        val fitted = skipIntervalsForThisFile(listOf(ncisIntro), null).single()
+        assertEquals(119.0, fitted.startTime, 0.0)
+        assertEquals(147.5, fitted.endTime, 0.0)
+    }
+
+    @Test
+    fun `a short title card gets no Skip Intro`() {
+        assertTrue(skipIntervalsForThisFile(listOf(SkipInterval(60.0, 66.0, "intro", "introdb")), null).isEmpty())
+    }
+
+    @Test
+    fun `an 18 second intro keeps its Skip Intro`() {
+        assertEquals(1, skipIntervalsForThisFile(listOf(SkipInterval(66.0, 84.0, "intro", "introdb")), null).size)
+    }
+
+    @Test
+    fun `the cold open's last lines move the Skip after them`() {
+        val lines = listOf(110.0..118.5, 119.5..122.0, 123.0..125.0)
+        val fitted = skipIntervalsForThisFile(listOf(ncisIntro), lines).single()
+        assertEquals(125.3, fitted.startTime, 1e-9)
+        assertEquals(147.5, fitted.endTime, 1e-9)
+    }
+
+    @Test
+    fun `act one's first lines move the landing before them`() {
+        val lines = listOf(141.0..143.0, 144.0..146.0, 150.0..153.0)
+        val fitted = skipIntervalsForThisFile(listOf(ncisIntro), lines).single()
+        assertEquals(119.0, fitted.startTime, 1e-9)
+        assertEquals(140.5, fitted.endTime, 1e-9)
+    }
+
+    @Test
+    fun `lyrics all through the intro leave its times as they are`() {
+        val lines = listOf(121.0..124.0, 130.0..133.0, 139.0..142.0, 145.0..147.0)
+        val fitted = skipIntervalsForThisFile(listOf(ncisIntro), lines).single()
+        assertEquals(119.0, fitted.startTime, 0.0)
+        assertEquals(147.5, fitted.endTime, 0.0)
+    }
+
+    @Test
+    fun `a recap only gets the landing margin and an outro is untouched`() {
+        val recap = SkipInterval(0.0, 43.0, "recap", "introdb")
+        val outro = SkipInterval(1185.0, 1212.0, "outro", "introdb")
+        val fitted = skipIntervalsForThisFile(listOf(recap, outro), listOf(1.0..40.0, 1190.0..1195.0))
+        assertEquals(42.5, fitted[0].endTime, 0.0)
+        assertEquals(outro, fitted[1])
+    }
+
+    @Test
+    fun `nothing is active once the skip landed`() {
+        val fitted = skipIntervalsForThisFile(listOf(ncisIntro), null)
+        assertNull(findActiveSkipInterval(fitted, positionMs = 147_500L))
+        assertNotNull(findActiveSkipInterval(fitted, positionMs = 147_400L))
+    }
 }

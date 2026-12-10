@@ -4,6 +4,102 @@ import com.nuvio.tv.data.repository.SkipInterval
 
 internal const val SKIP_INTRO_AUTO_HIDE_TIMEOUT_MS = 10_000
 
+/** RCTV (owner: "si el intro es corto, como Doc… no lo skipees"): an intro shorter than this gets no Skip Intro. */
+internal const val MIN_INTRO_SKIP_SEC = 15.0
+
+/**
+ * RCTV (owner: "que no corte nunca el programa"): a skip lands this much before the intro's (or the
+ * recap's) end, exactly there (never on a keyframe after it): the times are to the second.
+ */
+internal const val SKIP_LANDING_MARGIN_SEC = 0.5
+
+/** RCTV: what's left of an intro once moved off the lines spoken in it, at the least (else no Skip). */
+private const val MIN_FITTED_INTRO_SEC = 6.0
+
+/** RCTV: the stretch with nobody talking covers at least this share of the intro (else it can't tell). */
+private const val FITTED_FREE_SHARE = 0.6
+
+/** RCTV: a spoken line only this far into the intro's times is their rounding, not the episode. */
+private const val SPOKEN_EDGE_SEC = 0.5
+
+/** RCTV: the Skip shows this long after the last line said before the intro. */
+private const val AFTER_LINE_SEC = 0.3
+
+internal fun isIntroSkipType(type: String): Boolean = type.trim().lowercase() in INTRO_SKIP_TYPES
+
+private val INTRO_SKIP_TYPES = setOf("intro", "op", "mixed-op", "opening")
+
+/**
+ * RCTV (owner: "le da skip intro y se corta parte del episodio y va al intro, o todavía está el
+ * intro… como Disney, Hulu, Netflix: que no corte nunca el programa"): the intro's and the recap's
+ * times as they fit this file. Their end is where the skip lands ([SKIP_LANDING_MARGIN_SEC] before
+ * it). An intro shorter than [MIN_INTRO_SKIP_SEC] (a title card) gets none.
+ *
+ * The times are some release's of the episode; this file can be another (a longer cold open, a logo
+ * more). [spokenLinesSec], when an external subtitle synced to this file's audio is on, says where
+ * someone talks in it (seconds, sorted): an intro whose times take in lines said on one side of a
+ * long quiet stretch is moved off them (the Skip shows after the cold open's last line; it lands
+ * before act one's first), so nothing said is ever skipped. Lines all through it (a theme's lyrics,
+ * a narration) leave its times as they are.
+ */
+internal fun skipIntervalsForThisFile(
+    intervals: List<SkipInterval>,
+    spokenLinesSec: List<ClosedFloatingPointRange<Double>>?
+): List<SkipInterval> = intervals.mapNotNull { interval ->
+    when {
+        isIntroSkipType(interval.type) -> {
+            if (interval.endTime - interval.startTime < MIN_INTRO_SKIP_SEC) return@mapNotNull null
+            val (start, end) = spokenLinesSec
+                ?.let { introOffSpokenLines(interval.startTime, interval.endTime, it) }
+                ?: (interval.startTime to interval.endTime)
+            val landing = end - SKIP_LANDING_MARGIN_SEC
+            if (landing - start < MIN_FITTED_INTRO_SEC) null else interval.copy(startTime = start, endTime = landing)
+        }
+        interval.type.trim().lowercase() == "recap" -> {
+            val landing = interval.endTime - SKIP_LANDING_MARGIN_SEC
+            if (landing - interval.startTime < 1.0) null else interval.copy(endTime = landing)
+        }
+        else -> interval
+    }
+}
+
+/** [start]..[end] moved off the lines said at one side of it; null when it can't tell (left as it is). */
+private fun introOffSpokenLines(
+    start: Double,
+    end: Double,
+    lines: List<ClosedFloatingPointRange<Double>>
+): Pair<Double, Double>? {
+    val inside = lines.filter { it.endInclusive > start + SPOKEN_EDGE_SEC && it.start < end - SPOKEN_EDGE_SEC }
+    if (inside.isEmpty()) return null
+    // The longest stretch of the intro's times with nobody talking.
+    var freeStart = start
+    var freeEnd = start
+    var cursor = start
+    for (line in inside.sortedBy { it.start }) {
+        val gapEnd = line.start.coerceIn(start, end)
+        if (gapEnd - cursor > freeEnd - freeStart) {
+            freeStart = cursor
+            freeEnd = gapEnd
+        }
+        cursor = maxOf(cursor, line.endInclusive.coerceIn(start, end))
+    }
+    if (end - cursor > freeEnd - freeStart) {
+        freeStart = cursor
+        freeEnd = end
+    }
+    val length = end - start
+    if (freeEnd - freeStart < maxOf(MIN_FITTED_INTRO_SEC, FITTED_FREE_SHARE * length)) return null
+    val allBefore = inside.all { it.endInclusive <= freeStart + 0.01 }
+    val allAfter = inside.all { it.start >= freeEnd - 0.01 }
+    return when {
+        // The cold open's last lines: this file's intro starts later; the Skip shows once they're said.
+        allBefore -> (freeStart + AFTER_LINE_SEC) to end
+        // Act one's first lines: this file's intro ends sooner; the skip lands before them.
+        allAfter -> start to freeEnd
+        else -> null
+    }
+}
+
 internal fun findActiveSkipInterval(
     intervals: List<SkipInterval>,
     positionMs: Long,

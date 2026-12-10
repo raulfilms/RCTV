@@ -512,7 +512,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
     // skip button to appear instead of auto-skipping.
     if (!playerSettingsInitialized) return
 
-    val active = nextActiveSkipInterval(skipIntervals, positionMs)
+    val active = nextActiveSkipInterval(skipIntervalsFittedToThisFile(), positionMs)
     val currentActive = _uiState.value.activeSkipInterval
 
     if (active != null) {
@@ -542,6 +542,31 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
 
 private fun SkipInterval.autoSkipKey(): String =
     "$provider:$type:$startTime:$endTime"
+
+/**
+ * RCTV (owner: Skip Intro "se corta parte del episodio y va al intro"): the intro and recap times as
+ * they fit this file (see skipIntervalsForThisFile): with the external subtitle synced to it, off
+ * anything said. Fitted again only when the times, the subtitle or its delay change.
+ */
+internal fun PlayerRuntimeController.skipIntervalsFittedToThisFile(): List<SkipInterval> {
+    val state = _uiState.value
+    val lines = syncedSubtitleLines?.takeIf { it.streamUrl == currentStreamUrl && it.subtitle == state.selectedAddonSubtitle }
+    val delayMs = state.subtitleDelayMs
+    if (fittedSkipFrom === skipIntervals && fittedSkipLines === lines && (lines == null || fittedSkipDelayMs == delayMs)) {
+        return fittedSkipIntervals
+    }
+    val spoken = lines?.let { synced ->
+        synced.cues.map { cue ->
+            ((cue.startMs * synced.scale + delayMs) / 1000.0)..((cue.endMs * synced.scale + delayMs) / 1000.0)
+        }.sortedBy { it.start }
+    }
+    val fitted = skipIntervalsForThisFile(skipIntervals, spoken)
+    fittedSkipFrom = skipIntervals
+    fittedSkipLines = lines
+    fittedSkipDelayMs = delayMs
+    fittedSkipIntervals = fitted
+    return fitted
+}
 
 internal fun PlayerRuntimeController.tryShowParentalGuide() {
     val state = _uiState.value

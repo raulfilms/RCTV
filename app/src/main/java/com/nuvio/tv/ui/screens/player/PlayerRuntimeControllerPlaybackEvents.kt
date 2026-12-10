@@ -58,15 +58,19 @@ internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boole
     val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
     val postCredits = interval.followingPostCreditsScene(skipIntervals, currentPlaybackDurationMs())
     val targetTime = postCredits?.startTime ?: interval.endTime
-    val seekMs = if (targetTime == Double.MAX_VALUE) {
-        duration
-    } else {
-        (targetTime * 1000).toLong()
+    // RCTV (owner: "que no corte nunca el programa"): an intro or a recap lands exactly where its
+    // (fitted) times end, never on the next keyframe (seconds into the episode); a millisecond past
+    // that end, so it isn't offered again.
+    val introOrRecap = isIntroSkipType(interval.type) || interval.type.trim().equals("recap", ignoreCase = true)
+    val seekMs = when {
+        targetTime == Double.MAX_VALUE -> duration
+        introOrRecap && postCredits == null -> kotlin.math.ceil(targetTime * 1000).toLong() + 1L
+        else -> (targetTime * 1000).toLong()
     }
-    val seekParameters = if (postCredits != null || interval.type == "movie-credits") {
+    val seekParameters = if (postCredits != null || interval.type == "movie-credits" || introOrRecap) {
         SeekParameters.EXACT
     } else SeekParameters.NEXT_SYNC
-    seekPlaybackTo(seekMs.coerceAtMost(duration), seekParameters)
+    seekPlaybackTo(seekMs.coerceAtMost(duration), seekParameters, exactOnMpv = introOrRecap)
     scheduleProgressSyncAfterSeek()
     _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
     return true

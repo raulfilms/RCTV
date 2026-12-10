@@ -586,12 +586,15 @@ private fun PlayerRuntimeController.noteSeekForCrashReport(positionMs: Long) {
 
 internal fun PlayerRuntimeController.seekPlaybackTo(
     positionMs: Long,
-    seekParameters: SeekParameters = SeekParameters.CLOSEST_SYNC
+    seekParameters: SeekParameters = SeekParameters.CLOSEST_SYNC,
+    /** RCTV (Skip Intro): mpv seeks exactly there too (never a keyframe before it). */
+    exactOnMpv: Boolean = false
 ) {
     noteSeekForCrashReport(positionMs)
     if (isUsingMpvEngine()) {
         mpvView?.let { view ->
-            view.seekToMs(positionMs)
+            // RCTV (Skip Intro): exactly there (never a keyframe before it).
+            if (exactOnMpv) view.seekExactToMs(positionMs) else view.seekToMs(positionMs)
             // Keep subtitle/audio delay sticky during FF/RW seeks.
             view.setSubtitleDelayMs(_uiState.value.subtitleDelayMs)
             view.setAudioDelayMs(_uiState.value.audioDelayMs)

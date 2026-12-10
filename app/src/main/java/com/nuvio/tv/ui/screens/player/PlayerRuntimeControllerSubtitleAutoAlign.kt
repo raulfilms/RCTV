@@ -535,8 +535,21 @@ private fun PlayerRuntimeController.applyMatch(sync: SubtitleSync, found: Subtit
     sync.scale = found.scale
     sync.offsets.reset(found.offsetMs)
     setSyncDelay(sync, found.offsetMs)
+    // RCTV (owner, Skip Intro): where someone talks in this file, so a skip never jumps over it.
+    syncedSubtitleLines = SyncedSubtitleLines(sync.streamUrl, sync.subtitle, sync.cues, sync.scale)
     return true
 }
+
+/**
+ * RCTV (owner, Skip Intro): an external subtitle synced to a stream's audio: its spoken lines (as
+ * its file times them) and stretch; with the subtitle delay on, where they are in the episode.
+ */
+internal class SyncedSubtitleLines(
+    val streamUrl: String,
+    val subtitle: Subtitle,
+    val cues: List<CueSpan>,
+    val scale: Double
+)
 
 private fun PlayerRuntimeController.showSyncedNotice(sync: SubtitleSync) {
     showPlayerNotice(

@@ -610,6 +610,13 @@ class PlayerRuntimeController(
     internal var bufferLogsEnabled: Boolean = false
     internal var lastProgressUiUpdateUptimeMs: Long = 0L
     internal var lastSkipIntervalEvaluationUptimeMs: Long = 0L
+    // RCTV (owner, Skip Intro): the external subtitle synced to this stream (where someone talks in
+    // it), and the intro/recap times last fitted to this file (with what they were fitted from).
+    internal var syncedSubtitleLines: SyncedSubtitleLines? = null
+    internal var fittedSkipFrom: List<SkipInterval>? = null
+    internal var fittedSkipLines: SyncedSubtitleLines? = null
+    internal var fittedSkipDelayMs: Int = 0
+    internal var fittedSkipIntervals: List<SkipInterval> = emptyList()
     internal var lastNextEpisodeEvaluationUptimeMs: Long = 0L
     internal var bufferLogJob: Job? = null
     internal val gainAudioProcessor = GainAudioProcessor()

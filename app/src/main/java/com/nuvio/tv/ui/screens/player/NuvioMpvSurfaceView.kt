@@ -236,6 +236,13 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.setPropertyDouble("time-pos", seconds)
     }
 
+    /** RCTV (Skip Intro): a seek to exactly [positionMs] (never the keyframe before it). */
+    fun seekExactToMs(positionMs: Long) {
+        if (!initialized) return
+        val seconds = positionMs.coerceAtLeast(0L) / 1000.0
+        mpv.command("seek", String.format(Locale.US, "%.3f", seconds), "absolute+exact")
+    }
+
     fun currentPositionMs(): Long {
         if (!initialized) return 0L
         val seconds = mpv.getPropertyDouble("time-pos/full")
