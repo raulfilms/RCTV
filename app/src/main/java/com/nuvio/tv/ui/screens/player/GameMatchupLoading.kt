@@ -130,6 +130,14 @@ object GameOpening {
         backDown = false
     }
 
+    /**
+     * The search for [art]'s channel ended (any thread): its teams go unless the player has them
+     * (handed off, they go as the player shows its own).
+     */
+    fun hideIfStillLooking(art: GameMatchupArt) {
+        main.post { if (this.art === art && onCancel != null) hide(art) }
+    }
+
     /** Looking stops (Back, or the app left): the teams go and the page stays as it was. */
     fun cancel() {
         val stop = onCancel

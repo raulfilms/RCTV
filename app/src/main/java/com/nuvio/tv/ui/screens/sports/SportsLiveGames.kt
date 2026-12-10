@@ -948,14 +948,32 @@ class SportsWatchViewModel @Inject constructor(
             // RCTV (owner: Julio's new TV, its guide's programs still coming the first time): the
             // game's teams show meanwhile (Back stops it), so their first load is waited for longer.
             val firstLoad = first == null || first.isLoading || (first.isEpgLoading && first.epgByChannel.isEmpty())
-            val loaded = withTimeoutOrNull(if (firstLoad) GUIDE_FIRST_LOAD_WAIT_MS else GUIDE_WAIT_MS) {
-                guideLoader.guide.first { guide -> guide != null && !guide.isLoading && !guide.isEpgLoading }
-            } ?: guideLoader.guide.value
-            // The same guide already looked through: nothing new to find on it.
-            if (loaded != null && loaded !== first) {
-                airings = com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { allAirings(loaded, event, System.currentTimeMillis(), spanish) }
-                airing = airings.firstOrNull()
-                if (airing == null) byNetwork = networkChannel(loaded)
+            val waitUntil = System.currentTimeMillis() + if (firstLoad) GUIDE_FIRST_LOAD_WAIT_MS else GUIDE_WAIT_MS
+            var lookedThrough = first
+            // RCTV (any account): a channel list still coming is looked through as soon as its
+            // channels are in (one named after the game, or its network's, needs no programs).
+            if (first == null || first.isLoading) {
+                val withChannels = withTimeoutOrNull(GUIDE_FIRST_LOAD_WAIT_MS) {
+                    guideLoader.guide.first { guide -> guide != null && !guide.isLoading }
+                }
+                if (withChannels != null && withChannels !== first) {
+                    lookedThrough = withChannels
+                    airings = com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { allAirings(withChannels, event, System.currentTimeMillis(), spanish) }
+                    airing = airings.firstOrNull()
+                    if (airing == null) byNetwork = networkChannel(withChannels)
+                }
+            }
+            if (airing == null && byNetwork == null) {
+                val left = waitUntil - System.currentTimeMillis()
+                val loaded = (if (left > 0L) withTimeoutOrNull(left) {
+                    guideLoader.guide.first { guide -> guide != null && !guide.isLoading && !guide.isEpgLoading }
+                } else null) ?: guideLoader.guide.value
+                // The same guide already looked through: nothing new to find on it.
+                if (loaded != null && loaded !== lookedThrough) {
+                    airings = com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("game-channels") { allAirings(loaded, event, System.currentTimeMillis(), spanish) }
+                    airing = airings.firstOrNull()
+                    if (airing == null) byNetwork = networkChannel(loaded)
+                }
             }
         }
         // RCTV (owner's order): also when only a team channel, a channel named after the game or
@@ -1210,6 +1228,10 @@ fun rememberSportsGameOpener(
                         // Stopped (Back, the page left) or not found: the teams go; found, the player has them.
                         if (showTeams && !handedOff) com.nuvio.tv.ui.screens.player.GameOpening.hide(teams)
                     }
+                }
+                // RCTV: stopped before it began (the page already gone): the teams never stay up.
+                if (showTeams) {
+                    lookup?.invokeOnCompletion { com.nuvio.tv.ui.screens.player.GameOpening.hideIfStillLooking(teams) }
                 }
             }
         }
