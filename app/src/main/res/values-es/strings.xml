@@ -1808,6 +1808,7 @@
     <string name="rctv_activation_title">Activa RCTV</string>
     <string name="rctv_activation_subtitle">TV, PELÍCULAS Y MÁS</string>
     <string name="rctv_experience_title">Creando tu experiencia…</string>
+    <string name="rctv_experience_notice">Los canales en vivo a veces pueden hacer buffering o detenerse, algunos títulos pueden no estar disponibles y los subtítulos no siempre se sincronizan perfectamente.</string>
     <string name="rctv_update_title">Actualiza tu experiencia</string>
     <string name="rctv_update_body">Trae los canales, programas, películas y juegos más recientes. Toma solo un momento.</string>
     <!-- RCTV: Settings › About, the update whenever the person wants. -->

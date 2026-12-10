@@ -33,7 +33,7 @@ import javax.inject.Singleton
  * TV activated with the same account has them at once (nothing to pick or link again): its sports
  * and leagues ("My Sports"), its teams ("My Teams"), its bookmarked games, its Favorite Networks
  * (the Guide's Custom list), its IMDb link (the public profile link only: never an IMDb sign-in)
- * and that it went through "Customize your experience". Movies, series, watched titles and
+ * and that it finished "Customize your experience" (a skip stays on its TV). Movies, series, watched titles and
  * progress already follow the account ([RctvWatchSync]).
  *
  * Only these values, by name: nothing else of the profile's settings (the IPTV's login, for one,

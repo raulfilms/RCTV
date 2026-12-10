@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -79,6 +80,16 @@ fun RctvExperienceScreen(progress: Float, modifier: Modifier = Modifier, title: 
                 modifier = Modifier
                     .width(560.dp)
                     .height(30.dp)
+            )
+            // RCTV (owner): a small notice under the bar, so nobody is caught off guard.
+            Spacer(modifier = Modifier.height(22.dp))
+            Text(
+                text = stringResource(R.string.rctv_experience_notice),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 720.dp)
             )
         }
     }

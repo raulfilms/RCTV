@@ -460,9 +460,12 @@ class RctvCustomizeViewModel @Inject constructor(
         }
     }
 
-    /** Skip for now: nothing saved, not shown again on this TV. */
+    /**
+     * Skip for now: nothing saved, not shown again on this TV only (RCTV, owner: the profile's
+     * owner still gets it the first time it opens on their own TV).
+     */
     fun skip(onDone: () -> Unit) {
-        profileId?.let(store::markDone)
+        profileId?.let(store::markSkipped)
         stop()
         onDone()
     }
