@@ -162,6 +162,11 @@ internal fun LiveTvPlayerOverlay(
     /** RCTV (owner): a recorded program chosen in Catch Up (it plays from the provider's recording). */
     onPlayCatchUp: (LiveTvChannel, com.nuvio.tv.domain.model.LiveCatchUpProgram) -> Unit = { _, _ -> },
     /**
+     * RCTV (owner): Left on the timeline of a channel that can't go back: "Watch From Beginning",
+     * as Left from full screen; null when it isn't offered.
+     */
+    onWatchFromBeginning: (() -> Unit)? = null,
+    /**
      * RCTV (owner, the DVR as YouTube TV's): a channel the provider records: the timeline moves back
      * and forward through it; null for any other channel (the timeline stays put).
      */
@@ -380,6 +385,12 @@ internal fun LiveTvPlayerOverlay(
                             // RCTV (owner, the DVR): back and forward through the recording, faster
                             // while held; it plays from there a moment after letting go (or on OK).
                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                if (dvr == null && onWatchFromBeginning != null &&
+                                    event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                                ) {
+                                    onWatchFromBeginning()
+                                    return@onPreviewKeyEvent true
+                                }
                                 onResetHideTimer()
                                 dvr?.onScrub(
                                     PlayerScrubRates.deltaMsForKeyRepeat(

@@ -2077,6 +2077,16 @@ fun PlayerScreen(
                             playCatchUp(channel, program)
                         }
                     },
+                    // RCTV (owner): Left on the timeline: "Watch From Beginning" full screen, as Left
+                    // from full screen.
+                    onWatchFromBeginning = if (liveVodOffered) {
+                        {
+                            liveVodPromptVisible = true
+                            viewModel.hideControls()
+                        }
+                    } else {
+                        null
+                    },
                     dvr = if (dvrChannel != null) {
                         // Watched here only (the controls), so the whole player doesn't redraw each second.
                         val dvrTimeline by viewModel.playbackTimeline.collectAsState()
