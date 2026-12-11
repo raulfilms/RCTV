@@ -137,6 +137,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // RCTV (MEM-08): native garbage is collected as soon as it grows fast, never left to pile
         // up until the system closes the app (Sports, Teams and Search on the Mi Box 4).
         com.nuvio.tv.core.diagnostics.NativeMemoryGuard.start()
+        // RCTV (owner, the TCL closed near the end of a 32-bit app's room): near it, the images kept
+        // for later and the sports data kept for reuse go, as when the TV asks for memory.
+        com.nuvio.tv.core.diagnostics.NativeMemoryGuard.roomFreer = {
+            runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
+            com.nuvio.tv.data.remote.espn.EspnSportsClient.clearSharedRosters()
+        }
         com.nuvio.tv.core.diagnostics.SessionTrail.memoryGuardProbe = com.nuvio.tv.core.diagnostics.NativeMemoryGuard::summary
         com.nuvio.tv.core.diagnostics.SessionTrail.growthProbe = com.nuvio.tv.core.diagnostics.NativeMemoryGuard::growthSummary
         // RCTV (RCTV-AUD-001): how full the images' memory cache is, in the session notes.

@@ -57,6 +57,10 @@ object SessionTrail {
     /** RCTV (Phase 2): when [memoryKinds] was read (it's older than the other lines). */
     @Volatile private var memoryKindsAt = ""
     @Volatile private var memoryKindsWanted = true
+    // RCTV (owner, the TCL): on a 32-bit TV, what takes the app's room (address space), and when read.
+    @Volatile private var room = ""
+    @Volatile private var roomAt = ""
+    private var roomReadAtMs = 0L
     private var notesSinceKinds = 0
 
     // RCTV (RCTV-AUD-001): native memory when the system last asked for memory and 2 s later (the app
@@ -338,6 +342,19 @@ object SessionTrail {
             val status = runCatching { File("/proc/self/status").readText() }.getOrNull()
             val threads = status?.let(::threadsFrom)
             val process = status?.let(::processLine)
+            // RCTV (owner, the TCL closed at 2,708 MB of a 32-bit app's ~3,000): once much of the room
+            // is taken, what takes it (from the memory map, every 20 s at most).
+            if (AddressSpace.limited) {
+                val takenMb = status?.let(::vmSizeMbFrom)
+                val nowMs = android.os.SystemClock.elapsedRealtime()
+                if (takenMb != null && takenMb >= ROOM_NOTE_FROM_MB && nowMs - roomReadAtMs >= ROOM_NOTE_EVERY_MS) {
+                    roomReadAtMs = nowMs
+                    AddressSpace.breakdown()?.let { line ->
+                        room = line
+                        roomAt = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+                    }
+                }
+            }
             val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
             val onScreenFor = (System.currentTimeMillis() - screenSinceMs) / 1000
             // RCTV: a note started before the app was left (or came back) isn't written over a newer one.
@@ -364,6 +381,10 @@ object SessionTrail {
                 if (afterAsk.isNotBlank()) append("afterask=").append(afterAsk).append('\n')
                 threads?.let { append("threads=").append(it).append('\n') }
                 process?.let { append("process=").append(it).append('\n') }
+                if (room.isNotBlank()) {
+                    append("room=").append(room).append('\n')
+                    append("roomat=").append(roomAt).append('\n')
+                }
                 if (memoryKindsAt.isNotBlank()) append("kindsat=").append(memoryKindsAt).append('\n')
                 runCatching { memoryGuardProbe?.invoke() }.getOrNull()?.let { append("guard=").append(it).append('\n') }
                 runCatching { growthProbe?.invoke() }.getOrNull()?.let { append("growth=").append(it).append('\n') }
@@ -421,6 +442,11 @@ object SessionTrail {
             values["afterask"]?.let { append("after a memory ask: ").append(it).append('\n') }
             values["threads"]?.let { append("threads: ").append(it).append('\n') }
             values["process"]?.let { append("process: ").append(it).append('\n') }
+            values["room"]?.let {
+                append("address space by kind")
+                values["roomat"]?.let { at -> append(" (read at ").append(at).append(')') }
+                append(": ").append(it).append('\n')
+            }
             values["imagecache"]?.let { append("image cache: ").append(it).append('\n') }
             values["guard"]?.let { append("memory cleanups: ").append(it).append('\n') }
             values["growth"]?.let { append("grew while (overlapping, cumulative): ").append(it).append('\n') }
@@ -463,11 +489,19 @@ object SessionTrail {
         return if (parts.isEmpty()) null else parts.joinToString(" · ") + " MB"
     }
 
+    /** "VmSize:\t2773000 kB" in a /proc status text: 2708 (MB). */
+    internal fun vmSizeMbFrom(status: String): Long? =
+        status.lineSequence().firstOrNull { it.startsWith("VmSize:") }
+            ?.substringAfter(':')?.trim()?.substringBefore(' ')?.toLongOrNull()?.let { kb -> kb / 1024 }
+
     /** "Threads:\t87" in a /proc status text: 87. */
     internal fun threadsFrom(status: String): Int? =
         status.lineSequence().firstOrNull { it.startsWith("Threads:") }?.substringAfter(':')?.trim()?.toIntOrNull()
 
     private const val AFTER_ASK_MS = 2_000L
+    /** Room taken (MB) from which what takes it is noted, and how often at most. */
+    private const val ROOM_NOTE_FROM_MB = 1_800L
+    private const val ROOM_NOTE_EVERY_MS = 20_000L
 
     /** Memory by kind is read every this many notes (12 s), besides a new screen and a memory ask. */
     private const val KINDS_EVERY_NOTES = 3

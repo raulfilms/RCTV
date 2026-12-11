@@ -60,6 +60,7 @@ object NativeMemoryGuard {
     private var pending: Pair<Long, String>? = null
 
     private fun check() {
+        val freedRoomNow = runCatching { checkRoom() }.getOrDefault(false)
         runCatching {
             val now = nativeMb()
             // RCTV (Phase 2): what a collection freed is read a second later, once the cleaners
@@ -72,6 +73,8 @@ object NativeMemoryGuard {
                 return
             }
             attribute(now)
+            // A collection was just made for the room: not another one right after it.
+            if (freedRoomNow) return
             if (!policy.shouldCollect(now, SystemClock.elapsedRealtime())) return
             Runtime.getRuntime().gc()
             pending = now to SessionTrail.screenName()
@@ -90,11 +93,79 @@ object NativeMemoryGuard {
     /** "5, freed 1630 MB (sports 980, sports_teams 650) · last: sports_teams 610 → 140 MB"; null before any. */
     @Synchronized
     fun summary(): String? {
-        if (cleanups == 0) return null
+        val room = roomSummary()
+        if (cleanups == 0) return room
         val screens = freedByScreen.entries.sortedByDescending { it.value }.take(SCREENS_SHOWN)
             .joinToString(", ") { "${it.key} ${it.value}" }
-        return "$cleanups, freed $freedMb MB ($screens) · last: $last"
+        return "$cleanups, freed $freedMb MB ($screens) · last: $last" + (room?.let { " · $it" } ?: "")
     }
+
+    // ---- A 32-bit app's room (RCTV, owner: the TCL closed on Disney+ at 2,708 MB of ~3,000) ----
+    //
+    // On a 32-bit TV ([AddressSpace.limited]) the room taken (VmSize) is read every second. Near its
+    // end the images kept for later and the sports data kept for reuse go ([roomFreer], as when the
+    // TV asks for memory) and a collection frees what's no longer used, so the system doesn't close
+    // the app first. Again only once it has grown more, or a while later if it stays there. The
+    // guide and Live TV are never touched.
+
+    /** Room taken (MB) from which it's freed, and how much more (or how long after) before again. */
+    internal const val ROOM_HIGH_MB = 2_300L
+    internal const val ROOM_GROWTH_MB = 64L
+    internal const val ROOM_AGAIN_MS = 45_000L
+    /** Measured this long after freeing (the collection and the cleaners after it run first). */
+    private const val ROOM_MEASURE_AFTER_MS = 2_000L
+
+    /** What the app frees for the room (set at the app's start; runs on the screen's thread). */
+    @Volatile var roomFreer: (() -> Unit)? = null
+
+    private var roomCleanups = 0
+    private var roomFreedMb = 0L
+    private var roomLast = ""
+    private var roomLastMb = 0L
+    private var roomLastAtMs = 0L
+    /** A freeing to measure: (room before, the screen then, when to measure). */
+    private var roomPending: Triple<Long, String, Long>? = null
+
+    /** Whether the room is to be freed now: [takenMb] taken, [lastMb] at the last time, [sinceLastMs] ago. */
+    internal fun shouldFreeRoom(takenMb: Long, lastMb: Long, sinceLastMs: Long): Boolean =
+        takenMb >= ROOM_HIGH_MB &&
+            (lastMb == 0L || takenMb >= lastMb + ROOM_GROWTH_MB || sinceLastMs >= ROOM_AGAIN_MS)
+
+    /** The room's check at this second; true when a collection was made for it just now. */
+    private fun checkRoom(): Boolean {
+        if (!AddressSpace.limited) return false
+        val nowMs = SystemClock.elapsedRealtime()
+        roomPending?.let { (before, screen, measureAt) ->
+            if (nowMs < measureAt) return false
+            roomPending = null
+            noteRoom(screen, before, AddressSpace.takenMb() ?: before)
+            return false
+        }
+        val taken = AddressSpace.takenMb() ?: return false
+        if (!shouldFreeRoom(taken, roomLastMb, nowMs - roomLastAtMs)) return false
+        roomLastMb = taken
+        roomLastAtMs = nowMs
+        // The images and sports data, on the screen's thread (as when the TV asks for memory)...
+        roomFreer?.let { free ->
+            runCatching { android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { free() } } }
+        }
+        // ...and what's no longer used, at once.
+        Runtime.getRuntime().gc()
+        roomPending = Triple(taken, SessionTrail.screenName(), nowMs + ROOM_MEASURE_AFTER_MS)
+        return true
+    }
+
+    @Synchronized
+    private fun noteRoom(screen: String, before: Long, after: Long) {
+        roomCleanups++
+        roomFreedMb += (before - after).coerceAtLeast(0L)
+        roomLast = "$screen $before → $after MB"
+    }
+
+    /** "room: 3, freed 240 MB · last: disney_plus 2410 → 2290 MB"; null before any. */
+    @Synchronized
+    private fun roomSummary(): String? =
+        if (roomCleanups == 0) null else "room: $roomCleanups, freed $roomFreedMb MB · last: $roomLast"
 
     private fun nativeMb(): Long = Debug.getNativeHeapAllocatedSize() / MB
 
