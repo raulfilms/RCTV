@@ -256,4 +256,26 @@ class SkipIntroVisibilityRulesTest {
         assertNull(findActiveSkipInterval(fitted, positionMs = 147_500L))
         assertNotNull(findActiveSkipInterval(fitted, positionMs = 147_400L))
     }
+
+    // ── RCTV (owner: Young Sheldon): Skip Intro a few seconds before the intro ──────
+
+    @Test
+    fun `a 13 second intro keeps its Skip Intro`() {
+        assertEquals(1, skipIntervalsForThisFile(listOf(SkipInterval(66.0, 79.0, "intro", "introdb")), null).size)
+    }
+
+    @Test
+    fun `the intro's button shows three seconds before it starts`() {
+        val ys = SkipInterval(104.75, 120.625, "intro", "theintrodb+skipdb")
+        assertNull(skipIntervalShownAt(listOf(ys), positionMs = 101_700L))
+        assertEquals(ys, skipIntervalShownAt(listOf(ys), positionMs = 101_750L))
+        assertEquals(ys, skipIntervalShownAt(listOf(ys), positionMs = 110_000L))
+        assertNull(skipIntervalShownAt(listOf(ys), positionMs = 120_625L))
+    }
+
+    @Test
+    fun `a recap's button doesn't show early`() {
+        val recap = SkipInterval(10.0, 40.0, "recap", "introdb")
+        assertNull(skipIntervalShownAt(listOf(recap), positionMs = 8_000L))
+    }
 }

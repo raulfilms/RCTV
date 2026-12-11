@@ -512,7 +512,8 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
     // skip button to appear instead of auto-skipping.
     if (!playerSettingsInitialized) return
 
-    val active = nextActiveSkipInterval(skipIntervalsFittedToThisFile(), positionMs)
+    // RCTV (owner): an intro's button from a few seconds before it starts (skipIntervalShownAt).
+    val active = skipIntervalShownAt(skipIntervalsFittedToThisFile(), positionMs)
     val currentActive = _uiState.value.activeSkipInterval
 
     if (active != null) {
@@ -530,7 +531,9 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
         if (
             segmentType != null &&
             segmentType in autoSkipSegmentTypes &&
-            activeKey !in autoSkippedIntervalKeys
+            activeKey !in autoSkippedIntervalKeys &&
+            // Auto-skip only once it has started (the button shows a little before).
+            positionMs / 1000.0 >= active.startTime
         ) {
             autoSkippedIntervalKeys.add(activeKey)
             skipInterval(active)

@@ -427,6 +427,28 @@ object NetworkModule {
     fun provideIntroDbApi(@Named("introDb") retrofit: Retrofit): IntroDbApi =
         retrofit.create(IntroDbApi::class.java)
 
+    // RCTV (owner: Young Sheldon's Skip Intro): TheIntroDB (what Nuvio uses) and SkipDB (times
+    // matched to the file's length), beside IntroDB.
+    @Provides
+    @Singleton
+    fun provideTheIntroDbApi(okHttpClient: OkHttpClient, moshi: Moshi): com.nuvio.tv.data.remote.api.TheIntroDbApi =
+        Retrofit.Builder()
+            .baseUrl(com.nuvio.tv.data.remote.api.THE_INTRO_DB_URL)
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(com.nuvio.tv.data.remote.api.TheIntroDbApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSkipDbApi(okHttpClient: OkHttpClient, moshi: Moshi): com.nuvio.tv.data.remote.api.SkipDbApi =
+        Retrofit.Builder()
+            .baseUrl(com.nuvio.tv.data.remote.api.SKIP_DB_URL)
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(com.nuvio.tv.data.remote.api.SkipDbApi::class.java)
+
     @Provides
     @Singleton
     @Named("aniSkip")

@@ -53,6 +53,9 @@ private fun IntroDbSegment?.toSkipIntervalOrNull(type: String): SkipInterval? {
 @Singleton
 class SkipIntroRepository @Inject constructor(
     private val introDbApi: IntroDbApi,
+    // RCTV (owner: Young Sheldon's Skip Intro): the intro's times from these too (see SkipIntroConsensus).
+    private val theIntroDbApi: com.nuvio.tv.data.remote.api.TheIntroDbApi,
+    private val skipDbApi: com.nuvio.tv.data.remote.api.SkipDbApi,
     private val aniSkipApi: AniSkipApi,
     private val animeSkipApi: AnimeSkipApi,
     private val simklResolver: SimklIdResolver,
@@ -86,14 +89,23 @@ class SkipIntroRepository @Inject constructor(
     /**
      * Standard path for IMDB-identified content.
      */
-    suspend fun getSkipIntervals(imdbId: String?, season: Int, episode: Int): List<SkipInterval> = coroutineScope {
+    suspend fun getSkipIntervals(
+        imdbId: String?,
+        season: Int,
+        episode: Int,
+        /** RCTV: the file's length (s), so SkipDB matches its times to this release; null when unknown. */
+        durationSec: Long? = null
+    ): List<SkipInterval> = coroutineScope {
         if (imdbId == null) return@coroutineScope emptyList()
-        val cacheKey = "$imdbId:$season:$episode"
+        val cacheKey = "$imdbId:$season:$episode:${durationSec ?: 0}"
         cache[cacheKey]?.let { return@coroutineScope it }
 
         val introDbDeferred = async {
             if (introDbConfigured) fetchFromIntroDb(imdbId, season, episode) else emptyList()
         }
+        // RCTV (owner: Young Sheldon's Skip Intro): the intro asked of TheIntroDB and SkipDB too.
+        val theIntroDbIntroDeferred = async { fetchIntroFromTheIntroDb(imdbId, season, episode) }
+        val skipDbIntroDeferred = async { fetchIntroFromSkipDb(imdbId, season, episode, durationSec) }
         // Resolve IMDB -> season-specific MAL/AniList via Simkl episode mapping
         val simklIdsDeferred = async { simklResolver.resolveIdsForImdbEpisode(imdbId, season, episode) }
         val simklIds = simklIdsDeferred.await()
@@ -117,11 +129,55 @@ class SkipIntroRepository @Inject constructor(
             if (anilistId != null) fetchFromAnimeSkip(anilistId, animeEpisode, season = null) else emptyList()
         }
 
+        // RCTV: the intro the sources agree on (TheIntroDB, SkipDB, IntroDB); recap and outro as before.
+        val introDb = introDbDeferred.await()
+        val intro = SkipIntroConsensus.pickIntro(
+            listOfNotNull(
+                theIntroDbIntroDeferred.await(),
+                skipDbIntroDeferred.await(),
+                introDb.firstOrNull { segmentCategory(it.type) == "opening" }
+            )
+        )
+        if (intro != null) Log.d("SkipIntro", "Intro for $imdbId S${season}E${episode}: ${intro.startTime}-${intro.endTime} s (${intro.provider})")
         return@coroutineScope mergeByPriority(
-            introDbDeferred.await(),
+            listOfNotNull(intro) + introDb.filterNot { segmentCategory(it.type) == "opening" },
             animeSkipDeferred.await(),
             aniSkipDeferred.await()
         ).also { cache[cacheKey] = it }
+    }
+
+    /** RCTV: TheIntroDB's intro for an episode (its first), or null. */
+    private suspend fun fetchIntroFromTheIntroDb(imdbId: String, season: Int, episode: Int): SkipInterval? = try {
+        val response = theIntroDbApi.getMedia(imdbId, season, episode)
+        val segment = response.body()?.intro?.firstOrNull { it.endMs != null }
+        if (!response.isSuccessful || segment == null) null else {
+            val start = (segment.startMs ?: 0L) / 1000.0
+            val end = (segment.endMs ?: 0L) / 1000.0
+            if (end > start) SkipInterval(startTime = start, endTime = end, type = "intro", provider = "theintrodb") else null
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.d("SkipIntro", "TheIntroDB: no data for $imdbId S${season}E${episode}")
+        null
+    }
+
+    /** RCTV: SkipDB's intro for an episode, matched to [durationSec] when known; never another length's. */
+    private suspend fun fetchIntroFromSkipDb(imdbId: String, season: Int, episode: Int, durationSec: Long?): SkipInterval? = try {
+        val response = skipDbApi.getSegments(imdbId, season, episode, durationSec?.takeIf { it > 0 })
+        val segment = response.body()?.segments?.intro
+        val start = segment?.startMs
+        val end = segment?.endMs
+        if (!response.isSuccessful || segment == null || start == null || end == null ||
+            segment.match.equals("out-of-range", ignoreCase = true) || end <= start
+        ) null else {
+            SkipInterval(startTime = start / 1000.0, endTime = end / 1000.0, type = "intro", provider = "skipdb")
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.d("SkipIntro", "SkipDB: no data for $imdbId S${season}E${episode}")
+        null
     }
 
     suspend fun getSkipIntervalsForMal(

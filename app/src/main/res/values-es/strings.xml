@@ -2038,4 +2038,8 @@
     <string name="dvr_start_from_beginning">Ver desde el principio</string>
     <string name="dvr_play_failed">No se pudo abrir la grabación. Inténtalo de nuevo en un momento.</string>
     <string name="player_mpv_unavailable">El segundo reproductor no puede abrir ahora en este TV. Cerrar y volver a abrir la app suele arreglarlo.</string>
+    <string name="licenses_attributions_theintrodb_title">TheIntroDB</string>
+    <string name="licenses_attributions_theintrodb_body">RCTV utiliza la API de TheIntroDB para marcas de tiempo de intros proporcionadas por la comunidad y utilizadas por los controles de omisión. RCTV no está afiliado ni respaldado por TheIntroDB.</string>
+    <string name="licenses_attributions_skipdb_title">SkipDB</string>
+    <string name="licenses_attributions_skipdb_body">RCTV utiliza la API de SkipDB para marcas de tiempo de intros proporcionadas por la comunidad y utilizadas por los controles de omisión. Los datos de SkipDB están disponibles bajo la Open Database License (ODbL 1.0). RCTV no está afiliado ni respaldado por SkipDB.</string>
 </resources>

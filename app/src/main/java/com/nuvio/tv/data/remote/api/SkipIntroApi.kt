@@ -55,6 +55,80 @@ data class IntroDbSegment(
     @Json(name = "updated_at") val updatedAt: String? = null
 )
 
+// --- TheIntroDB API ---
+
+/**
+ * RCTV (owner: Young Sheldon's Skip Intro came late and cut the episode; "como está en Nuvio"):
+ * TheIntroDB (theintrodb.org), the intro times Nuvio uses. Reads need no key. Times in ms; a start
+ * of null is the file's beginning, an end of null its end.
+ */
+const val THE_INTRO_DB_URL = "https://api.theintrodb.org/v4/"
+
+interface TheIntroDbApi {
+    @GET("media")
+    suspend fun getMedia(
+        @Query("imdb_id") imdbId: String,
+        @Query("season") season: Int? = null,
+        @Query("episode") episode: Int? = null
+    ): Response<TheIntroDbMediaResponse>
+}
+
+@JsonClass(generateAdapter = true)
+data class TheIntroDbMediaResponse(
+    @Json(name = "intro") val intro: List<TheIntroDbSegment>? = null,
+    @Json(name = "recap") val recap: List<TheIntroDbSegment>? = null,
+    @Json(name = "credits") val credits: List<TheIntroDbSegment>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TheIntroDbSegment(
+    @Json(name = "start_ms") val startMs: Long? = null,
+    @Json(name = "end_ms") val endMs: Long? = null
+)
+
+// --- SkipDB API ---
+
+/**
+ * RCTV (owner, the same): SkipDB (skipdb.tv), whose times are matched to the file's length (given
+ * in seconds): another release's times are moved to this one ("conservative": only earlier, so the
+ * button never shows late). Reads need no key (120 a minute). Data under ODbL 1.0 (credited in
+ * Licenses & Attributions); read-only use to show skip times is allowed.
+ */
+const val SKIP_DB_URL = "https://api.skipdb.tv/"
+
+interface SkipDbApi {
+    @GET("api/segments")
+    suspend fun getSegments(
+        @Query("imdb_id") imdbId: String,
+        @Query("season") season: Int? = null,
+        @Query("episode") episode: Int? = null,
+        @Query("duration") durationSec: Long? = null
+    ): Response<SkipDbSegmentsResponse>
+}
+
+@JsonClass(generateAdapter = true)
+data class SkipDbSegmentsResponse(
+    @Json(name = "segments") val segments: SkipDbSegments? = null,
+    @Json(name = "intro_length_estimate_ms") val introLengthEstimateMs: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SkipDbSegments(
+    @Json(name = "intro") val intro: SkipDbSegment? = null,
+    @Json(name = "recap") val recap: SkipDbSegment? = null,
+    @Json(name = "outro") val outro: SkipDbSegment? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SkipDbSegment(
+    @Json(name = "start_ms") val startMs: Long? = null,
+    @Json(name = "end_ms") val endMs: Long? = null,
+    @Json(name = "match") val match: String? = null,
+    @Json(name = "adjusted") val adjusted: Boolean? = null,
+    @Json(name = "offset_ms") val offsetMs: Long? = null,
+    @Json(name = "confidence") val confidence: Double? = null
+)
+
 // --- AniSkip API ---
 
 interface AniSkipApi {

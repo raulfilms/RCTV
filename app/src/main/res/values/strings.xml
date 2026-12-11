@@ -511,6 +511,10 @@
     <string name="licenses_attributions_mdblist_body">RCTV uses MDBList for ratings, watched history and playback tracking. RCTV is not affiliated with or endorsed by MDBList.</string>
     <string name="licenses_attributions_introdb_title">IntroDB</string>
     <string name="licenses_attributions_introdb_body">RCTV uses the IntroDB API for community-provided intro, recap, credits, and preview timestamps used by skip controls. RCTV is not affiliated with or endorsed by IntroDB.</string>
+    <string name="licenses_attributions_theintrodb_title">TheIntroDB</string>
+    <string name="licenses_attributions_theintrodb_body">RCTV uses the TheIntroDB API for community-provided intro timestamps used by skip controls. RCTV is not affiliated with or endorsed by TheIntroDB.</string>
+    <string name="licenses_attributions_skipdb_title">SkipDB</string>
+    <string name="licenses_attributions_skipdb_body">RCTV uses the SkipDB API for community-provided intro timestamps used by skip controls. SkipDB data is available under the Open Database License (ODbL 1.0). RCTV is not affiliated with or endorsed by SkipDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">RCTV uses IMDb Non-Commercial Datasets, including title.ratings.tsv.gz, for IMDb ratings and vote counts. Information courtesy of IMDb (https://www.imdb.com). Used with permission. IMDb data is for personal and non-commercial use under IMDb terms.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>

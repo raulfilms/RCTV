@@ -692,11 +692,24 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
     skipIntroFetchedKey = key
 
     scope.launch {
+        // RCTV (owner: Young Sheldon's Skip Intro): the file's length, so SkipDB matches its times to
+        // this release (waited for 10 s at most; without it, its times as they are).
+        var durationMs = currentPlaybackDurationMs()
+        var waits = 0
+        while (durationMs <= 0L && waits < SKIP_DURATION_WAITS) {
+            delay(SKIP_DURATION_WAIT_MS)
+            waits++
+            durationMs = currentPlaybackDurationMs()
+        }
+        if (skipIntroFetchedKey != key) return@launch
         skipIntervals = withTimeoutOrNull(15_000L) {
-            skipIntroRepository.getSkipIntervals(imdbId, season, episode)
+            skipIntroRepository.getSkipIntervals(imdbId, season, episode, (durationMs / 1000L).takeIf { it > 0L })
         } ?: emptyList()
     }
 }
+
+private const val SKIP_DURATION_WAIT_MS = 500L
+private const val SKIP_DURATION_WAITS = 20
 
 internal fun PlayerRuntimeController.tryApplyPendingResumeProgress(player: Player) {
     val saved = pendingResumeProgress ?: return

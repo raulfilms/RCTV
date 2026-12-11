@@ -4,8 +4,11 @@ import com.nuvio.tv.data.repository.SkipInterval
 
 internal const val SKIP_INTRO_AUTO_HIDE_TIMEOUT_MS = 10_000
 
-/** RCTV (owner: "si el intro es corto, como Doc… no lo skipees"): an intro shorter than this gets no Skip Intro. */
-internal const val MIN_INTRO_SKIP_SEC = 15.0
+/**
+ * RCTV (owner: "si el intro es corto, como Doc… no lo skipees"): an intro shorter than this (a title
+ * card) gets no Skip Intro. 10 s, not 15: Young Sheldon's intro is 15–17 s by the closer sources.
+ */
+internal const val MIN_INTRO_SKIP_SEC = 10.0
 
 /**
  * RCTV (owner: "que no corte nunca el programa"): a skip lands this much before the intro's (or the
@@ -147,6 +150,29 @@ internal fun nextActiveSkipInterval(
     intervals: List<SkipInterval>,
     positionMs: Long,
 ): SkipInterval? = findActiveSkipInterval(intervals, positionMs)
+
+/**
+ * RCTV (owner: "que me empiece el skip intro segundos antes de empezar el intro, le doy ahí y
+ * rápidamente… empieza al final del intro"): Skip Intro shows this long before the intro starts.
+ */
+internal const val SKIP_INTRO_SHOW_BEFORE_SEC = 3.0
+
+/**
+ * The interval whose button shows at [positionMs]: as [nextActiveSkipInterval], and an intro from
+ * [SKIP_INTRO_SHOW_BEFORE_SEC] before its start. (Auto-skip still waits for its start.)
+ */
+internal fun skipIntervalShownAt(
+    intervals: List<SkipInterval>,
+    positionMs: Long,
+): SkipInterval? {
+    nextActiveSkipInterval(intervals, positionMs)?.let { return it }
+    val positionSec = positionMs / 1000.0
+    return intervals.find { interval ->
+        isIntroSkipType(interval.type) &&
+            positionSec >= interval.startTime - SKIP_INTRO_SHOW_BEFORE_SEC &&
+            positionSec < interval.startTime
+    }
+}
 
 internal fun SkipInterval.followingPostCreditsScene(
     intervals: List<SkipInterval>,
