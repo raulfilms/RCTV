@@ -203,6 +203,7 @@ internal fun PlayerRuntimeController.startSubtitleAutoAlignWatch() {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't sync the subtitle: ${e.message}")
+                    noteSubtitleStep("sync: couldn't (${e.reportReason()})")
                 }
             }
         }
@@ -235,6 +236,7 @@ internal fun PlayerRuntimeController.resyncSubtitlesNow() {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't sync the subtitle: ${e.message}")
+            noteSubtitleStep("sync: couldn't (${e.reportReason()})")
         }
     }
 }
@@ -262,6 +264,7 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
         subtitleChoice.takePicked(streamUrl, subtitle)?.let { picked ->
             if (applyMatch(sync, picked)) {
                 Log.i(TAG, "Subtitle picked and synced: ${sync.appliedDelayMs} ms, x${picked.scale}")
+                noteSubtitleStep("sync: set ${sync.appliedDelayMs} ms")
                 showSyncedNotice(sync)
                 followAlong(sync, tapSession)
             }
@@ -277,6 +280,7 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
                     "Subtitle synced: ${sync.appliedDelayMs} ms, x${found.scale}, confidence " +
                         "${"%.1f".format(found.confidence)}, in ${SystemClock.elapsedRealtime() - startedAt} ms"
                 )
+                noteSubtitleStep("sync: set ${sync.appliedDelayMs} ms")
                 showSyncedNotice(sync)
             }
             if (handChanged(sync)) return
@@ -383,6 +387,7 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
                 val heardBefore = HeardSpeech.get(sync.streamUrl)
                 if (heardBefore != null && switchToBestOfLanguage(sync, heardBefore, null, force = true)) return
                 Log.i(TAG, "No clear match for the subtitle (another cut or another movie?): left as it is")
+                noteSubtitleStep("sync: no clear match, left as it is")
                 return
             }
             if (now - lastFirstTry < FIRST_MATCH_EVERY_MS) continue
@@ -394,6 +399,7 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
             if (found != null) {
                 if (!applyMatch(sync, found)) return
                 Log.i(TAG, "Subtitle synced from the sound played: ${sync.appliedDelayMs} ms, x${found.scale}")
+                noteSubtitleStep("sync: set ${sync.appliedDelayMs} ms (from the sound played)")
                 showSyncedNotice(sync)
             }
             if (switchToBestOfLanguage(sync, speech, found)) return
@@ -401,6 +407,7 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
                 // RCTV (owner): one more try among the others, with all that was heard.
                 if (switchToBestOfLanguage(sync, speech, null, force = true)) return
                 Log.i(TAG, "No clear match for the subtitle (another cut or another movie?): left as it is")
+                noteSubtitleStep("sync: no clear match, left as it is")
                 return
             }
             continue
@@ -484,6 +491,8 @@ private suspend fun PlayerRuntimeController.switchToBestOfLanguage(
     if (language.isBlank() || (!force && subtitleChoice.wasCompared(sync.streamUrl, language))) return false
     val others = _uiState.value.addonSubtitles
         .filter { it.url != sync.subtitle.url && PlayerSubtitleUtils.normalizeLanguageCode(it.lang) == language }
+        // RCTV (owner): never one of this stream's that couldn't be shown.
+        .filterNot { failedSubtitleStream == sync.streamUrl && addonSubtitleKey(it) in failedSubtitleKeys }
         .distinctBy { it.url }
         .take(MAX_SIBLINGS)
     var best: Subtitle? = null
@@ -520,6 +529,8 @@ private suspend fun PlayerRuntimeController.switchToBestOfLanguage(
             "${current?.let { "%.1f".format(it.confidence) } ?: "none"} -> ${"%.1f".format(bestFound.confidence)}): put on"
     )
     subtitleChoice.pick(sync.streamUrl, best, bestFound)
+    noteSubtitleStep("sync: another ${best.lang} file fits this video better")
+    noteSubtitleGoingOn(best, byApp = true)
     selectAddonSubtitle(best)
     return true
 }

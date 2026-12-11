@@ -474,7 +474,12 @@ internal fun PlayerRuntimeController.selectAddonSubtitle(subtitle: Subtitle) {
                 title = trackTitle,
                 language = normalizedLang
             ) == true
-            if (!added) return@launch
+            if (!added) {
+                // RCTV (owner): one the app put on goes to the next of its language.
+                onAddonSubtitleNotShown(subtitle, "the player couldn't load it")
+                return@launch
+            }
+            noteSubtitleStep("ready: ${subtitle.reportName()} (mpv)")
 
             pendingAddonSubtitleLanguage = null
             pendingAddonSubtitleTrackId = null

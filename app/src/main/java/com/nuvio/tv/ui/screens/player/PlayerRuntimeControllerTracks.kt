@@ -1127,6 +1127,8 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
                 isUserExplicitSubtitleSelection = true
                 subtitleAddonRestoredByPersistedPreference = true
                 pendingRestoredAddonSubtitle = addonMatch
+                noteSubtitleStep("on: ${addonMatch.reportName()} (the one chosen before in this series)")
+                appChosenSubtitleKey = null
                 selectAddonSubtitle(addonMatch)
                 updatedAddonSubtitle = addonMatch
                 val shouldKeepPendingUntilMpvConfirmsSelection =
@@ -1714,6 +1716,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
                     PlayerRuntimeController.TAG,
                     "AUTO_SUB pick addon (primary) over internal (secondary): addon lang=${primaryAddonMatch.lang} vs internal variant=$trackVariant"
                 )
+                noteSubtitleGoingOn(primaryAddonMatch, byApp = true)
                 selectAddonSubtitle(primaryAddonMatch)
                 return
             }
@@ -1723,6 +1726,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         val currentAddon = state.selectedAddonSubtitle
         if (currentInternal != internalIndex || currentAddon != null) {
             Log.d(PlayerRuntimeController.TAG, "AUTO_SUB pick internal index=$internalIndex lang=${state.subtitleTracks[internalIndex].language}")
+            noteSubtitleStep("on: the file's own ${state.subtitleTracks[internalIndex].language} subtitle (by the app)")
             selectSubtitleTrack(internalIndex)
             _uiState.update { it.copy(selectedSubtitleTrackIndex = internalIndex, selectedAddonSubtitle = null) }
         } else {
@@ -1758,6 +1762,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
         if (forcedAddonMatch != null) {
             autoSubtitleSelected = true
             Log.d(PlayerRuntimeController.TAG, "AUTO_SUB pick forced addon lang=${forcedAddonMatch.lang} id=${forcedAddonMatch.id}")
+            noteSubtitleGoingOn(forcedAddonMatch, byApp = true)
             selectAddonSubtitle(forcedAddonMatch)
             return
         }
@@ -1800,6 +1805,7 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
     }
     if (!playerReady) {
         Log.d(PlayerRuntimeController.TAG, "AUTO_SUB defer addon fallback: player not ready")
+        noteSubtitleStep("waiting for the video to start before putting one on")
         return
     }
 
@@ -1824,9 +1830,11 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
     if (addonMatch != null) {
         autoSubtitleSelected = true
         Log.d(PlayerRuntimeController.TAG, "AUTO_SUB pick addon lang=${addonMatch.lang} id=${addonMatch.id}")
+        noteSubtitleGoingOn(addonMatch, byApp = true)
         selectAddonSubtitle(addonMatch)
     } else {
         Log.d(PlayerRuntimeController.TAG, "AUTO_SUB no addon match for targets=$targets")
+        noteSubtitleStep("none in $targets among ${state.addonSubtitles.size} found")
     }
 }
 

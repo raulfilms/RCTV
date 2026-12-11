@@ -1485,6 +1485,8 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                         if (isFirstFrame) {
                             currentDiagnostics = recordFirstFrameDiagnostics(this@apply, currentDiagnostics, playerSettings)
+                            // RCTV (owner): no subtitle on yet once the video runs: looked for again.
+                            retryPreferredSubtitleAfterStart()
                         }
                     }
 

@@ -617,6 +617,13 @@ class PlayerRuntimeController(
     internal var fittedSkipLines: SyncedSubtitleLines? = null
     internal var fittedSkipDelayMs: Int = 0
     internal var fittedSkipIntervals: List<SkipInterval> = emptyList()
+    // RCTV (owner: NCIS's subtitles weren't put on): the subtitle the app put on by itself (not one
+    // chosen by hand), the ones of this stream that couldn't be shown (the next of their language
+    // goes on instead), and the second look once the video has started.
+    internal var appChosenSubtitleKey: String? = null
+    internal var failedSubtitleStream: String? = null
+    internal val failedSubtitleKeys = mutableSetOf<String>()
+    internal var subtitleRetryAfterStartJob: Job? = null
     internal var lastNextEpisodeEvaluationUptimeMs: Long = 0L
     internal var bufferLogJob: Job? = null
     internal val gainAudioProcessor = GainAudioProcessor()

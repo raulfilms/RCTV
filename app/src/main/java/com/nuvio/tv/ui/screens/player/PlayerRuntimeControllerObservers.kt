@@ -136,6 +136,7 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
             )
             val visibleSubtitles = filterToVisibleAddonSubtitles(subtitles)
             Log.d(PlayerRuntimeController.TAG, "fetchAddonSubtitles done: ${subtitles.size} subs, visible=${visibleSubtitles.size}, persistedPref=${persistedTrackPreference?.subtitle?.javaClass?.simpleName}")
+            noteSubtitleStep("found ${visibleSubtitles.size} from the addons")
             _uiState.update {
                 it.copy(
                     addonSubtitles = visibleSubtitles,
@@ -159,6 +160,9 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
             )
             tryAutoSelectPreferredSubtitleFromAvailableTracks()
         } catch (e: Exception) {
+            if (e !is kotlinx.coroutines.CancellationException) {
+                noteSubtitleStep("the list from the addons didn't come (${e.reportReason()})")
+            }
             _uiState.update {
                 it.copy(
                     isLoadingAddonSubtitles = false,

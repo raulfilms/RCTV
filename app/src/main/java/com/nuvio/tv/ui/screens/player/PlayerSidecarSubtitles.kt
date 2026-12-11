@@ -145,10 +145,13 @@ internal fun PlayerRuntimeController.startSidecarAddonSubtitle(subtitle: Subtitl
                     view.setTag(R.id.player_view_sidecar_generation_tag, null)
                     view.setCues(emptyList())
                 }
+                // RCTV (owner): one the app put on goes to the next of its language.
+                onAddonSubtitleNotShown(subtitle, "no lines in the file")
                 return@launch
             }
 
             sidecarTimedCues = parseResult.cues
+            noteSubtitleStep("ready: ${subtitle.reportName()}, ${parseResult.cues.size} lines")
             Log.d(
                 PlayerRuntimeController.TAG,
                 "Sidecar subtitle ready id=${subtitle.id} cues=${parseResult.cues.size} " +
@@ -176,6 +179,8 @@ internal fun PlayerRuntimeController.startSidecarAddonSubtitle(subtitle: Subtitl
                 view.setCues(emptyList())
             }
             // Intentionally no attachAddonSubtitleViaMediaReload — keeps A/V buffer intact.
+            // RCTV (owner): one the app put on goes to the next of its language.
+            onAddonSubtitleNotShown(subtitle, "didn't download (${e.reportReason()})")
         }
     }
     return true

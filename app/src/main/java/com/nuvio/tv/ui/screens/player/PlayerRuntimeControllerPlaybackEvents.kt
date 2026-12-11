@@ -1415,6 +1415,8 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 stage = "event-disable-subtitles",
                 message = "selectedSubtitleIndex=${_uiState.value.selectedSubtitleTrackIndex}"
             )
+            noteSubtitleStep("off (by hand)")
+            appChosenSubtitleKey = null
             autoSubtitleSelected = true
             pendingAddonSubtitleLanguage = null
             pendingAddonSubtitleTrackId = null
@@ -1441,6 +1443,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             )
             autoSubtitleSelected = true
             rememberAddonSubtitleSelection(event.subtitle)
+            noteSubtitleGoingOn(event.subtitle, byApp = false)
             selectAddonSubtitle(event.subtitle)
             _uiState.update {
                 it.copy(
