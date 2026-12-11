@@ -2626,32 +2626,35 @@ private fun ModernSidebarScaffold(
                         }
                         when (keyEvent.key) {
                             Key.DirectionUp -> {
-                                if (focusedDrawerIndex == sidebarTopBoundaryIndex) {
-                                    true
-                                } else {
-                                    // Move focus within the sidebar; consume unconditionally
-                                    // so focus never escapes into the content behind.
-                                    focusManager.moveFocus(FocusDirection.Up)
-                                    true
+                                // RCTV (owner: "le doy para abajo y no se selecciona nada"): the
+                                // next item up gets the focus by name, never a guess at what's
+                                // above (that could land in the page behind the menu).
+                                val above = (focusedDrawerIndex - 1).takeIf { focusedDrawerIndex in 1..drawerItems.lastIndex }
+                                when {
+                                    focusedDrawerIndex == sidebarTopBoundaryIndex -> Unit
+                                    above != null -> drawerItems[above].route.let { route ->
+                                        runCatching { drawerItemFocusRequesters[route]?.requestFocus() }
+                                    }
+                                    // The first item: up to the profile (just above it).
+                                    else -> focusManager.moveFocus(FocusDirection.Up)
                                 }
+                                true
                             }
 
                             Key.DirectionDown -> {
-                                if (focusedDrawerIndex == drawerItems.lastIndex) {
-                                    // Already at the bottom drawer item — stay put.
-                                    true
-                                } else if (focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem) {
-                                    // Profile → first drawer item: skip moveFocus (the
-                                    // Spacer gap causes it to land in content) and
-                                    // request the first drawer item directly.
-                                    drawerItems.firstOrNull()?.route?.let { route ->
-                                        drawerItemFocusRequesters[route]?.requestFocus()
-                                    }
-                                    true
-                                } else {
-                                    focusManager.moveFocus(FocusDirection.Down)
-                                    true
+                                // RCTV (owner): the same going down: from the profile to the first
+                                // item, then one by one; the last one stays (never into the page).
+                                val below = when {
+                                    focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem -> 0
+                                    focusedDrawerIndex in 0 until drawerItems.lastIndex -> focusedDrawerIndex + 1
+                                    else -> null
                                 }
+                                below?.let { index ->
+                                    drawerItems.getOrNull(index)?.route?.let { route ->
+                                        runCatching { drawerItemFocusRequesters[route]?.requestFocus() }
+                                    }
+                                }
+                                true
                             }
 
                             Key.DirectionRight, Key.DirectionLeft -> {
