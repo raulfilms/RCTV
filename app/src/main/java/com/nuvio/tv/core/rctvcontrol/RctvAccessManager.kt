@@ -9,6 +9,7 @@ import com.nuvio.tv.core.security.LocalSecrets
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,8 +144,12 @@ class RctvAccessManager @Inject constructor(
             saveToken(result.token)
             saveAccount(result.account)
             publish()
-            // The plan's details (a trial, Master) right away.
-            check()
+            // The plan's details (a trial, Master), the account's profiles and its services right
+            // away. RCTV (owner: a TV just joined showed "Profile 1" and only later its profile):
+            // this runs in the code page's work, which stops as the app goes on past that page, so
+            // the website's answer was thrown away and the profiles came minutes later, on the
+            // next look. Now it's always kept.
+            withContext(NonCancellable) { check() }
         }
         return result
     }
