@@ -9,6 +9,7 @@ import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.nuvio.tv.ui.theme.accentBrush
@@ -458,6 +459,8 @@ fun PlayerScreen(
     val dvrPausedLiveAt = remember { longArrayOf(0L) }
     // The program "Watch From Beginning / Watch Live" was last offered for.
     var dvrOfferedFor by remember { mutableStateOf<String?>(null) }
+    // RCTV (owner): the channel just chosen in the controls (Networks, More to Watch).
+    var dvrChosenInControls by remember { mutableStateOf<String?>(null) }
     /** The real time playing now (now when live); read when needed, never watched. */
     val dvrPositionNow: () -> Long = {
         val state = liveTvViewModel.dvr.value
@@ -580,6 +583,15 @@ fun PlayerScreen(
         if (now - program.startMs < DVR_OFFER_FROM_BEGINNING_MS) return@LaunchedEffect
         if (program.startMs < now - channel.archiveDays * 24L * 60 * 60 * 1000) return@LaunchedEffect
         dvrOfferedFor = key
+        // RCTV (owner): a channel chosen in the controls: they go and it's offered full screen,
+        // as when the channel opens from the Guide.
+        if (dvrChosenInControls == channel.id) {
+            dvrChosenInControls = null
+            if (uiState.showControls) {
+                viewModel.hideControls()
+                androidx.compose.runtime.snapshotFlow { uiState.showControls }.first { !it }
+            }
+        }
         dvrPromptVisible = true
     }
     LaunchedEffect(uiState.showControls, dvrChannel?.id) {
@@ -2056,7 +2068,10 @@ fun PlayerScreen(
                         viewModel.onUserInteraction()
                     },
                     onHideControls = { viewModel.hideControls() },
-                    onPlayChannel = switchLiveChannel,
+                    onPlayChannel = { channel ->
+                        dvrChosenInControls = channel.id
+                        switchLiveChannel(channel)
+                    },
                     onPlayVersion = { viewModel.playLiveVersion(it) },
                     onPlayGameVersion = { viewModel.playGameVersion(it) },
                     onOpenTitle = openLiveTitle,
