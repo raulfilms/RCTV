@@ -343,6 +343,37 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var rctvProfileSync: com.nuvio.tv.core.rctvcontrol.RctvProfileSyncService
 
+    /** RCTV (owner): the channel the app was left on (it opens on it again). */
+    @Inject
+    lateinit var liveTvDataStore: com.nuvio.tv.data.local.LiveTvDataStore
+
+    /**
+     * RCTV (owner: "no puede volver a pasar"; Julio's TV upstairs, off, still counted as watching):
+     * what's told as the app leaves goes on after it's gone (not tied to this screen).
+     */
+    private val leavingScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /**
+     * RCTV (owner: "si se apaga la cajita, la aplicación salga de la aplicación"): the box or the TV
+     * off, or the box asleep: nothing keeps playing or holding a connection, and the app closes.
+     * Opening it again, it goes back to the channel it was on (or that minute of its recording).
+     */
+    private val screenOffReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+            letGoOfPlayback()
+            if (!isFinishing) finishAndRemoveTask()
+        }
+    }
+
+    /** Everything this TV plays lets go: the minimized playback, and the account's count of it. */
+    private fun letGoOfPlayback() {
+        com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
+        rctvAccess.releaseAllPlayback()
+        val leftAt = System.currentTimeMillis()
+        leavingScope.launch { runCatching { liveTvDataStore.noteResumeLeftAt(leftAt) } }
+    }
+
     /** RCTV: watched, in the Library, in the IMDb watchlist, for the marks on every thumbnail. */
     @Inject
     lateinit var titleStatusService: com.nuvio.tv.core.titlestatus.TitleStatusService
@@ -425,6 +456,15 @@ open class MainActivity : ComponentActivity() {
 
         // Wire the Activity-level launcher to the tracker
         externalPlaybackTracker.activityLauncher = externalPlayerLauncher
+
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                screenOffReceiver,
+                android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
 
         // The Live TV guide loads in the background, so the Guide and the channels' pages (from
         // Home's Top Channels) open at once.
@@ -1820,12 +1860,15 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         super.onStop()
+        // Off screen first, so nothing asks the account for a TV again while it's let go.
+        com.nuvio.tv.core.runtime.AppForeground.set(false)
         // RCTV: the app left (Home, the TV off): what was playing behind it stops, as the player did
-        // (nothing keeps running, nor the decoder held, while the app isn't on screen).
-        com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
+        // (nothing keeps running, nor the decoder held, while the app isn't on screen). RCTV (owner:
+        // "no puede volver a pasar"): and the account no longer counts this TV as watching (live TV
+        // or movies), so another TV can watch at once.
+        letGoOfPlayback()
         // RCTV: a game being looked for isn't opened behind the app's back.
         com.nuvio.tv.ui.screens.player.GameOpening.cancel()
-        com.nuvio.tv.core.runtime.AppForeground.set(false)
         startupSyncService.stopPeriodicSurfacePulls()
         // App going to background (e.g. user returning to the launcher): reconcile the
         // Continue Watching channel once so Projectivy repaints it with fresh progress.
@@ -1833,6 +1876,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
         PluginRuntimeHooks.onActivityDestroy()
     }

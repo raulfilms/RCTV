@@ -333,6 +333,14 @@ class PlayerViewModel @Inject constructor(
         controller.resumeForLifecycle()
     }
 
+    /**
+     * RCTV (owner): the app left the screen: something from the IPTV playing lets its stream and the
+     * provider's connection go (rebuilt when the app is back).
+     */
+    fun releaseIptvForBackground() {
+        controller.releaseIptvStreamForBackground()
+    }
+
     /** RCTV: a live channel plays again after the app was in the background (not left paused). */
     fun clearLifecyclePause() {
         controller.userPausedManually = false

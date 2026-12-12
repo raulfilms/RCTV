@@ -41,6 +41,15 @@ import javax.inject.Inject
 
 /** One card of "Live Now": a game on now, or a channel and what's on it. */
 @Immutable
+/**
+ * RCTV (owner): what opens when the app comes back after being left on a channel: the channel
+ * live, or (its show was being recorded) the recording from the minute it was left.
+ */
+sealed class HomeResume {
+    data class Live(val channel: LiveTvChannel) : HomeResume()
+    data class Recording(val route: String) : HomeResume()
+}
+
 sealed class LiveNowCard {
     abstract val key: String
 
@@ -125,7 +134,11 @@ class MainHomeViewModel @Inject constructor(
     private val experienceUpdater: com.nuvio.tv.core.rctvcontrol.RctvExperienceUpdater,
     private val titleArtService: com.nuvio.tv.core.tmdb.TmdbTitleArtService,
     /** RCTV (owner, the DVR): the IPTV provider's recordings of the profile's channels. */
-    private val xtreamClient: com.nuvio.tv.data.remote.xtream.XtreamClient
+    private val xtreamClient: com.nuvio.tv.data.remote.xtream.XtreamClient,
+    /** RCTV Cloud DVR: the channel left while its show was being recorded opens on that minute of it. */
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
+    private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context
 ) : ViewModel() {
 
     /**
@@ -244,15 +257,40 @@ class MainHomeViewModel @Inject constructor(
      * play again as the app opens: once per app start, within [RESUME_MAX_AGE_MS], when the Guide
      * still has it. Nothing is kept running for it while the app is closed.
      */
-    suspend fun resumeChannel(): LiveTvChannel? {
+    suspend fun resumeTarget(): HomeResume? {
         if (resumeAsked) return null
         resumeAsked = true
-        val id = runCatching { liveTvDataStore.takeResumeChannel(RESUME_MAX_AGE_MS) }.getOrNull() ?: return null
+        val resume = runCatching { liveTvDataStore.takeResume(RESUME_MAX_AGE_MS) }.getOrNull() ?: return null
         val guide = kotlinx.coroutines.withTimeoutOrNull(RESUME_GUIDE_WAIT_MS) {
             guideLoader.guide.first { it != null && !it.isPreview && it.channels.isNotEmpty() }
         } ?: return null
-        val channel = guide.channels.firstOrNull { it.id == id } ?: return null
-        return playable(channel)
+        val channel = guide.channels.firstOrNull { it.id == resume.channelId } ?: return null
+        // RCTV (owner: "si se está grabando, se recuerde hasta el momento… o el minuto"): its show
+        // was being recorded when the app was left: that recording, from that minute.
+        runCatching { recordingResume(channel, guide, resume.leftAtMs) }.getOrNull()?.let { return it }
+        return HomeResume.Live(playable(channel))
+    }
+
+    /** The channel's show at [leftAtMs], when the account recorded it: its player, from that minute. */
+    private suspend fun recordingResume(
+        channel: LiveTvChannel,
+        guide: com.nuvio.tv.ui.screens.livetv.LiveGuideSnapshot,
+        leftAtMs: Long?
+    ): HomeResume.Recording? {
+        if (leftAtMs == null || !cloudDvr.enabled.value) return null
+        cloudDvr.refresh(force = true)
+        val program = guide.epgByChannel[channel.epgChannelId ?: channel.id].orEmpty()
+            .firstOrNull { it.isAiringAt(leftAtMs) } ?: return null
+        val recording = cloudDvr.playableRecordingFor(channel, program) ?: return null
+        if (leftAtMs < recording.startMs) return null
+        val position = (leftAtMs - recording.startMs - RESUME_RECORDING_BACK_MS).coerceAtLeast(0L)
+        val url = cloudDvr.playUrl(recording) ?: return null
+        if (position >= 1_000L) {
+            com.nuvio.tv.data.dvr.DvrProgressStore(appContext).save(profileManager.activeProfileId.value, recording.id, position, 0L)
+        }
+        return HomeResume.Recording(
+            com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = position < 1_000L)
+        )
     }
 
     /** A channel ready to play (some providers hand out its address only when asked). */
@@ -461,6 +499,8 @@ class MainHomeViewModel @Inject constructor(
         /** Asked once per app start (not every time Home shows). */
         @Volatile var resumeAsked = false
         const val RESUME_MAX_AGE_MS = 12L * 60 * 60 * 1000
+        /** A few seconds before the minute it was left, so nothing is missed. */
+        const val RESUME_RECORDING_BACK_MS = 10_000L
         const val RESUME_GUIDE_WAIT_MS = 10_000L
 
         const val MINUTE_MS = 60_000L

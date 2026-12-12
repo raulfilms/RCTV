@@ -898,7 +898,11 @@ fun PlayerScreen(
                     // Minimized (Back to browse the app): it goes on playing, sound and all.
                     if (!minimizedOnExit[0]) viewModel.pauseForLifecycle()
                 }
-                Lifecycle.Event.ON_STOP -> wentToBackground[0] = true
+                Lifecycle.Event.ON_STOP -> {
+                    wentToBackground[0] = true
+                    // RCTV (owner: "que no consuma la conexión"): the IPTV stream goes now, not paused.
+                    viewModel.releaseIptvForBackground()
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     // Re-create the MediaSession so media controls work in foreground.
                     // Don't auto-resume playback — let the user press play.

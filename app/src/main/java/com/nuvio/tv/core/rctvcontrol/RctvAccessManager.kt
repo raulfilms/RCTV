@@ -358,7 +358,29 @@ class RctvAccessManager @Inject constructor(
     suspend fun startPlayback(kind: String, title: String): RctvPlaybackStart {
         val body = JSONObject().put("action", "start").put("kind", kind).put("title", title.take(200))
         val (status, text) = post("playback", body) ?: return RctvPlaybackStart.Unchecked
-        return RctvControlParser.playbackStart(status, text)
+        val start = RctvControlParser.playbackStart(status, text)
+        if (start is RctvPlaybackStart.Allowed) openSessions.add(start.sessionId)
+        return start
+    }
+
+    /**
+     * RCTV (owner: "no puede volver a pasar", Julio's TV upstairs counted as watching while it was
+     * off): what this TV told the website it's watching, so all of it can be let go at once.
+     */
+    private val openSessions: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * RCTV (owner): the app left the screen (Home, the TV or the box off, asleep): every playback
+     * this TV holds with the account is let go now (live TV and movies), so another TV can watch.
+     * Each one this TV knows, then the website ends any other still open for this TV.
+     */
+    fun releaseAllPlayback() {
+        val known = openSessions.toList()
+        openSessions.clear()
+        backgroundScope.launch {
+            known.forEach { id -> runCatching { post("playback", JSONObject().put("action", "stop").put("session_id", id)) } }
+            runCatching { post("playback", JSONObject().put("action", "stop_device")) }
+        }
     }
 
     /** Still playing (every 30 s): "OK", "ENDED" (start again) or "PLAN_ENDED" (stop); null without an answer. */
@@ -370,6 +392,7 @@ class RctvAccessManager @Inject constructor(
 
     /** Stopped playing. */
     suspend fun stopPlayback(sessionId: String) {
+        openSessions.remove(sessionId)
         post("playback", JSONObject().put("action", "stop").put("session_id", sessionId))
     }
 

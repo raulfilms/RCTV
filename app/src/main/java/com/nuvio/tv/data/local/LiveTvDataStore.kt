@@ -152,10 +152,13 @@ class LiveTvDataStore @Inject constructor(
     /** RCTV: the channel playing when the app was left (it plays again when the app opens), per profile. */
     private val resumeChannelKey = stringPreferencesKey("live_tv_resume_channel_id")
     private val resumeAtKey = longPreferencesKey("live_tv_resume_at")
+    /** RCTV (owner): when the app was left on that channel (the TV or the box off, Home). */
+    private val resumeLeftAtKey = longPreferencesKey("live_tv_resume_left_at")
 
     /** The channel playing now ([channelId]), or none (null: the player was left with Back). */
     suspend fun setResumeChannel(channelId: String?) {
         store().edit { prefs ->
+            prefs.remove(resumeLeftAtKey)
             if (channelId.isNullOrBlank()) {
                 prefs.remove(resumeChannelKey)
                 prefs.remove(resumeAtKey)
@@ -164,6 +167,38 @@ class LiveTvDataStore @Inject constructor(
                 prefs[resumeAtKey] = System.currentTimeMillis()
             }
         }
+    }
+
+    /**
+     * RCTV (owner): the app is being left ([atMs]): kept with the channel it's on, so opening it again
+     * can go on from that minute of the channel's recording (Cloud DVR) when it was being recorded.
+     */
+    suspend fun noteResumeLeftAt(atMs: Long) {
+        store().edit { prefs ->
+            if (!prefs[resumeChannelKey].isNullOrBlank()) prefs[resumeLeftAtKey] = atMs
+        }
+    }
+
+    /** The channel the app was left playing ([leftAtMs]: when it was left, if known). */
+    data class ResumeChannel(val channelId: String, val leftAtMs: Long?)
+
+    /**
+     * The channel the app was left playing within [maxAgeMs] of leaving it (or of starting it), and
+     * when it was left, once (it's forgotten here).
+     */
+    suspend fun takeResume(maxAgeMs: Long): ResumeChannel? {
+        var found: ResumeChannel? = null
+        store().edit { prefs ->
+            val id = prefs[resumeChannelKey]
+            val at = prefs[resumeAtKey] ?: 0L
+            val leftAt = prefs[resumeLeftAtKey]
+            prefs.remove(resumeChannelKey)
+            prefs.remove(resumeAtKey)
+            prefs.remove(resumeLeftAtKey)
+            val since = leftAt ?: at
+            if (!id.isNullOrBlank() && System.currentTimeMillis() - since in 0..maxAgeMs) found = ResumeChannel(id, leftAt)
+        }
+        return found
     }
 
     /** The channel the app was left playing within [maxAgeMs], once (it's forgotten here). */

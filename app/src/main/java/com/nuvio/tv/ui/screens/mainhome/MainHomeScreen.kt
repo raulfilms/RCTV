@@ -189,7 +189,11 @@ fun MainHomeScreen(
         startupLoading?.let { loading ->
             androidx.compose.runtime.snapshotFlow { loading.complete && (loading.experienceReady || !splashOn) }.first { it }
         }
-        viewModel.resumeChannel()?.let(onPlayChannel)
+        when (val resume = viewModel.resumeTarget()) {
+            is HomeResume.Live -> onPlayChannel(resume.channel)
+            is HomeResume.Recording -> onOpenRoute(resume.route)
+            null -> Unit
+        }
     }
 
     // Recommended for You: like what's being watched.

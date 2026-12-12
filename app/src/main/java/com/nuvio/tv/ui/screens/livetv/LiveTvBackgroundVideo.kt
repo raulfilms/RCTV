@@ -129,15 +129,20 @@ internal fun LiveTvBackgroundVideo(
         player.prepare()
     }
 
-    // The app in the background: no picture or sound behind it.
+    // The app in the background: no picture or sound behind it. RCTV (owner: "no puede volver a
+    // pasar", Julio's TV upstairs, off, still held a connection): stopped, not paused, so the IPTV
+    // provider's connection is let go too; back on screen, the channel live again.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> player.pause()
+                Lifecycle.Event.ON_STOP -> runCatching { player.stop() }
                 Lifecycle.Event.ON_START -> if (player.mediaItemCount > 0) {
-                    player.seekToDefaultPosition()
-                    player.play()
+                    runCatching {
+                        player.prepare()
+                        player.seekToDefaultPosition()
+                        player.play()
+                    }
                 }
                 else -> Unit
             }
