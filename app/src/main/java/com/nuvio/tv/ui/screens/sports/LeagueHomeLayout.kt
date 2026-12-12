@@ -620,6 +620,8 @@ private fun ScoreText(score: Int?, short: String) {
 @Composable
 internal fun LeagueScheduleTile(event: SportsEvent, onClick: () -> Unit, onLongPress: () -> Unit) {
     val scoresHidden = rememberScoresHidden()
+    // RCTV Cloud DVR (owner): a game that's over and recorded gets the DVR mark.
+    val recorded = rememberGameRecorded(event.id) && event.status == SportsEventStatus.FINISHED
     LeagueTile(width = 140.dp, height = 50.dp, onClick = onClick, onLongPress = onLongPress) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
@@ -642,6 +644,9 @@ internal fun LeagueScheduleTile(event: SportsEvent, onClick: () -> Unit, onLongP
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (recorded) {
+                    DvrMark(fontSize = 7.sp, horizontalPadding = 3.dp, modifier = Modifier.padding(start = 3.dp))
+                }
                 event.broadcast?.let {
                     Text(
                         text = it,

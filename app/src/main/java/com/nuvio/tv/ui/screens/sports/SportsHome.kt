@@ -598,6 +598,8 @@ internal fun SportsGameCard(
     val homeColor = sportsTeamColor(event.homeTeamColor, event.homeTeamId ?: event.homeTeamName)
     val awayColor = sportsTeamColor(event.awayTeamColor, event.awayTeamId ?: event.awayTeamName)
     val status = sportsGameStatus(event)
+    // RCTV Cloud DVR (owner): a game that's over and recorded gets the DVR mark.
+    val recorded = rememberGameRecorded(event.id) && event.status == SportsEventStatus.FINISHED
     Column(modifier = Modifier.width(SportsGameCardWidth)) {
         HomeCard(
             onClick = onClick,
@@ -674,17 +676,22 @@ internal fun SportsGameCard(
                 ) {
                     when (event.status) {
                         SportsEventStatus.LIVE -> SportsLiveBadge()
-                        else -> Text(
-                            text = status,
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.Black.copy(alpha = 0.45f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        )
+                        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = status,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                            if (recorded) {
+                                DvrMark(fontSize = 10.sp, horizontalPadding = 5.dp, modifier = Modifier.padding(start = 4.dp))
+                            }
+                        }
                     }
                 }
             }

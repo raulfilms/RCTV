@@ -689,6 +689,8 @@ private fun TeamGameCard(
     val shape = RoundedCornerShape(14.dp)
     val isLive = event.status == SportsEventStatus.LIVE
     val isFinal = event.status == SportsEventStatus.FINISHED
+    // RCTV Cloud DVR (owner): a game that's over and recorded says "Recap · DVR".
+    val recorded = rememberGameRecorded(event.id) && isFinal
 
     Surface(
         onClick = onClick,
@@ -808,6 +810,7 @@ private fun TeamGameCard(
                     text = stringResource(
                         when {
                             isLive -> R.string.sports_watch_live
+                            recorded -> R.string.sports_team_recap_dvr
                             isFinal -> R.string.sports_team_recap
                             else -> R.string.sports_view_details
                         }

@@ -1907,7 +1907,8 @@ private fun PlaybackNavHost(
                 navArgument("statusDetail") { type = NavType.StringType; nullable = true; defaultValue = "" }
             )
         ) {
-            GameDetailScreen()
+            // RCTV Cloud DVR: Watch DVR opens the player on the game's recording.
+            GameDetailScreen(onOpenRoute = { route -> navController.navigate(route) })
         }
 
         composable(Screen.Settings.route) {

@@ -64,6 +64,8 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 @Composable
 fun GameDetailScreen(
     modifier: Modifier = Modifier,
+    /** RCTV Cloud DVR: opens the player on the game's recording (Watch DVR). */
+    onOpenRoute: (String) -> Unit = {},
     viewModel: GameDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -86,6 +88,25 @@ fun GameDetailScreen(
         )
     }
 
+    // RCTV Cloud DVR (owner): Watch DVR asks Play (where it was left) or Start from beginning.
+    var dvrChoiceOpen by remember { mutableStateOf(false) }
+    val dvrRecording = uiState.dvrRecording
+    if (dvrChoiceOpen && dvrRecording != null) {
+        GameDvrChoiceDialog(
+            title = recapTitle(event, uiState),
+            stillRecording = dvrRecording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING,
+            onPlay = {
+                dvrChoiceOpen = false
+                viewModel.watchDvr(fromBeginning = false, onRoute = onOpenRoute)
+            },
+            onStartFromBeginning = {
+                dvrChoiceOpen = false
+                viewModel.watchDvr(fromBeginning = true, onRoute = onOpenRoute)
+            },
+            onDismiss = { dvrChoiceOpen = false }
+        )
+    }
+
     // RCTV (owner): which boxes are open (Team Comparison, each team's players' boxes).
     var openBoxes by remember { mutableStateOf(emptySet<String>()) }
     fun toggleBox(key: String) {
@@ -98,16 +119,30 @@ fun GameDetailScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(key = "header") {
+            val showRecap = isOver && !event.isGolf()
+            val showDvr = dvrRecording != null
             GameDetailHeader(
                 event = event,
                 modifier = Modifier.padding(horizontal = GlassPageSide),
                 // Golf has no recap to find (its highlights aren't one game's).
-                recapButton = if (isOver && !event.isGolf()) {
+                // RCTV Cloud DVR (owner): beside it, Watch DVR when the game is recorded (or being
+                // recorded: then it's there while the game is on too).
+                recapButton = if (showRecap || showDvr) {
                     {
-                        GlassRecapButton(
-                            onClick = viewModel::watchRecap,
-                            modifier = Modifier.focusRequester(recapRequester)
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            if (showRecap) {
+                                GlassRecapButton(
+                                    onClick = viewModel::watchRecap,
+                                    modifier = Modifier.focusRequester(recapRequester)
+                                )
+                            }
+                            if (showDvr) {
+                                GlassRecapButton(
+                                    onClick = { dvrChoiceOpen = true },
+                                    label = stringResource(R.string.game_detail_watch_dvr)
+                                )
+                            }
+                        }
                     }
                 } else {
                     null
@@ -221,6 +256,52 @@ fun GameDetailScreen(
                     ) { index -> BoxSectionLine(section, index) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * RCTV Cloud DVR (owner): Watch DVR's choice: Play (where this profile left the game; the first
+ * time, from the start) or Start from beginning.
+ */
+@Composable
+private fun GameDvrChoiceDialog(
+    title: String,
+    stillRecording: Boolean,
+    onPlay: () -> Unit,
+    onStartFromBeginning: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val playRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusSoon(playRequester) }
+    com.nuvio.tv.ui.components.NuvioDialog(
+        onDismiss = onDismiss,
+        title = title,
+        subtitle = stringResource(
+            if (stillRecording) R.string.game_detail_dvr_still_recording else R.string.game_detail_dvr_full_game
+        )
+    ) {
+        Button(
+            onClick = onPlay,
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(playRequester),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(stringResource(R.string.game_detail_dvr_play))
+        }
+        Button(
+            onClick = onStartFromBeginning,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(stringResource(R.string.dvr_start_from_beginning))
         }
     }
 }

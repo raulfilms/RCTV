@@ -45,7 +45,12 @@ data class GameDetailUiState(
     /** A PPV show's poster, description and card. */
     val showDetails: com.nuvio.tv.domain.model.SportsShowDetails? = null,
     /** RCTV (owner): each team's players (box score: offense, defense...), from the game's summary. */
-    val boxScores: List<com.nuvio.tv.domain.model.GameCenterBoxScore> = emptyList()
+    val boxScores: List<com.nuvio.tv.domain.model.GameCenterBoxScore> = emptyList(),
+    /**
+     * RCTV Cloud DVR (owner): the game's recording when it can be watched (being recorded, or
+     * recorded): the page offers Watch DVR, the whole game.
+     */
+    val dvrRecording: com.nuvio.tv.data.dvr.DvrRecording? = null
 )
 
 /** Watch Recap: looking for the game's highlights on YouTube, playing them, or none found. */
@@ -72,6 +77,8 @@ class GameDetailViewModel @Inject constructor(
     private val libraryPreferences: LibraryPreferences,
     private val sportsLibraryStore: com.nuvio.tv.data.local.SportsLibraryStore,
     private val youTubeSearch: com.nuvio.tv.data.trailer.YouTubeVideoSearch,
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -103,7 +110,39 @@ class GameDetailViewModel @Inject constructor(
                 _uiState.update { it.copy(isInLibrary = inLibrary) }
             }
         }
+        // RCTV Cloud DVR (owner): the game's recording, while it's being recorded and once recorded.
+        viewModelScope.launch {
+            cloudDvr.recordings.collect { recordings ->
+                val recording = recordings.firstOrNull { it.eventKey == event.id && it.playable }
+                _uiState.update { it.copy(dvrRecording = recording) }
+            }
+        }
+        viewModelScope.launch { if (cloudDvr.enabled.value) cloudDvr.refresh() }
         loadStats()
+    }
+
+    private var dvrJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * RCTV Cloud DVR (owner): Watch DVR: the whole game from its recording. [fromBeginning]: "Start
+     * from beginning"; otherwise "Play" (where this profile left it; the first time, from the start).
+     * It plays from the account's cloud, never from an IPTV connection.
+     */
+    fun watchDvr(fromBeginning: Boolean, onRoute: (String) -> Unit) {
+        val recording = _uiState.value.dvrRecording ?: return
+        if (dvrJob?.isActive == true) return
+        dvrJob = viewModelScope.launch {
+            val url = cloudDvr.playUrl(recording)
+            if (url == null) {
+                android.widget.Toast.makeText(
+                    appContext,
+                    appContext.getString(com.nuvio.tv.R.string.dvr_play_failed),
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning))
+        }
     }
 
     private fun loadStats() {

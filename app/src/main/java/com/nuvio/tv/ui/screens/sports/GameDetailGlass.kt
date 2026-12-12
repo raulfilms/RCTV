@@ -130,9 +130,13 @@ internal fun GlassPillButton(label: String, icon: ImageVector, onClick: () -> Un
     }
 }
 
-/** Watch Recap: a glowing blue glass pill, centered under the game. */
+/** Watch Recap (and Watch DVR, RCTV Cloud DVR): a glowing blue glass pill, centered under the game. */
 @Composable
-internal fun GlassRecapButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GlassRecapButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.game_detail_watch_recap)
+) {
     val shape = RoundedCornerShape(50)
     Surface(
         onClick = onClick,
@@ -156,7 +160,7 @@ internal fun GlassRecapButton(onClick: () -> Unit, modifier: Modifier = Modifier
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = stringResource(R.string.game_detail_watch_recap).uppercase(),
+                text = label.uppercase(),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp,
