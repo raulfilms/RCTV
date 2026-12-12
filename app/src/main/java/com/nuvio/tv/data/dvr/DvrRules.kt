@@ -58,10 +58,18 @@ data class DvrRecording(
     val espnLeague: String? = null,
     val teams: List<String> = emptyList(),
     /** When it really ended (a game that ran long ends after [endMs]). */
-    val endedAtMs: Long? = null
+    val endedAtMs: Long? = null,
+    /** When the recorder really started it (5 minutes before [startMs], or later when asked late). */
+    val startedAtMs: Long? = null
 ) {
     /** It can be watched: being recorded (from the start) or recorded. */
     val playable: Boolean get() = status == DvrStatus.RECORDING || status == DvrStatus.RECORDED
+
+    /** The real time at the recording's first second (its playlist's position 0). */
+    val recordedFromMs: Long get() = startedAtMs ?: (startMs - DvrRules.PRE_ROLL_MS)
+
+    /** Where in the recording the real time [atMs] is (0 before it started). */
+    fun positionAt(atMs: Long): Long = (atMs - recordedFromMs).coerceAtLeast(0L)
 }
 
 /** What the TV sends when an event is added to the Library: what to record, from where, when. */
@@ -115,6 +123,9 @@ object DvrRules {
     const val KIND_SPORTS = "sports"
     const val KIND_NEWS = "news"
     const val KIND_EVENT = "event"
+
+    /** The recorder starts this early (a 6:00 PM game starts recording at 5:55 PM). */
+    const val PRE_ROLL_MS = 5L * 60 * 1000
 
     /** A recording can't be longer than this (the website refuses it). */
     private const val MAX_LENGTH_MS = 12L * 60 * 60 * 1000
@@ -286,7 +297,8 @@ object DvrRules {
                 espnEventId = o.optString("espn_event_id").takeIf { it.isNotBlank() },
                 espnLeague = o.optString("espn_league").takeIf { it.isNotBlank() },
                 teams = texts(o.optJSONArray("teams")),
-                endedAtMs = time(o.opt("ended_at"))
+                endedAtMs = time(o.opt("ended_at")),
+                startedAtMs = time(o.opt("started_at"))
             )
         }
         return limit to out

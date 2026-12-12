@@ -282,8 +282,9 @@ class MainHomeViewModel @Inject constructor(
         val program = guide.epgByChannel[channel.epgChannelId ?: channel.id].orEmpty()
             .firstOrNull { it.isAiringAt(leftAtMs) } ?: return null
         val recording = cloudDvr.playableRecordingFor(channel, program) ?: return null
-        if (leftAtMs < recording.startMs) return null
-        val position = (leftAtMs - recording.startMs - RESUME_RECORDING_BACK_MS).coerceAtLeast(0L)
+        // Left before the recorder started (it starts 5 minutes early): live instead.
+        if (leftAtMs < recording.recordedFromMs) return null
+        val position = recording.positionAt(leftAtMs - RESUME_RECORDING_BACK_MS)
         val url = cloudDvr.playUrl(recording) ?: return null
         if (position >= 1_000L) {
             com.nuvio.tv.data.dvr.DvrProgressStore(appContext).save(profileManager.activeProfileId.value, recording.id, position, 0L)

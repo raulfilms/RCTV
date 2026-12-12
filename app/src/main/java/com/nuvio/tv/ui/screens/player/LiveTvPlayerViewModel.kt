@@ -74,11 +74,22 @@ data class LiveDvrState(
     val channelId: String? = null,
     val recording: Boolean = false,
     val segmentStartMs: Long = 0L,
-    val segmentEndMs: Long = 0L
+    val segmentEndMs: Long = 0L,
+    /** RCTV Cloud DVR: the recording playing is the account's own (not the provider's catch-up). */
+    val cloud: Boolean = false
 )
 
-/** RCTV (owner, the DVR): a recording to play: its address and where in it to start. */
-data class LiveDvrStart(val url: String, val startPositionMs: Long, val segmentStartMs: Long, val segmentEndMs: Long)
+/**
+ * RCTV (owner, the DVR): a recording to play: its address and where in it to start. [cloud]: the
+ * account's Cloud DVR recording ([segmentEndMs] is [Long.MAX_VALUE] while it's still recording).
+ */
+data class LiveDvrStart(
+    val url: String,
+    val startPositionMs: Long,
+    val segmentStartMs: Long,
+    val segmentEndMs: Long,
+    val cloud: Boolean = false
+)
 
 data class LivePlayerMoreState(
     /** What they were picked for (what's on now). */
@@ -106,7 +117,9 @@ class LiveTvPlayerViewModel @Inject constructor(
     private val xtreamClient: com.nuvio.tv.data.remote.xtream.XtreamClient,
     /** RCTV (More to Watch): the league's other games on now, and the channels showing them. */
     private val espn: com.nuvio.tv.data.remote.espn.EspnSportsClient,
-    private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
+    private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader,
+    /** RCTV Cloud DVR: the account's recordings (going back on a channel whose show is being recorded). */
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr
 ) : ViewModel() {
 
     val guide: StateFlow<LiveTvPlayerSession.Guide> = session.guide
@@ -348,6 +361,9 @@ class LiveTvPlayerViewModel @Inject constructor(
      * provider's time can't be told or the address can't be made.
      */
     suspend fun dvrStart(channel: LiveTvChannel, targetMs: Long): LiveDvrStart? {
+        // RCTV Cloud DVR: the account's own recording of that moment comes first (the provider's
+        // catch-up stays for everything else).
+        cloudDvrStart(channel, targetMs)?.let { return it }
         if (channel.archiveDays <= 0) return null
         val zone = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { xtreamClient.serverZone(channel) }
@@ -377,7 +393,59 @@ class LiveTvPlayerViewModel @Inject constructor(
             channelId = channel.id,
             recording = true,
             segmentStartMs = start.segmentStartMs,
-            segmentEndMs = start.segmentEndMs
+            segmentEndMs = start.segmentEndMs,
+            cloud = start.cloud
+        )
+    }
+
+    /** RCTV Cloud DVR: the account's recordings (the player looks again when they change). */
+    val cloudRecordings: StateFlow<List<com.nuvio.tv.data.dvr.DvrRecording>> = cloudDvr.recordings
+
+    /**
+     * RCTV Cloud DVR: the account's recording that has [atMs] on [channel] (being recorded, or
+     * recorded), whichever screen or profile asked for it. A moment in the recorder's 5 early
+     * minutes belongs to the show after it.
+     */
+    fun cloudRecordingAt(channel: LiveTvChannel, atMs: Long): com.nuvio.tv.data.dvr.DvrRecording? {
+        if (!cloudDvr.enabled.value || session.guide.value.isPreview) return null
+        val now = System.currentTimeMillis()
+        val guide = session.guide.value
+        return listOf(atMs, atMs + com.nuvio.tv.data.dvr.DvrRules.PRE_ROLL_MS)
+            .mapNotNull { guide.programAt(channel, it) }
+            .distinctBy { it.startMs }
+            .mapNotNull { cloudDvr.playableRecordingFor(channel, it) }
+            .firstOrNull { atMs >= it.recordedFromMs && atMs <= cloudRecordedUntil(it, now) }
+    }
+
+    /** The real time a recording has up to: now while it's still recording. */
+    private fun cloudRecordedUntil(recording: com.nuvio.tv.data.dvr.DvrRecording, nowMs: Long): Long = when {
+        recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING -> nowMs
+        recording.durationSeconds > 0L -> recording.recordedFromMs + recording.durationSeconds * 1000L
+        else -> recording.endedAtMs ?: recording.endMs
+    }
+
+    // The recordings' playlists asked for (a few hours' permission each): kept an hour.
+    private val cloudPlayUrls = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+
+    private suspend fun cloudDvrStart(channel: LiveTvChannel, targetMs: Long): LiveDvrStart? {
+        val now = System.currentTimeMillis()
+        val recording = cloudRecordingAt(channel, targetMs.coerceAtMost(now)) ?: return null
+        val cached = cloudPlayUrls[recording.id]?.takeIf { now - it.second < CLOUD_PLAY_URL_KEEP_MS }?.first
+        val url = cached ?: try {
+            cloudDvr.playUrl(recording)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("LiveTvPlayerVM", "Cloud DVR playlist failed: ${e.javaClass.simpleName}")
+            null
+        }?.also { cloudPlayUrls[recording.id] = it to now } ?: return null
+        val stillRecording = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
+        return LiveDvrStart(
+            url = url,
+            startPositionMs = recording.positionAt(targetMs),
+            segmentStartMs = recording.recordedFromMs,
+            segmentEndMs = if (stillRecording) Long.MAX_VALUE else cloudRecordedUntil(recording, now),
+            cloud = true
         )
     }
 
@@ -589,6 +657,7 @@ class LiveTvPlayerViewModel @Inject constructor(
         const val DAY_MS = 24L * 60 * MINUTE_MS
         /** The longest piece of a recording asked for at once (the next piece follows). */
         const val DVR_SEGMENT_MINUTES = 240
+        private const val CLOUD_PLAY_URL_KEEP_MS = 60L * 60 * 1000
         /** How long TMDB is waited for what's on now's movie or episode. */
         const val VOD_TMDB_WAIT_MS = 30_000L
     }

@@ -58,10 +58,18 @@ import java.util.Locale
  * - pausing live and playing again goes on from where it was paused;
  * - behind live, "Go Live" goes back to live in one press (and reaching the end of the recording
  *   goes back to live by itself).
+ * RCTV Cloud DVR: a show the account is recording goes back the same way, through that recording
+ * (the provider's catch-up stays for the rest).
  */
 
 /** Within this much of now counts as live. */
 internal const val DVR_LIVE_EDGE_MS = 20_000L
+
+/**
+ * RCTV Cloud DVR: the account's recording still being recorded is some seconds behind live (it's
+ * saved in 6-second pieces): within this much of its end counts as live.
+ */
+internal const val DVR_CLOUD_EDGE_MS = 12_000L
 
 /** A program on for longer than this offers "Watch From Beginning" when the channel opens. */
 internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L

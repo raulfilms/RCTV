@@ -699,6 +699,10 @@ class PlayerRuntimeController(
     internal var liveStuckSinceMs: Long = 0L
     // RCTV (owner, the DVR): the channel's recording (catch-up) plays instead of the live stream.
     internal var liveRecordingPlayback: Boolean = false
+    // RCTV Cloud DVR: that recording is the account's own (an HLS playlist, played in ExoPlayer).
+    internal var liveCloudRecordingPlayback: Boolean = false
+    // RCTV Cloud DVR: ExoPlayer was put in for it (live goes back to the channel's own player).
+    internal var liveEngineForcedForCloud: Boolean = false
     // RCTV: the Networks row's in-place channel switch (PlayerRuntimeControllerLiveChannels.kt).
     internal var liveChannelSwitchJob: Job? = null
     // RCTV (seek preview): the timeline's pictures, and the pause before a moved timeline plays.

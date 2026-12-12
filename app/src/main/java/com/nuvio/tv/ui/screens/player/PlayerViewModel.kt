@@ -224,10 +224,25 @@ class PlayerViewModel @Inject constructor(
 
     /**
      * RCTV (owner, the DVR): plays the channel's recording (catch-up) from [startPositionMs] in this
-     * same player, or ([recording] false) its live stream again.
+     * same player, or ([recording] false) its live stream again. [cloud]: the account's own Cloud
+     * DVR recording.
      */
-    fun playLiveRecording(url: String, name: String, logo: String?, recording: Boolean, startPositionMs: Long = 0L) {
-        controller.switchToLiveChannel(url, name, logo, recording = recording, startPositionMs = startPositionMs)
+    fun playLiveRecording(
+        url: String,
+        name: String,
+        logo: String?,
+        recording: Boolean,
+        startPositionMs: Long = 0L,
+        cloud: Boolean = false
+    ) {
+        controller.switchToLiveChannel(
+            url,
+            name,
+            logo,
+            recording = recording,
+            startPositionMs = startPositionMs,
+            cloudRecording = cloud
+        )
     }
 
     fun playPostPlayTrailer() {

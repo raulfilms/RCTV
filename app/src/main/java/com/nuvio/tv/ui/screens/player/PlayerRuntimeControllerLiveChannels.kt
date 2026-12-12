@@ -24,12 +24,18 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     logo: String?,
     /** RCTV (owner, the DVR): [url] is the channel's recording (catch-up), played from [startPositionMs]. */
     recording: Boolean = false,
-    startPositionMs: Long = 0L
+    startPositionMs: Long = 0L,
+    /** RCTV Cloud DVR: that recording is the account's own (its HLS playlist). */
+    cloudRecording: Boolean = false
 ) {
     liveChannelSwitchJob?.cancel()
     // RCTV ("Cambio sin pausa"): another channel: nothing of the last one's handover kept.
     LiveHandover.reset()
     liveRecordingPlayback = recording
+    val cloud = recording && cloudRecording
+    // Live again after the account's recording: the channel's own player, when ExoPlayer was put in for it.
+    val leavingCloud = !cloud && liveEngineForcedForCloud
+    liveCloudRecordingPlayback = cloud
     val startAtMs = if (recording) startPositionMs.coerceAtLeast(0L) else 0L
     liveChannelSwitchJob = null
     if (url.isBlank()) {
@@ -41,7 +47,8 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
         isSafeAudioModeActiveForCurrentPlayback ||
         pendingAudioPcmFallbackRebuild ||
         isVc1TrackSelectionBypassActiveForCurrentPlayback ||
-        isExperimentalDv7ToDv81ActiveForCurrentPlayback
+        isExperimentalDv7ToDv81ActiveForCurrentPlayback ||
+        leavingCloud
 
     nextEpisodeAutoPlayJob?.cancel()
     nextEpisodeAutoPlayJob = null
@@ -54,11 +61,12 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     val request = PlayerMediaSourceFactory.normalizePlaybackRequest(channelUrl, emptyMap())
     currentStreamUrl = request.url
     currentHeaders = request.headers
-    currentFilename = null
+    // The account's recording is an HLS playlist (its address doesn't say so).
+    currentFilename = if (cloud) "recording.m3u8" else null
     currentStreamResponseHeaders = emptyMap()
     currentStreamMimeType = PlayerMediaSourceFactory.inferMimeType(
         url = request.url,
-        filename = null,
+        filename = currentFilename,
         responseHeaders = emptyMap()
     )
     currentStreamCacheKey = null
@@ -95,7 +103,7 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     val playbackUrl = currentStreamUrl
     val playbackHeaders = currentHeaders
 
-    if (!needsFreshPlayer && isUsingMpvEngine() && startAtMs == 0L) {
+    if (!needsFreshPlayer && isUsingMpvEngine() && startAtMs == 0L && !cloud) {
         val view = mpvView
         if (view != null) {
             // The same way a live reconnect hands mpv the stream again.

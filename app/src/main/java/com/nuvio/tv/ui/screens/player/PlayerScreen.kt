@@ -447,8 +447,17 @@ fun PlayerScreen(
 
     // RCTV (owner, the DVR as YouTube TV's): a channel the IPTV provider records (catch-up) plays
     // like a recording: it goes back and forward, pauses, starts a program over, and goes back live.
-    val dvrChannel = playingLiveChannel?.takeIf { it.archiveDays > 0 && !liveGuide.isPreview }
+    // RCTV Cloud DVR: so does a channel whose show on now the account is recording: going back goes
+    // into that recording, and forward (or Go Live) comes back to the channel live.
     val dvrState by liveTvViewModel.dvr.collectAsState()
+    val cloudRecordings by liveTvViewModel.cloudRecordings.collectAsState()
+    val dvrCloudNow = remember(playingLiveChannel?.id, liveGuide, liveMinute, cloudRecordings) {
+        playingLiveChannel?.let { liveTvViewModel.cloudRecordingAt(it, System.currentTimeMillis()) }
+    }
+    val dvrChannel = playingLiveChannel?.takeIf {
+        !liveGuide.isPreview && (it.archiveDays > 0 || dvrCloudNow != null ||
+            (dvrState.cloud && dvrState.recording && dvrState.channelId == it.id))
+    }
     val dvrRecording = dvrChannel != null && dvrState.recording && dvrState.channelId == dvrChannel.id
     // Where the timeline was moved to (it plays there a moment after letting go).
     var dvrPreviewMs by remember { mutableStateOf<Long?>(null) }
@@ -482,7 +491,8 @@ fun PlayerScreen(
             viewModel.playLiveRecording(url, channel.name, channel.logoUrl, recording = false)
         }
     }
-    val dvrPlayAt: (Long) -> Unit = dvrPlayAt@{ targetMs ->
+    // [orLive]: when nothing has that moment, live (the end of the account's recording).
+    val dvrPlayAtOrLive: (Long, Boolean) -> Unit = dvrPlayAt@{ targetMs, orLive ->
         val channel = dvrChannel ?: return@dvrPlayAt
         dvrJobs[0]?.cancel()
         dvrPreviewMs = null
@@ -493,8 +503,15 @@ fun PlayerScreen(
             if (recordingNow) dvrGoLive()
             return@dvrPlayAt
         }
-        // Inside the part of the recording already playing: just there.
         val playedLengthMs = viewModel.playbackTimeline.value.duration
+        // The account's recording is a little behind live: up to its end is live.
+        if (recordingNow && state.cloud && state.segmentEndMs == Long.MAX_VALUE && playedLengthMs > 0L &&
+            targetMs >= state.segmentStartMs + playedLengthMs - DVR_CLOUD_EDGE_MS
+        ) {
+            dvrGoLive()
+            return@dvrPlayAt
+        }
+        // Inside the part of the recording already playing: just there.
         if (recordingNow && playedLengthMs > 0L && targetMs >= state.segmentStartMs &&
             targetMs < state.segmentStartMs + playedLengthMs - 3_000L
         ) {
@@ -505,6 +522,10 @@ fun PlayerScreen(
         dvrJobs[1] = liveScope.launch {
             val start = liveTvViewModel.dvrStart(channel, targetMs)
             if (exitDispatched) return@launch
+            if (start == null && orLive) {
+                dvrGoLive()
+                return@launch
+            }
             if (start == null) {
                 android.widget.Toast.makeText(
                     liveContext,
@@ -519,14 +540,24 @@ fun PlayerScreen(
                 name = channel.name,
                 logo = channel.logoUrl,
                 recording = true,
-                startPositionMs = start.startPositionMs
+                startPositionMs = start.startPositionMs,
+                cloud = start.cloud
             )
         }
     }
+    val dvrPlayAt: (Long) -> Unit = { targetMs -> dvrPlayAtOrLive(targetMs, false) }
     val dvrScrub: (Long) -> Unit = dvrScrub@{ deltaMs ->
         val channel = dvrChannel ?: return@dvrScrub
         val now = System.currentTimeMillis()
-        val oldest = now - channel.archiveDays * 24L * 60 * 60 * 1000 + 60_000L
+        val oldest = if (channel.archiveDays > 0) {
+            now - channel.archiveDays * 24L * 60 * 60 * 1000 + 60_000L
+        } else {
+            // Only the account's recording: back to its first second.
+            val state = liveTvViewModel.dvr.value
+            dvrCloudNow?.recordedFromMs
+                ?: state.segmentStartMs.takeIf { state.cloud && state.recording && state.channelId == channel.id }
+                ?: now
+        }
         val target = ((dvrPreviewMs ?: dvrPositionNow()) + deltaMs).coerceIn(oldest, now)
         dvrPreviewMs = target
         dvrJobs[0]?.cancel()
@@ -550,7 +581,10 @@ fun PlayerScreen(
         if (!uiState.liveRecordingEnded) return@LaunchedEffect
         val state = liveTvViewModel.dvr.value
         if (!state.recording || dvrChannel == null) return@LaunchedEffect
-        if (state.segmentEndMs >= System.currentTimeMillis() - 90_000L) dvrGoLive() else dvrPlayAt(state.segmentEndMs)
+        if (state.segmentEndMs >= System.currentTimeMillis() - 90_000L) dvrGoLive()
+        // The account's recording over: what's next of it (another recording), else live.
+        else if (state.cloud) dvrPlayAtOrLive(state.segmentEndMs + 1_000L, true)
+        else dvrPlayAt(state.segmentEndMs)
     }
     // Live paused and played again: it goes on from where it was paused (as a recording).
     LaunchedEffect(uiState.isPlaying, uiState.isBuffering, dvrChannel?.id) {

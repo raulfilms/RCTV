@@ -229,8 +229,13 @@ internal fun PlayerRuntimeController.initializePlayer(
                 effectiveInternalPlayerEngine = resolveAutoInternalPlayerEngine()
             }
             // RCTV Cloud DVR: a recording plays in ExoPlayer, which can go back and forward in one
-            // that's still being recorded.
-            if (isDvrPlayback && overrideInternalPlayerEngine == null) {
+            // that's still being recorded (also gone back to from a live channel: the channel's own
+            // player comes back with live).
+            val engineBeforeRecording = effectiveInternalPlayerEngine
+            liveEngineForcedForCloud = false
+            if ((isDvrPlayback || liveCloudRecordingPlayback) && overrideInternalPlayerEngine == null) {
+                liveEngineForcedForCloud = liveCloudRecordingPlayback &&
+                    effectiveInternalPlayerEngine != InternalPlayerEngine.EXOPLAYER
                 effectiveInternalPlayerEngine = InternalPlayerEngine.EXOPLAYER
             }
             // Sentry RCTV-TV-3: libmpv that can't load (no room left on a 32-bit TV) never closes the
@@ -244,7 +249,8 @@ internal fun PlayerRuntimeController.initializePlayer(
             preloadMpvEarlyIfNeeded()
             runtimeInternalPlayerEngineOverride = overrideInternalPlayerEngine
             if (overrideInternalPlayerEngine == null && playerSettings.internalPlayerEngine == InternalPlayerEngine.AUTO) {
-                resolvedAutoPlayerEngine = effectiveInternalPlayerEngine
+                // A channel's recording doesn't change what the channel itself plays in.
+                resolvedAutoPlayerEngine = if (liveEngineForcedForCloud) engineBeforeRecording else effectiveInternalPlayerEngine
             } else if (overrideInternalPlayerEngine != null) {
                 resolvedAutoPlayerEngine = null
             }

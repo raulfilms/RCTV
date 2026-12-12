@@ -307,7 +307,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             val resolvedInternalPlayerEngine =
                 runtimeInternalPlayerEngineOverride ?: resolvedAutoPlayerEngine
                     // RCTV Cloud DVR: a recording stays in ExoPlayer (see initialization).
-                    ?: (if (isDvrPlayback) InternalPlayerEngine.EXOPLAYER else null)
+                    ?: (if (isDvrPlayback || liveCloudRecordingPlayback) InternalPlayerEngine.EXOPLAYER else null)
                     ?: settings.internalPlayerEngine
             val resolvedAudioAmplificationDb = when {
                 !hasInitializedAudioAmplificationForSession -> {

@@ -79,6 +79,22 @@ class DvrRulesTest {
     }
 
     @Test
+    fun `a moment's place in a recording is from when the recorder really started`() {
+        val parsed = DvrRules.parseList("""{"record_limit":10,"recordings":[
+            {"id":"a","event_key":"k1","status":"recording","start_at":"2026-12-04T23:00:00+00:00",
+             "end_at":"2026-12-05T01:00:00+00:00","started_at":"2026-12-04T22:55:02+00:00"},
+            {"id":"b","event_key":"k2","status":"recording","start_at":"2026-12-04T23:00:00+00:00",
+             "end_at":"2026-12-05T01:00:00+00:00"}]}""")!!.second
+        val started = parsed[0]
+        val start = started.startMs
+        assertEquals(start - 298_000L, started.recordedFromMs)
+        assertEquals(10L * 60 * 1000 + 298_000L, started.positionAt(start + 10L * 60 * 1000))
+        assertEquals(0L, started.positionAt(start - 20L * 60 * 1000))
+        // Not told when it started: the recorder starts 5 minutes early.
+        assertEquals(start - DvrRules.PRE_ROLL_MS, parsed[1].recordedFromMs)
+    }
+
+    @Test
     fun `a recording plays only from the website's own function`() {
         val base = "https://p.supabase.co/functions/v1"
         assertEquals("$base/dvr-play?t=abc", DvrRules.parsePlayUrl("""{"url":"$base/dvr-play?t=abc"}""", base))
