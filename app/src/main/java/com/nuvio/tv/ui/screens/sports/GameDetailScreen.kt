@@ -272,38 +272,17 @@ private fun GameDvrChoiceDialog(
     onStartFromBeginning: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val playRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requestFocusSoon(playRequester) }
-    com.nuvio.tv.ui.components.NuvioDialog(
-        onDismiss = onDismiss,
+    com.nuvio.tv.ui.components.DvrChoiceDialog(
         title = title,
         subtitle = stringResource(
             if (stillRecording) R.string.game_detail_dvr_still_recording else R.string.game_detail_dvr_full_game
-        )
-    ) {
-        Button(
-            onClick = onPlay,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(playRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.game_detail_dvr_play))
-        }
-        Button(
-            onClick = onStartFromBeginning,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.dvr_start_from_beginning))
-        }
-    }
+        ),
+        firstLabel = stringResource(R.string.game_detail_dvr_play),
+        onFirst = onPlay,
+        secondLabel = stringResource(R.string.dvr_start_from_beginning),
+        onSecond = onStartFromBeginning,
+        onDismiss = onDismiss
+    )
 }
 
 /** RCTV: the league's own logo, for the leagues ESPN keeps one at a known place. */

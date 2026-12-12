@@ -273,6 +273,14 @@ fun ChannelProfileScreen(
             ?: selected?.logoUrl
     }
 
+    /** The channel live, as always (Watch Live). */
+    fun playLive(channel: LiveTvChannel) {
+        scope.launch {
+            val url = liveTvViewModel.resolvePlaybackUrl(channel)
+            onPlayChannel(channel.copy(streamUrl = url))
+        }
+    }
+
     fun openChannel(channel: LiveTvChannel, program: EpgProgram?) {
         if (liveState.isPreviewGuide) {
             // Sample guide channels have no stream: what's on now opens the player's screen with no
@@ -283,11 +291,14 @@ fun ChannelProfileScreen(
             } else {
                 liveTvViewModel.openProgramDetails(channel, program!!)
             }
+        } else if (program != null && program.isAiringAt(System.currentTimeMillis()) &&
+            liveTvViewModel.isBeingRecorded(channel, program)
+        ) {
+            // RCTV Cloud DVR (owner): what's on now is being recorded: "Watch Live" or "Start from
+            // beginning" first, as in the Guide.
+            liveTvViewModel.openRecordedProgramDetails(channel, program)
         } else {
-            scope.launch {
-                val url = liveTvViewModel.resolvePlaybackUrl(channel)
-                onPlayChannel(channel.copy(streamUrl = url))
-            }
+            playLive(channel)
         }
     }
 
@@ -392,10 +403,13 @@ fun ChannelProfileScreen(
                 } else {
                     {
                         liveTvViewModel.dismissProgramDetails()
-                        openChannel(programChannel, program)
+                        playLive(programChannel)
                     }
                 },
                 onDismiss = liveTvViewModel::dismissProgramDetails,
+                // RCTV Cloud DVR (owner): what's on now (opened when it's being recorded): only
+                // "Watch Live" and "Start from beginning", as in the Guide.
+                liveChoice = program.isAiringAt(liveState.nowMs),
                 recording = programRecording,
                 onPlayRecording = programRecording?.let { rec -> { liveTvViewModel.playRecordingFromBeginning(rec, onOpenRoute) } }
             )

@@ -20,6 +20,11 @@ const val LIBRARY_TYPE_CUSTOM_CHANNEL = "live_channel"
 const val LIBRARY_TYPE_IMDB_LIST = "imdb_list"
 /** The series rated on IMDb: their own type too (rated series aren't marked watched). */
 const val LIBRARY_TYPE_IMDB_TV_RATED = "imdb_tv_rated"
+/**
+ * RCTV Cloud DVR (owner): the account's recordings, in the Type menu (accounts with Cloud DVR):
+ * ON NOW (being recorded now) on top, then DVR COMPLETED.
+ */
+const val LIBRARY_TYPE_DVR = "dvr"
 /** The IMDb types: titles like the Library's own, but kept apart from them. */
 internal val LIBRARY_IMDB_TYPES = setOf(LIBRARY_TYPE_IMDB_LIST, LIBRARY_TYPE_IMDB_TV_RATED)
 

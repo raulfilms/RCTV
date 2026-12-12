@@ -373,6 +373,22 @@ class LiveTvViewModel @Inject constructor(
         cloudDvr.playableRecordingFor(channel, program)
 
     /**
+     * RCTV Cloud DVR (owner): what's on now is being recorded (or about to be): choosing it asks
+     * Watch Live or Start from beginning first, in the Guide and on a channel's page.
+     */
+    fun isBeingRecorded(channel: LiveTvChannel, program: EpgProgram): Boolean =
+        !_uiState.value.isPreviewGuide && cloudDvr.enabled.value && cloudDvr.liveRecordingFor(channel, program) != null
+
+    /**
+     * RCTV Cloud DVR (owner): what's on now, being recorded: its details ("Watch Live" and "Start
+     * from beginning"), its recording asked for again now (it may have just started).
+     */
+    fun openRecordedProgramDetails(channel: LiveTvChannel, program: EpgProgram) {
+        openProgramDetails(channel, program)
+        viewModelScope.launch { cloudDvr.refresh(force = true) }
+    }
+
+    /**
      * RCTV Cloud DVR: "Start from beginning": the program's recording from its first minute (while
      * it's still being recorded too). It plays from the cloud: no IPTV connection.
      */

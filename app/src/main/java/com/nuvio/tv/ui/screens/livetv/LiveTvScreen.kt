@@ -193,6 +193,10 @@ fun LiveTvScreen(
                             viewModel.guideReturnFocus = GuideReturnFocus(channel.id, onLogo = false)
                             if (program == null) {
                                 resolvingPlayChannel(channel)
+                            } else if (viewModel.isBeingRecorded(channel, program)) {
+                                // RCTV Cloud DVR (owner): being recorded (a game, the news, any
+                                // show): "Watch Live" or "Start from beginning" first.
+                                viewModel.openRecordedProgramDetails(channel, program)
                             } else if (liveChoiceJob?.isActive != true) {
                                 liveChoiceJob = coroutineScope.launch {
                                     if (viewModel.offersWatchFromBeginning(program)) {

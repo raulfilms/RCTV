@@ -168,6 +168,19 @@ class CloudDvr @Inject constructor(
     fun playableRecordingFor(channel: LiveTvChannel, program: EpgProgram): DvrRecording? =
         DvrRules.recordingForProgram(_recordings.value.filter { it.playable }, channel.id, channel.name, program.startMs)
 
+    /**
+     * The Guide program's recording when it's being recorded (or about to be: the recorder starts
+     * 5 minutes early, and this TV may not have heard yet), or recorded. Choosing what's on now
+     * then asks Watch Live or Start from beginning first.
+     */
+    fun liveRecordingFor(channel: LiveTvChannel, program: EpgProgram): DvrRecording? =
+        DvrRules.recordingForProgram(
+            _recordings.value.filter { it.playable || it.status == DvrStatus.SCHEDULED },
+            channel.id,
+            channel.name,
+            program.startMs
+        )
+
     /** The Guide's event was already in the Library: asked for again (it may not be recorded yet). */
     fun requestAgain(eventKey: String) {
         val info = guideDetails.remove(eventKey) ?: return

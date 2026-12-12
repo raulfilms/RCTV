@@ -131,6 +131,7 @@ private fun localizedTypeLabel(key: String): String = when (key.lowercase()) {
     LIBRARY_TYPE_CUSTOM_CHANNEL -> stringResource(R.string.library_type_custom_channels)
     LIBRARY_TYPE_IMDB_LIST -> stringResource(R.string.library_type_imdb_list)
     LIBRARY_TYPE_IMDB_TV_RATED -> stringResource(R.string.library_type_imdb_tv_rated)
+    LIBRARY_TYPE_DVR -> stringResource(R.string.library_type_dvr)
     else -> localizedContentType(key)
 }
 
@@ -161,6 +162,8 @@ fun LibraryScreen(
     }
     var activeCloudItem by remember { mutableStateOf<CloudLibraryItem?>(null) }
     var extraToRemove by remember { mutableStateOf<com.nuvio.tv.domain.model.LibraryEntry?>(null) }
+    // RCTV Cloud DVR (owner): the DVR recording chosen: Watch Live / Play, or Start from beginning.
+    var dvrChoice by remember { mutableStateOf<LibraryDvrCard?>(null) }
     var pendingCloudPlayback by remember { mutableStateOf<CloudLibraryPlaybackInfo?>(null) }
     var showCloudPlayerChoice by remember { mutableStateOf(false) }
     val primaryFocusRequester = remember { FocusRequester() }
@@ -293,6 +296,35 @@ fun LibraryScreen(
     }
 
     val lastKeyRepeatTime = remember { longArrayOf(0L) }
+
+    // RCTV Cloud DVR (owner): ON NOW: "Watch Live" or "Start from beginning"; DVR COMPLETED: "Play"
+    // (where this profile left it) or "Start from beginning".
+    dvrChoice?.let { card ->
+        val recording = card.recording
+        val onNow = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
+        com.nuvio.tv.ui.components.DvrChoiceDialog(
+            title = recording.title,
+            subtitle = listOfNotNull(
+                stringResource(if (onNow) R.string.library_dvr_recording_now else R.string.dvr_badge_recorded),
+                recording.channelName.takeIf { it.isNotBlank() }
+            ).joinToString(" · "),
+            firstLabel = stringResource(if (onNow) R.string.livetv_watch_live_btn else R.string.game_detail_dvr_play),
+            onFirst = {
+                dvrChoice = null
+                if (onNow) {
+                    viewModel.watchDvrLive(card, onOpenRoute, onPlayLiveGame)
+                } else {
+                    viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
+                }
+            },
+            secondLabel = stringResource(R.string.dvr_start_from_beginning),
+            onSecond = {
+                dvrChoice = null
+                viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
+            },
+            onDismiss = { dvrChoice = null }
+        )
+    }
 
     // Horizontal 16:9 cards with the title on the picture, unless the website sets the Library
     // ("library" page) to vertical posters.
@@ -466,7 +498,17 @@ fun LibraryScreen(
 
             val selectedExtraType = uiState.selectedTypeTab?.key?.takeIf { it in LIBRARY_EXTRA_TYPES }
             val selectedImdbType = uiState.selectedTypeTab?.key?.takeIf { it in LIBRARY_IMDB_TYPES }
-            if (uiState.visibleItems.isEmpty() && selectedImdbType != null) {
+            if (uiState.selectedTypeTab?.key == LIBRARY_TYPE_DVR) {
+                // RCTV Cloud DVR (owner): ON NOW, then DVR COMPLETED.
+                libraryDvrItems(
+                    onNow = uiState.dvrOnNow,
+                    completed = uiState.dvrCompleted,
+                    cardWidth = if (verticalGrid) posterCardStyle.width else com.nuvio.tv.ui.components.AppleLandscapeCardWidth,
+                    cardHeight = if (verticalGrid) posterCardStyle.height else com.nuvio.tv.ui.components.AppleLandscapeCardHeight,
+                    cornerRadius = posterCardStyle.cornerRadius,
+                    onCardClick = { card -> dvrChoice = card }
+                )
+            } else if (uiState.visibleItems.isEmpty() && selectedImdbType != null) {
                 // The IMDb watchlist or rated series: not linked yet, private, or empty.
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyScreenState(

@@ -838,6 +838,14 @@
     <string name="library_empty_imdb_not_linked">Vincula tu cuenta de IMDb en Ajustes › Integraciones › IMDb para ver tu watchlist aquí</string>
     <string name="library_empty_imdb">Tu watchlist de IMDb está vacía, o es privada en IMDb</string>
     <string name="library_type_imdb_tv_rated">IMDb TV Rated</string>
+    <string name="library_type_dvr">DVR</string>
+    <string name="library_dvr_on_now">En vivo ahora</string>
+    <string name="library_dvr_completed">DVR completado</string>
+    <string name="library_dvr_completed_empty">Las grabaciones salen aquí cuando terminan. Se guardan 4 días.</string>
+    <string name="library_dvr_empty_title">Todavía no hay nada grabado</string>
+    <string name="library_dvr_empty_subtitle">Añade un juego, las noticias o un programa a tu biblioteca y se graba aquí. Las grabaciones se guardan 4 días.</string>
+    <string name="library_dvr_recording_now">Grabando ahora</string>
+    <string name="library_dvr_channel_not_found">No se encontró este canal en tu Guía ahora mismo</string>
     <string name="library_empty_imdb_tv_rated_title">No hay series calificadas en IMDb</string>
     <string name="library_empty_imdb_tv_rated">Las series que califiques en IMDb salen aquí</string>
     <string name="library_empty_custom_channels">Agrega canales a Custom en la guía de TV en vivo para verlos aquí</string>
