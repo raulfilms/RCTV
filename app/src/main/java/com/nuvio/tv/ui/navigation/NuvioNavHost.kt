@@ -78,6 +78,8 @@ import com.nuvio.tv.ui.screens.home.HeroBackdropState
 private fun rememberGameOpener(navController: NavHostController): (SportsEvent) -> Unit =
     com.nuvio.tv.ui.screens.sports.rememberSportsGameOpener(
         onOpenGamePage = { event -> navController.navigate(gameDetailRoute(event)) },
+        // RCTV Cloud DVR: a live game being recorded can start from the beginning (its recording).
+        onOpenRoute = { route -> navController.navigate(route) },
         onPlayChannel = { channel ->
             navController.navigate(
                 Screen.Player.createRoute(
@@ -2235,6 +2237,8 @@ private fun MainHomeRouteContent(navController: NavHostController, homeViewModel
     }
     com.nuvio.tv.ui.screens.mainhome.MainHomeScreen(
         homeState = homeState,
+        // RCTV Cloud DVR: "Start from beginning" on a channel whose show is being recorded.
+        onOpenRoute = { route -> navController.navigate(route) },
         onOpenTitle = { meta ->
             navController.navigate(Screen.Detail.createRoute(itemId = meta.id, itemType = meta.apiType))
         },

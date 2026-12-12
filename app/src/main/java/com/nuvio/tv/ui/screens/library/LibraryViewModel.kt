@@ -1215,9 +1215,11 @@ class LibraryViewModel @Inject constructor(
      * anything else, its picture (or its channel's logo).
      */
     private fun LibraryUiState.dvrCardOf(rec: com.nuvio.tv.data.dvr.DvrRecording): LibraryDvrCard {
-        val key = "$LIBRARY_TYPE_EVENT:${rec.eventKey}"
+        // The profile's own item for it (linked under another id), else the recording's.
+        val key = extraRecordings.entries.firstOrNull { it.value.id == rec.id }?.key ?: "$LIBRARY_TYPE_EVENT:${rec.eventKey}"
+        val itemId = key.removePrefix("$LIBRARY_TYPE_EVENT:")
         val art = rec.imageUrl ?: rec.channelLogo
-        val entry = extraItems.firstOrNull { it.type == LIBRARY_TYPE_EVENT && it.id == rec.eventKey }
+        val entry = extraItems.firstOrNull { it.type == LIBRARY_TYPE_EVENT && it.id == itemId }
             ?: extraEntry(
                 id = rec.eventKey, type = LIBRARY_TYPE_EVENT, name = rec.title,
                 description = rec.channelName.takeIf { it.isNotBlank() }, genre = null, art = art, addedAt = rec.startMs
@@ -1537,10 +1539,26 @@ class LibraryViewModel @Inject constructor(
         val allEvents = events.toMutableMap()
         val byKey = mutableMapOf<String, com.nuvio.tv.data.dvr.DvrRecording>()
         val present = items.filter { it.type == LIBRARY_TYPE_EVENT }.map { it.id }.toSet()
+        val profileId = profileManager.activeProfileId.value
         recordings.forEach { rec ->
             val key = "$LIBRARY_TYPE_EVENT:${rec.eventKey}"
-            if (rec.eventKey in present) {
-                byKey[key] = rec
+            // RCTV (owner: "que todo esté linkeado"): the profile's own item for it, whichever screen
+            // or profile added the recording: the same id, the one it asked for, or the same game.
+            val itemId = when {
+                rec.eventKey in present -> rec.eventKey
+                else -> present.firstOrNull { id ->
+                    "$LIBRARY_TYPE_EVENT:$id" !in byKey && (
+                        cloudDvr?.linkedKeyOf(profileId, id) == rec.eventKey ||
+                            (events["$LIBRARY_TYPE_EVENT:$id"]?.takeUnless {
+                                com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.isProgramEventId(id)
+                            }?.let { game ->
+                                cloudDvr != null && com.nuvio.tv.data.dvr.DvrLinks.forGame(listOf(rec), game, cloudDvr.gameScore) != null
+                            } == true)
+                        )
+                }
+            }
+            if (itemId != null) {
+                byKey.putIfAbsent("$LIBRARY_TYPE_EVENT:$itemId", rec)
                 return@forEach
             }
             // Another profile's: shown once it's being recorded or recorded (not its plans or failures).
@@ -1591,11 +1609,9 @@ class LibraryViewModel @Inject constructor(
     ) {
         val rec = card.recording
         val now = System.currentTimeMillis()
-        val savedGame = if (com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.isProgramEventId(rec.eventKey)) {
-            null
-        } else {
-            libraryEvents[rec.eventKey]?.withStatusNow()?.takeIf { it.isLiveAt(now) }
-        }
+        val savedGame = listOf(card.entry.id, rec.eventKey).distinct()
+            .filterNot { com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.isProgramEventId(it) }
+            .firstNotNullOfOrNull { id -> libraryEvents[id]?.withStatusNow()?.takeIf { it.isLiveAt(now) } }
         if (savedGame != null) {
             onPlayLiveGame(savedGame)
             return
@@ -1603,10 +1619,15 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val guide = guideLoader?.guide?.value?.takeUnless { it.isPreview }
             val channels = guide?.channels.orEmpty()
-            val channelId = com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.channelIdOf(rec.eventKey)
-            val wanted = plainChannelName(rec.channelName)
-            val channel = channels.firstOrNull { channelId != null && it.id == channelId }
-                ?: channels.firstOrNull { wanted.isNotEmpty() && plainChannelName(it.name) == wanted }
+            val channelIds = listOfNotNull(
+                com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.channelIdOf(card.entry.id),
+                com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.channelIdOf(rec.eventKey)
+            )
+            val wanted = (listOfNotNull(rec.channelUsed, rec.channelName) + rec.channelNames)
+                .map { plainChannelName(it) }
+                .filter { it.isNotEmpty() }
+            val channel = channels.firstOrNull { it.id in channelIds }
+                ?: wanted.firstNotNullOfOrNull { name -> channels.firstOrNull { plainChannelName(it.name) == name } }
             val loader = guideLoader
             if (channel == null || loader == null) {
                 android.widget.Toast.makeText(context, context.getString(R.string.library_dvr_channel_not_found), android.widget.Toast.LENGTH_LONG).show()
@@ -1629,6 +1650,23 @@ class LibraryViewModel @Inject constructor(
     /** A channel's name to compare ("FOX 5 New York" and "fox 5 new york" are the same). */
     private fun plainChannelName(name: String): String =
         name.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+    /**
+     * RCTV Cloud DVR (owner): an event in the Library being recorded or recorded: its card for the
+     * choice (Watch Live or Start from beginning; Play or Start from beginning).
+     */
+    fun dvrCardFor(entry: LibraryEntry): LibraryDvrCard? {
+        val rec = playableRecordingOf(entry) ?: return null
+        val state = _uiState.value
+        val key = "$LIBRARY_TYPE_EVENT:${entry.id}"
+        val art = rec.imageUrl ?: rec.channelLogo
+        return LibraryDvrCard(
+            recording = rec,
+            entry = entry,
+            logos = state.extraLogos[key]?.takeIf { it.isNotEmpty() } ?: listOfNotNull(art),
+            event = state.extraEvents[key] ?: state.dvrCardOf(rec).event
+        )
+    }
 
     /** RCTV Cloud DVR: the event's recording, when it can be watched (being recorded, or recorded). */
     fun playableRecordingOf(entry: LibraryEntry): com.nuvio.tv.data.dvr.DvrRecording? {

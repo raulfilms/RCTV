@@ -46,7 +46,19 @@ data class DvrRecording(
     val status: DvrStatus,
     val durationSeconds: Long,
     val expiresAtMs: Long?,
-    val mine: Boolean
+    val mine: Boolean,
+    /** The channel's other names (another version of it, the game's other networks). */
+    val channelNames: List<String> = emptyList(),
+    /** The Guide's channel id it was asked from (its guide), when known. */
+    val epgChannelId: String? = null,
+    /** The channel the recorder really recorded from (the IPTV's name for it). */
+    val channelUsed: String? = null,
+    /** A game: ESPN's id for it and its league ("football/nfl"), and its teams (home first). */
+    val espnEventId: String? = null,
+    val espnLeague: String? = null,
+    val teams: List<String> = emptyList(),
+    /** When it really ended (a game that ran long ends after [endMs]). */
+    val endedAtMs: Long? = null
 ) {
     /** It can be watched: being recorded (from the start) or recorded. */
     val playable: Boolean get() = status == DvrStatus.RECORDING || status == DvrStatus.RECORDED
@@ -267,10 +279,24 @@ object DvrRules {
                 status = status,
                 durationSeconds = o.optLong("duration_seconds", 0L),
                 expiresAtMs = time(o.opt("expires_at")),
-                mine = o.optBoolean("mine", false)
+                mine = o.optBoolean("mine", false),
+                channelNames = texts(o.optJSONArray("channel_names")),
+                epgChannelId = o.optString("epg_channel_id").takeIf { it.isNotBlank() },
+                channelUsed = o.optString("channel_used").takeIf { it.isNotBlank() },
+                espnEventId = o.optString("espn_event_id").takeIf { it.isNotBlank() },
+                espnLeague = o.optString("espn_league").takeIf { it.isNotBlank() },
+                teams = texts(o.optJSONArray("teams")),
+                endedAtMs = time(o.opt("ended_at"))
             )
         }
         return limit to out
+    }
+
+    private fun texts(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return (0 until minOf(array.length(), 20)).mapNotNull { i ->
+            array.optString(i).trim().takeIf { it.isNotEmpty() && it != "null" }
+        }
     }
 
     /** The playlist address the website gives for one recording (its own function, HTTPS only). */

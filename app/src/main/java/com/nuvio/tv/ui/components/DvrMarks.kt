@@ -1,0 +1,110 @@
+package com.nuvio.tv.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
+import com.nuvio.tv.R
+import com.nuvio.tv.data.dvr.CloudDvr
+import com.nuvio.tv.data.dvr.DvrLinks
+import com.nuvio.tv.data.dvr.DvrRecording
+import com.nuvio.tv.data.dvr.DvrStatus
+import com.nuvio.tv.domain.model.EpgProgram
+import com.nuvio.tv.domain.model.LiveTvChannel
+import com.nuvio.tv.domain.model.SportsEvent
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/*
+ * RCTV Cloud DVR (owner: "que todo esté linkeado… si se está grabando el juego, salga en todos
+ * lados que se está grabando"): the account's recordings for any screen, found the same way
+ * everywhere ([DvrLinks]), and their mark: a red "● REC" while it's being recorded, "DVR" once
+ * it's recorded.
+ */
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface DvrEntryPoint {
+    fun cloudDvr(): CloudDvr
+}
+
+@Composable
+fun rememberCloudDvr(): CloudDvr {
+    val context = LocalContext.current
+    return remember(context) {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, DvrEntryPoint::class.java)
+            .cloudDvr()
+    }
+}
+
+/**
+ * The account's recordings that can be watched (being recorded, or recorded), kept current: asked
+ * for again at most every 15 seconds, only for an account that records.
+ */
+@Composable
+fun rememberPlayableRecordings(refresh: Boolean = true): List<DvrRecording> {
+    val dvr = rememberCloudDvr()
+    if (refresh) LaunchedEffect(dvr) { if (dvr.enabled.value) dvr.refresh() }
+    val recordings by dvr.recordings.collectAsState()
+    return remember(recordings) { recordings.filter { it.playable } }
+}
+
+/** A game's recording, being recorded or recorded, wherever the game shows. */
+@Composable
+fun rememberGameRecording(game: SportsEvent): DvrRecording? {
+    val dvr = rememberCloudDvr()
+    val recordings = rememberPlayableRecordings()
+    return remember(recordings, game.id, game.startTimeMs, game.homeTeamName, game.awayTeamName) {
+        if (recordings.isEmpty()) null else DvrLinks.forGame(recordings, game, dvr.gameScore)
+    }
+}
+
+/** A Guide program's recording, being recorded or recorded, wherever the program shows. */
+@Composable
+fun rememberProgramRecording(channel: LiveTvChannel, program: EpgProgram?): DvrRecording? {
+    val dvr = rememberCloudDvr()
+    val recordings = rememberPlayableRecordings()
+    return remember(recordings, channel.id, program?.startMs, program?.title) {
+        if (recordings.isEmpty() || program == null) null else DvrLinks.forProgram(recordings, channel, program, dvr.gameScore)
+    }
+}
+
+/** The recording's mark: a red "● REC" while it's being recorded, "DVR" once it's recorded. */
+@Composable
+fun DvrMark(
+    recording: DvrRecording,
+    fontSize: TextUnit,
+    horizontalPadding: Dp,
+    modifier: Modifier = Modifier
+) {
+    val recordingNow = recording.status == DvrStatus.RECORDING
+    Text(
+        text = if (recordingNow) "● " + stringResource(R.string.dvr_badge_recording) else stringResource(R.string.dvr_mark),
+        color = Color.White,
+        fontSize = fontSize,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(DvrMarkRed)
+            .padding(horizontal = horizontalPadding, vertical = 1.dp)
+    )
+}
+
+private val DvrMarkRed = Color(0xFFE50914)

@@ -153,6 +153,8 @@ fun MainHomeScreen(
     onBannerAction: (RctvBannerAction) -> Unit,
     onOpenCollection: (String) -> Unit,
     onCategory: (MainHomeCategory) -> Unit,
+    /** RCTV Cloud DVR: opens a route (a recording's player: "Start from beginning"). */
+    onOpenRoute: (String) -> Unit = {},
     viewModel: MainHomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -196,10 +198,51 @@ fun MainHomeScreen(
         viewModel.recommendFor(last?.let(::contentIdOf), last?.let(::isSeriesOf) ?: false)
     }
 
+    // RCTV Cloud DVR (owner: "si se está grabando… con todas las opciones"): a channel whose show is
+    // being recorded asks "Watch Live" or "Start from beginning" (a game asks it as it opens).
+    val dvr = com.nuvio.tv.ui.components.rememberCloudDvr()
+    val toastContext = androidx.compose.ui.platform.LocalContext.current
+    var dvrChoice by remember { mutableStateOf<Pair<LiveTvChannel, com.nuvio.tv.data.dvr.DvrRecording>?>(null) }
+    dvrChoice?.let { (channel, recording) ->
+        com.nuvio.tv.ui.components.DvrChoiceDialog(
+            title = recording.title,
+            subtitle = listOfNotNull(stringResource(R.string.library_dvr_recording_now), channel.name.takeIf { it.isNotBlank() }).joinToString(" · "),
+            firstLabel = stringResource(R.string.livetv_watch_live_btn),
+            onFirst = {
+                dvrChoice = null
+                scope.launch { onPlayChannel(viewModel.playable(channel)) }
+            },
+            secondLabel = stringResource(R.string.dvr_start_from_beginning),
+            onSecond = {
+                dvrChoice = null
+                scope.launch {
+                    val url = dvr.playUrl(recording)
+                    if (url == null) {
+                        android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        onOpenRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = true))
+                    }
+                }
+            },
+            onDismiss = { dvrChoice = null }
+        )
+    }
+
+    /** A channel live, or (its show being recorded) "Watch Live" / "Start from beginning" first. */
+    fun playChannel(channel: LiveTvChannel, program: com.nuvio.tv.domain.model.EpgProgram?) {
+        val now = System.currentTimeMillis()
+        val recording = if (program != null && program.isAiringAt(now)) {
+            dvr.playableRecordingFor(channel, program)?.takeIf { it.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING }
+        } else {
+            null
+        }
+        if (recording != null) dvrChoice = channel to recording else scope.launch { onPlayChannel(viewModel.playable(channel)) }
+    }
+
     fun playLive(card: LiveNowCard) {
         when (card) {
             is LiveNowCard.Game -> onOpenGame(card.event)
-            is LiveNowCard.Channel -> scope.launch { onPlayChannel(viewModel.playable(card.channel)) }
+            is LiveNowCard.Channel -> playChannel(card.channel, card.program)
         }
     }
 
@@ -400,7 +443,7 @@ fun MainHomeScreen(
                             LiveCard(
                                 card,
                                 modifier,
-                                onClick = { scope.launch { onPlayChannel(viewModel.playable(card.channel)) } },
+                                onClick = { playChannel(card.channel, card.program) },
                                 onLongClick = { onOpenChannelProfile(card.channel) },
                                 channelLogo = true
                             )
@@ -414,7 +457,7 @@ fun MainHomeScreen(
                                 NetworkTile(
                                     card,
                                     modifier,
-                                    onClick = { scope.launch { onPlayChannel(viewModel.playable(card.channel)) } },
+                                    onClick = { playChannel(card.channel, card.program) },
                                     onLongClick = { onOpenChannelProfile(card.channel) }
                                 )
                             }
@@ -619,7 +662,19 @@ private fun LiveCard(
             }
         }
         BottomShade()
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { LiveBadge(false) }
+        // RCTV Cloud DVR (owner: "salga en todos lados que se está grabando"): "● REC" by LIVE.
+        val dvrRecording = when (card) {
+            is LiveNowCard.Game -> com.nuvio.tv.ui.components.rememberGameRecording(card.event)
+            is LiveNowCard.Channel -> com.nuvio.tv.ui.components.rememberProgramRecording(card.channel, card.program)
+        }
+        Row(
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (dvrRecording != null) com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 11.sp, horizontalPadding = 6.dp)
+            LiveBadge(false)
+        }
         if (channelLogo && card is LiveNowCard.Channel && card.program?.imageUrl != null) {
             AsyncImage(
                 model = card.channel.logoUrl,
@@ -737,7 +792,17 @@ private val CategoryHeight: Dp = AppleTvSpacing.Col5 * (9f / 16f)
 
 @Composable
 private fun NetworkTile(card: LiveNowCard.Channel, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+    // RCTV Cloud DVR (owner): "● REC" when its show is being recorded.
+    val dvrRecording = com.nuvio.tv.ui.components.rememberProgramRecording(card.channel, card.program)
     FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.width(LiveWidth).height(LiveHeight)) {
+        if (dvrRecording != null) {
+            com.nuvio.tv.ui.components.DvrMark(
+                dvrRecording,
+                fontSize = 11.sp,
+                horizontalPadding = 6.dp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+            )
+        }
         AsyncImage(
             model = card.channel.logoUrl,
             contentDescription = card.channel.name,

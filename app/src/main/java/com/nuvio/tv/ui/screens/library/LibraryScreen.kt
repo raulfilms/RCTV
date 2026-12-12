@@ -583,9 +583,11 @@ fun LibraryScreen(
                         onFocused = { lastFocusedPosterKey = focusKey },
                         onClick = {
                             lastFocusedPosterKey = focusKey
-                            // RCTV Cloud DVR: being recorded or recorded, it plays its recording from the start.
-                            if (viewModel.playableRecordingOf(item) != null) {
-                                viewModel.playRecording(item, onOpenRoute)
+                            // RCTV Cloud DVR (owner): being recorded: "Watch Live" or "Start from beginning";
+                            // recorded: "Play" or "Start from beginning" (as in DVR).
+                            val dvrCard = viewModel.dvrCardFor(item)
+                            if (dvrCard != null) {
+                                dvrChoice = dvrCard
                             } else {
                                 val liveGame = viewModel.liveGameOf(item)
                                 if (liveGame != null) onPlayLiveGame(liveGame) else viewModel.extraRoute(item)?.let(onOpenRoute)

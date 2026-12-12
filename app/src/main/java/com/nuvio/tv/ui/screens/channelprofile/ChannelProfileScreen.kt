@@ -879,6 +879,8 @@ private fun LiveBroadcastCard(
     var artFailed by remember(art) { mutableStateOf(false) }
     val liveLabel = stringResource(R.string.livetv_guide_live_badge)
     val noInfo = stringResource(R.string.livetv_guide_no_info)
+    // RCTV Cloud DVR (owner: "salga en todos lados que se está grabando"): "● REC" on what's being recorded.
+    val dvrRecording = com.nuvio.tv.ui.components.rememberProgramRecording(channel, program)
 
     Card(
         onClick = onClick,
@@ -946,6 +948,16 @@ private fun LiveBroadcastCard(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .size(30.dp)
+                    )
+                }
+                if (dvrRecording != null) {
+                    com.nuvio.tv.ui.components.DvrMark(
+                        dvrRecording,
+                        fontSize = 10.sp,
+                        horizontalPadding = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
                     )
                 }
                 if (program?.isLive == true) {

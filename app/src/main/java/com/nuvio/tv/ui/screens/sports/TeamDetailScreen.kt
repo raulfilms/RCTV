@@ -689,8 +689,9 @@ private fun TeamGameCard(
     val shape = RoundedCornerShape(14.dp)
     val isLive = event.status == SportsEventStatus.LIVE
     val isFinal = event.status == SportsEventStatus.FINISHED
-    // RCTV Cloud DVR (owner): a game that's over and recorded says "Recap · DVR".
-    val recorded = rememberGameRecorded(event.id) && isFinal
+    // RCTV Cloud DVR (owner): a game being recorded shows "● REC"; over and recorded, "Recap · DVR".
+    val dvrRecording = com.nuvio.tv.ui.components.rememberGameRecording(event)
+    val recorded = dvrRecording != null && isFinal
 
     Surface(
         onClick = onClick,
@@ -734,6 +735,10 @@ private fun TeamGameCard(
                 if (isLive) {
                     SportsLiveBadge()
                     Spacer(modifier = Modifier.width(8.dp))
+                    if (dvrRecording != null) {
+                        com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 11.sp, horizontalPadding = 5.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
                 } else {
                     Box(modifier = Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.7f)))
                     Spacer(modifier = Modifier.width(6.dp))

@@ -565,11 +565,17 @@ fun SportsHeroBanner(
         ) {
             val scoresHidden = rememberScoresHidden()
             HeroTeam(name = event.homeTeamName, badgeUrl = event.homeTeamBadgeUrl, score = event.homeScore.takeUnless { scoresHidden })
-            Text(
-                text = statusLine(event),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (event.status == SportsEventStatus.LIVE) NuvioTheme.colors.Error else NuvioTheme.colors.TextSecondary
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = statusLine(event),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (event.status == SportsEventStatus.LIVE) NuvioTheme.colors.Error else NuvioTheme.colors.TextSecondary
+                )
+                // RCTV Cloud DVR (owner): "● REC" / "DVR" on the featured game too.
+                com.nuvio.tv.ui.components.rememberGameRecording(event)?.let { recording ->
+                    com.nuvio.tv.ui.components.DvrMark(recording, fontSize = 11.sp, horizontalPadding = 6.dp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             HeroTeam(name = event.awayTeamName, badgeUrl = event.awayTeamBadgeUrl, score = event.awayScore.takeUnless { scoresHidden })
         }
 

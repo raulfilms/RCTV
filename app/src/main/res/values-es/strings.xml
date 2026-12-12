@@ -1565,7 +1565,7 @@
     <string name="game_detail_dvr_full_game">El juego completo</string>
     <string name="game_detail_dvr_still_recording">El juego completo • todavía grabando</string>
     <string name="sports_team_recap_dvr">Resumen · DVR</string>
-    <string name="sports_dvr_mark">DVR</string>
+    <string name="dvr_mark">DVR</string>
     <string name="game_detail_show_less">Ver menos</string>
     <string name="game_detail_show_all">Ver todo (%1$d)</string>
     <string name="game_detail_player">JUGADOR</string>

@@ -44,6 +44,17 @@ class CloudDvr @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /**
+     * RCTV (owner: "que todo esté linkeado"): a profile's Library item asked for a recording already
+     * there under another id (the same game added from another screen or profile): "p<slot>:<item>"
+     * → that recording's id, to take it out again with the item.
+     */
+    private val linkPrefs = context.getSharedPreferences(LINK_PREFS, Context.MODE_PRIVATE)
+
+    /** The app's own game finder: how surely a Guide program is a game. */
+    val gameScore: DvrLinks.GameScore = DvrLinks.GameScore { program, game ->
+        runCatching { com.nuvio.tv.ui.screens.sports.SportsGameChannels.scoreFor(program, game) }.getOrDefault(0)
+    }
 
     private val _enabled = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, false))
 
@@ -70,6 +81,16 @@ class CloudDvr @Inject constructor(
                 .collect { (activated, _) ->
                     if (activated) refresh(force = true) else forgetAll()
                 }
+        }
+        // RCTV (owner: "salga en todos lados que se está grabando"): kept current for every screen
+        // (the Guide, Sports, Home...): every minute while one is coming up or being recorded, else
+        // every 5 minutes; only for an account that records.
+        scope.launch {
+            while (true) {
+                val busy = _recordings.value.any { it.status == DvrStatus.SCHEDULED || it.status == DvrStatus.RECORDING }
+                delay(if (busy) KEEP_CURRENT_BUSY_MS else KEEP_CURRENT_IDLE_MS)
+                if (_enabled.value && !access.state.value.needsActivation) runCatching { refresh() }
+            }
         }
     }
 
@@ -164,9 +185,12 @@ class CloudDvr @Inject constructor(
         )
     }
 
-    /** The Guide program's recording, when it's being recorded or recorded (it can be watched). */
+    /**
+     * The Guide program's recording, when it's being recorded or recorded (it can be watched),
+     * whichever screen it was added from ([DvrLinks]).
+     */
     fun playableRecordingFor(channel: LiveTvChannel, program: EpgProgram): DvrRecording? =
-        DvrRules.recordingForProgram(_recordings.value.filter { it.playable }, channel.id, channel.name, program.startMs)
+        DvrLinks.forProgram(_recordings.value.filter { it.playable }, channel, program, gameScore)
 
     /**
      * The Guide program's recording when it's being recorded (or about to be: the recorder starts
@@ -174,12 +198,37 @@ class CloudDvr @Inject constructor(
      * then asks Watch Live or Start from beginning first.
      */
     fun liveRecordingFor(channel: LiveTvChannel, program: EpgProgram): DvrRecording? =
-        DvrRules.recordingForProgram(
+        DvrLinks.forProgram(
             _recordings.value.filter { it.playable || it.status == DvrStatus.SCHEDULED },
-            channel.id,
-            channel.name,
-            program.startMs
+            channel,
+            program,
+            gameScore
         )
+
+    /**
+     * A game's recording (Sports, a team, a league, Home, its page), when it's being recorded or
+     * recorded, whichever screen or profile added it ([DvrLinks]).
+     */
+    fun playableRecordingForGame(game: SportsEvent): DvrRecording? =
+        DvrLinks.forGame(_recordings.value.filter { it.playable }, game, gameScore)
+
+    /** The recording a profile's Library item asked for under another id, when it did. */
+    fun linkedKeyOf(profileId: Int, itemKey: String): String? =
+        linkPrefs.getString(linkKey(profileId, itemKey), null)?.substringBefore('|')?.takeIf { it.isNotBlank() }
+
+    private fun linkKey(profileId: Int, itemKey: String) =
+        "p${profileId.coerceIn(1, ProfileManager.MAX_PROFILES)}:$itemKey"
+
+    private fun saveLink(profileId: Int, itemKey: String, recordingKey: String) {
+        val editor = linkPrefs.edit().putString(linkKey(profileId, itemKey), "$recordingKey|${System.currentTimeMillis()}")
+        // Old ones (their recordings are gone after 4 days) don't pile up.
+        val cutoff = System.currentTimeMillis() - LINK_KEEP_MS
+        linkPrefs.all.forEach { (k, v) ->
+            val savedAt = (v as? String)?.substringAfterLast('|')?.toLongOrNull() ?: return@forEach
+            if (savedAt < cutoff) editor.remove(k)
+        }
+        editor.apply()
+    }
 
     /** The Guide's event was already in the Library: asked for again (it may not be recorded yet). */
     fun requestAgain(eventKey: String) {
@@ -196,13 +245,28 @@ class CloudDvr @Inject constructor(
         }
     }
 
-    /** An event left a profile's Library: that profile no longer asks for its recording. */
+    /**
+     * An event left a profile's Library: that profile no longer asks for its recording (RCTV: nor
+     * for the one it was linked to: the same game added from another screen or profile).
+     */
     fun onLibraryEventRemoved(eventKey: String, profileId: Int) {
         guideDetails.remove(eventKey)
+        val linked = linkedKeyOf(profileId, eventKey)
+        linkPrefs.edit().remove(linkKey(profileId, eventKey)).apply()
         if (!access.isEnabled) return
         scope.launch {
-            val slot = profileId.coerceIn(1, ProfileManager.MAX_PROFILES)
-            access.dvr(JSONObject().put("action", "remove").put("slot", slot).put("event_key", eventKey))
+            val askSlot = profileId.coerceIn(1, ProfileManager.MAX_PROFILES)
+            // The same ESPN game this profile asked for under another id (linked on another TV);
+            // "mine" is the profile on now's.
+            val espnId = DvrRules.espnParts(eventKey)?.second
+            val sameGame = if (espnId != null && askSlot == slot()) {
+                _recordings.value.filter { rec -> rec.mine && rec.eventKey != eventKey && rec.espnEventId == espnId }.map { it.eventKey }
+            } else {
+                emptyList()
+            }
+            (listOf(eventKey) + listOfNotNull(linked) + sameGame).distinct().forEach { key ->
+                access.dvr(JSONObject().put("action", "remove").put("slot", askSlot).put("event_key", key))
+            }
             refresh(force = true)
         }
     }
@@ -210,10 +274,34 @@ class CloudDvr @Inject constructor(
     private suspend fun request(info: DvrEventInfo, profileId: Int) {
         if (!access.isEnabled) return
         if (!DvrRules.recordable(info, System.currentTimeMillis())) return
+        // RCTV (owner: "que todo esté linkeado"): the same game, news or show already recorded (or set
+        // to record) for the account, added from another screen or profile: this profile asks for that
+        // one, never a second recording of the same thing (two IPTV connections for one game).
+        refresh()
+        val existing = DvrLinks.sameEvent(_recordings.value, info, gameScore)
+        val asked = if (existing != null && existing.eventKey != info.eventKey) {
+            saveLink(profileId, info.eventKey, existing.eventKey)
+            // The recording already there keeps its channel; this one's names go along as others,
+            // and it covers both of their times.
+            info.copy(
+                eventKey = existing.eventKey,
+                title = existing.title.ifBlank { info.title },
+                channelName = existing.channelName.ifBlank { info.channelName },
+                channelNames = (existing.channelNames + info.channelName + info.channelNames)
+                    .filter { it.isNotBlank() && it != existing.channelName }
+                    .distinct()
+                    .take(10),
+                epgChannelId = existing.epgChannelId ?: info.epgChannelId,
+                startMs = minOf(existing.startMs, info.startMs),
+                endMs = maxOf(existing.endMs, info.endMs)
+            )
+        } else {
+            info
+        }
         val body = JSONObject()
             .put("action", "add")
             .put("slot", profileId.coerceIn(1, ProfileManager.MAX_PROFILES))
-            .put("recording", DvrRules.requestJson(info))
+            .put("recording", DvrRules.requestJson(asked))
         val (status, _) = access.dvr(body) ?: return
         when (status) {
             200 -> refresh(force = true)
@@ -269,6 +357,10 @@ class CloudDvr @Inject constructor(
         /** The player's content type for a recording (no IPTV connection, its own progress). */
         const val PLAYER_CONTENT_TYPE = "dvr"
         private const val PREFS = "rctv_cloud_dvr"
+        private const val LINK_PREFS = "rctv_cloud_dvr_links"
+        private const val KEEP_CURRENT_BUSY_MS = 60_000L
+        private const val KEEP_CURRENT_IDLE_MS = 5L * 60 * 1000
+        private const val LINK_KEEP_MS = 14L * 24 * 60 * 60 * 1000
         private const val KEY_ENABLED = "enabled"
         private const val MIN_REFRESH_MS = 15_000L
     }

@@ -113,7 +113,8 @@ class GameDetailViewModel @Inject constructor(
         // RCTV Cloud DVR (owner): the game's recording, while it's being recorded and once recorded.
         viewModelScope.launch {
             cloudDvr.recordings.collect { recordings ->
-                val recording = recordings.firstOrNull { it.eventKey == event.id && it.playable }
+                // RCTV (owner: "que todo esté linkeado"): whichever screen or profile added it.
+                val recording = com.nuvio.tv.data.dvr.DvrLinks.forGame(recordings.filter { it.playable }, event, cloudDvr.gameScore)
                 _uiState.update { it.copy(dvrRecording = recording) }
             }
         }

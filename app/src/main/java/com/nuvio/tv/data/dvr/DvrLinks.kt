@@ -1,0 +1,224 @@
+package com.nuvio.tv.data.dvr
+
+import com.nuvio.tv.domain.model.EpgProgram
+import com.nuvio.tv.domain.model.LiveTvChannel
+import com.nuvio.tv.domain.model.SportsEvent
+import com.nuvio.tv.domain.model.SportsEventStatus
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * RCTV Cloud DVR (owner: "que todo esté linkeado… si se está grabando el juego, salga en todos
+ * lados"): which recording a game or a Guide program is, wherever it shows (the Guide, a channel's
+ * page, Sports, a team, a league, Home, the Library), whichever screen it was added from.
+ *
+ * A game is its recording when it's the same Library id, the same ESPN game, or (a game added from
+ * the Guide that ESPN didn't know) its teams at its time. A Guide program is a recording when it's
+ * the same Guide id, the same channel at the same time, or (a game) the same teams at the game's time
+ * on any channel showing it.
+ */
+object DvrLinks {
+
+    /** How surely a Guide program is a game (0: it isn't): the app's own game finder. */
+    fun interface GameScore {
+        fun of(program: EpgProgram, game: SportsEvent): Int
+    }
+
+    /** The same airing, give or take (a Guide that starts it a few minutes off). */
+    private const val SAME_AIRING_MS = 10L * 60 * 1000
+    private const val GUIDE_PREFIX = "guide:"
+
+    /** Words that aren't a team's own name ("Manchester United": "united" isn't Manchester's). */
+    private val NOT_A_NICKNAME = setOf(
+        "united", "city", "club", "town", "county", "athletic", "athletico", "rovers", "wanderers", "albion",
+        "fc", "sc", "cf", "afc", "team", "state", "university", "college", "real", "sporting", "inter"
+    )
+
+    // ------------------------------------------------------------------ a game
+
+    /** [game]'s recording among [recordings] (the first that's it, in their order), or null. */
+    fun forGame(recordings: List<DvrRecording>, game: SportsEvent, score: GameScore): DvrRecording? {
+        recordings.firstOrNull { it.eventKey == game.id }?.let { return it }
+        val espn = DvrRules.espnParts(game.id)
+        if (espn != null) {
+            recordings.firstOrNull { rec ->
+                rec.espnEventId == espn.second && (rec.espnLeague == null || rec.espnLeague == espn.first)
+            }?.let { return it }
+            recordings.firstOrNull { rec -> DvrRules.espnParts(rec.eventKey) == espn }?.let { return it }
+        }
+        // A game added from the Guide that ESPN didn't know: its teams in its title, at its time.
+        return recordings.firstOrNull { rec ->
+            rec.kind == DvrRules.KIND_SPORTS && rec.espnEventId == null && DvrRules.espnParts(rec.eventKey) == null &&
+                score.of(programOf(rec), game) > 0
+        }
+    }
+
+    // ------------------------------------------------------------------ a Guide program
+
+    /** The Guide program's recording among [recordings] (its own first), or null. */
+    fun forProgram(
+        recordings: List<DvrRecording>,
+        channel: LiveTvChannel,
+        program: EpgProgram,
+        score: GameScore
+    ): DvrRecording? {
+        val channelIds = listOfNotNull(channel.id, channel.versionOf).filter { it.isNotBlank() }.distinct()
+        // Its own: "guide:<channel>:<start>".
+        recordings.firstOrNull { rec -> channelIds.any { rec.eventKey == "$GUIDE_PREFIX$it:${program.startMs}" } }?.let { return it }
+        // The same channel at the same time.
+        recordings.firstOrNull { rec ->
+            sameChannel(rec, channel, channelIds) && sameTime(rec, program)
+        }?.let { return it }
+        // A game: its teams in the program, at the game's time (any channel showing it).
+        return recordings.firstOrNull { rec ->
+            val game = gameOf(rec) ?: return@firstOrNull false
+            overlap(program.startMs, program.endMs, rec.startMs, endOf(rec)) > 0 && score.of(program, game) > 0
+        }
+    }
+
+    /** It was asked for from this channel (its Guide id), its guide, or a name it goes by. */
+    fun sameChannel(rec: DvrRecording, channel: LiveTvChannel, channelIds: List<String> = listOfNotNull(channel.id, channel.versionOf)): Boolean {
+        val guideChannel = guideChannelIdOf(rec.eventKey)
+        if (guideChannel != null && guideChannel in channelIds) return true
+        val epg = channel.epgChannelId?.takeIf { it.isNotBlank() }
+        if (epg != null && rec.epgChannelId == epg) return true
+        val name = DvrRules.plain(channel.name)
+        if (name.isEmpty()) return false
+        return namesOf(rec).any { it == name }
+    }
+
+    /** The same airing: starting within minutes, or most of both of them together. */
+    fun sameTime(rec: DvrRecording, program: EpgProgram): Boolean {
+        if (abs(rec.startMs - program.startMs) <= SAME_AIRING_MS) return true
+        val together = overlap(program.startMs, program.endMs, rec.startMs, endOf(rec))
+        val programLength = (program.endMs - program.startMs).coerceAtLeast(1L)
+        val recordingLength = (endOf(rec) - rec.startMs).coerceAtLeast(1L)
+        return together * 2 >= programLength && together * 2 >= recordingLength
+    }
+
+    // ------------------------------------------------------------------ adding: no second recording
+
+    /**
+     * An event being added that's already recorded (or set to record) for the account, from another
+     * screen or profile: [info] asks for that recording instead of a second one of the same thing.
+     */
+    fun sameEvent(recordings: List<DvrRecording>, info: DvrEventInfo, score: GameScore): DvrRecording? {
+        val live = recordings.filter { it.status != DvrStatus.FAILED }
+        live.firstOrNull { it.eventKey == info.eventKey }?.let { return it }
+        if (info.kind == DvrRules.KIND_SPORTS) {
+            val espnId = info.espnEventId?.takeIf { it.isNotBlank() }
+            if (espnId != null) {
+                live.firstOrNull { rec ->
+                    (rec.espnEventId == espnId && (rec.espnLeague == null || info.espnLeague.isNullOrBlank() || rec.espnLeague == info.espnLeague)) ||
+                        DvrRules.espnParts(rec.eventKey)?.second == espnId
+                }?.let { return it }
+            }
+            val asGame = gameOf(info)
+            if (asGame != null) {
+                live.firstOrNull { rec ->
+                    rec.kind == DvrRules.KIND_SPORTS && score.of(programOf(rec), asGame) > 0
+                }?.let { return it }
+            }
+        }
+        // The same channel at the same time (a game: only another game).
+        val channel = infoChannel(info)
+        val program = infoProgram(info)
+        return live.firstOrNull { rec ->
+            (rec.kind == DvrRules.KIND_SPORTS) == (info.kind == DvrRules.KIND_SPORTS) &&
+                sameChannel(rec, channel) && sameTime(rec, program)
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** "guide:<channel id>:<start>" → the channel id. */
+    fun guideChannelIdOf(eventKey: String): String? =
+        eventKey.takeIf { it.startsWith(GUIDE_PREFIX) }?.removePrefix(GUIDE_PREFIX)?.substringBeforeLast(':')?.takeIf { it.isNotBlank() }
+
+    /** When it ends (or really ended: a game that ran long). */
+    fun endOf(rec: DvrRecording): Long = max(rec.endMs, rec.endedAtMs ?: 0L)
+
+    private fun namesOf(rec: DvrRecording): List<String> =
+        (listOf(rec.channelName) + rec.channelNames + listOfNotNull(rec.channelUsed))
+            .map { DvrRules.plain(it) }
+            .filter { it.isNotEmpty() }
+
+    private fun overlap(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Long =
+        (min(aEnd, bEnd) - max(aStart, bStart)).coerceAtLeast(0L)
+
+    /** A recording as a Guide program (its title and time), to ask the game finder. */
+    fun programOf(rec: DvrRecording): EpgProgram = EpgProgram(
+        channelId = "",
+        title = rec.title,
+        subtitle = rec.subtitle.takeIf { it.isNotBlank() },
+        startMs = rec.startMs,
+        endMs = endOf(rec),
+        isLive = true
+    )
+
+    /** A recorded game (its teams known) as a game, to ask the game finder. */
+    fun gameOf(rec: DvrRecording): SportsEvent? {
+        if (rec.kind != DvrRules.KIND_SPORTS || rec.teams.size < 2) return null
+        return game(
+            id = rec.eventKey,
+            name = rec.title,
+            home = rec.teams[0],
+            away = rec.teams[1],
+            league = rec.espnLeague,
+            startMs = rec.startMs,
+            recorded = rec.status == DvrStatus.RECORDED
+        )
+    }
+
+    private fun gameOf(info: DvrEventInfo): SportsEvent? {
+        if (info.kind != DvrRules.KIND_SPORTS || info.teams.size < 2) return null
+        return game(info.eventKey, info.title, info.teams[0], info.teams[1], info.espnLeague, info.startMs, recorded = false)
+    }
+
+    private fun game(id: String, name: String, home: String, away: String, league: String?, startMs: Long, recorded: Boolean): SportsEvent =
+        SportsEvent(
+            id = id,
+            name = name,
+            sportName = null,
+            leagueId = league?.takeIf { it.isNotBlank() }?.replace('/', ':'),
+            leagueName = null,
+            homeTeamId = null,
+            homeTeamName = home,
+            homeTeamBadgeUrl = null,
+            awayTeamId = null,
+            awayTeamName = away,
+            awayTeamBadgeUrl = null,
+            homeScore = null,
+            awayScore = null,
+            startTimeMs = startMs,
+            venue = null,
+            status = if (recorded) SportsEventStatus.FINISHED else SportsEventStatus.LIVE,
+            homeTeamAliases = nicknameOf(home),
+            awayTeamAliases = nicknameOf(away)
+        )
+
+    /** "New Orleans Saints" → "Saints" (a team's own word, not "United" or "City"). */
+    fun nicknameOf(team: String): List<String> {
+        val words = team.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.size < 2) return emptyList()
+        val last = words.last()
+        val plainLast = DvrRules.plain(last)
+        if (plainLast.length < 4 || plainLast in NOT_A_NICKNAME) return emptyList()
+        return listOf(last)
+    }
+
+    private fun infoChannel(info: DvrEventInfo): LiveTvChannel = LiveTvChannel(
+        id = info.channelKey.orEmpty(),
+        name = info.channelName,
+        streamUrl = "",
+        epgChannelId = info.epgChannelId
+    )
+
+    private fun infoProgram(info: DvrEventInfo): EpgProgram = EpgProgram(
+        channelId = "",
+        title = info.title,
+        startMs = info.startMs,
+        endMs = info.endMs
+    )
+}

@@ -1139,6 +1139,11 @@ fun rememberSportsGameOpener(
      * ([com.nuvio.tv.ui.screens.player.GameOpening]); false inside the player (it has its picture).
      */
     showTeams: Boolean = true,
+    /**
+     * RCTV Cloud DVR (owner): opens a route (a recording's player). Given, a live game being
+     * recorded asks "Watch Live" or "Start from beginning" first; null (inside the player): live.
+     */
+    onOpenRoute: ((String) -> Unit)? = null,
     viewModel: SportsWatchViewModel = hiltViewModel()
 ): (SportsEvent) -> Unit {
     val context = LocalContext.current
@@ -1147,7 +1152,7 @@ fun rememberSportsGameOpener(
     val play by rememberUpdatedState(onPlayChannel)
     val playStream by rememberUpdatedState(onPlayStream)
     val busy = remember { booleanArrayOf(false) }
-    return remember(viewModel, scope, context, showTeams) {
+    val openLive: (SportsEvent) -> Unit = remember(viewModel, scope, context, showTeams) {
         { event: SportsEvent ->
             val now = System.currentTimeMillis()
             // Its time not set but its day: played if a channel has it on, else its page.
@@ -1234,6 +1239,51 @@ fun rememberSportsGameOpener(
                     lookup?.invokeOnCompletion { com.nuvio.tv.ui.screens.player.GameOpening.hideIfStillLooking(teams) }
                 }
             }
+        }
+    }
+
+    // RCTV Cloud DVR (owner: "si se está grabando el juego… con todas las opciones"): a live game
+    // being recorded (from any screen, any profile) asks "Watch Live" or "Start from beginning".
+    val openRoute by rememberUpdatedState(onOpenRoute)
+    val dvr = com.nuvio.tv.ui.components.rememberCloudDvr()
+    val dvrChoice = remember { androidx.compose.runtime.mutableStateOf<Pair<SportsEvent, com.nuvio.tv.data.dvr.DvrRecording>?>(null) }
+    dvrChoice.value?.let { (event, recording) ->
+        com.nuvio.tv.ui.components.DvrChoiceDialog(
+            title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
+            subtitle = listOfNotNull(
+                androidx.compose.ui.res.stringResource(R.string.library_dvr_recording_now),
+                recording.channelName.takeIf { it.isNotBlank() }
+            ).joinToString(" · "),
+            firstLabel = androidx.compose.ui.res.stringResource(R.string.livetv_watch_live_btn),
+            onFirst = {
+                dvrChoice.value = null
+                openLive(event)
+            },
+            secondLabel = androidx.compose.ui.res.stringResource(R.string.dvr_start_from_beginning),
+            onSecond = {
+                dvrChoice.value = null
+                scope.launch {
+                    val url = dvr.playUrl(recording)
+                    val route = openRoute
+                    if (url == null || route == null) {
+                        Toast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
+                    } else {
+                        route(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = true))
+                    }
+                }
+            },
+            onDismiss = { dvrChoice.value = null }
+        )
+    }
+    return remember(openLive, dvr) {
+        { event: SportsEvent ->
+            val now = System.currentTimeMillis()
+            val recording = if (openRoute != null && (event.isLiveAt(now) || event.mayBeOnNow(now))) {
+                dvr.playableRecordingForGame(event)?.takeIf { it.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING }
+            } else {
+                null
+            }
+            if (recording != null) dvrChoice.value = event to recording else openLive(event)
         }
     }
 }

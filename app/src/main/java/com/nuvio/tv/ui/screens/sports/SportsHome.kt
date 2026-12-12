@@ -339,12 +339,18 @@ internal fun SportsHeroCarousel(
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = sportsGameStatus(event),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = sportsGameStatus(event),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                // RCTV Cloud DVR (owner): "● REC" / "DVR" on the banner's game too.
+                com.nuvio.tv.ui.components.rememberGameRecording(event)?.let { recording ->
+                    com.nuvio.tv.ui.components.DvrMark(recording, fontSize = 12.sp, horizontalPadding = 6.dp, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val inLibrary = event.id in libraryEventIds
@@ -598,8 +604,8 @@ internal fun SportsGameCard(
     val homeColor = sportsTeamColor(event.homeTeamColor, event.homeTeamId ?: event.homeTeamName)
     val awayColor = sportsTeamColor(event.awayTeamColor, event.awayTeamId ?: event.awayTeamName)
     val status = sportsGameStatus(event)
-    // RCTV Cloud DVR (owner): a game that's over and recorded gets the DVR mark.
-    val recorded = rememberGameRecorded(event.id) && event.status == SportsEventStatus.FINISHED
+    // RCTV Cloud DVR (owner): "● REC" while it's being recorded, "DVR" once it's recorded.
+    val dvrRecording = com.nuvio.tv.ui.components.rememberGameRecording(event)
     Column(modifier = Modifier.width(SportsGameCardWidth)) {
         HomeCard(
             onClick = onClick,
@@ -675,7 +681,12 @@ internal fun SportsGameCard(
                         .padding(8.dp)
                 ) {
                     when (event.status) {
-                        SportsEventStatus.LIVE -> SportsLiveBadge()
+                        SportsEventStatus.LIVE -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            SportsLiveBadge()
+                            if (dvrRecording != null) {
+                                com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 10.sp, horizontalPadding = 5.dp, modifier = Modifier.padding(start = 4.dp))
+                            }
+                        }
                         else -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = status,
@@ -688,8 +699,8 @@ internal fun SportsGameCard(
                                     .background(Color.Black.copy(alpha = 0.45f))
                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                             )
-                            if (recorded) {
-                                DvrMark(fontSize = 10.sp, horizontalPadding = 5.dp, modifier = Modifier.padding(start = 4.dp))
+                            if (dvrRecording != null) {
+                                com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 10.sp, horizontalPadding = 5.dp, modifier = Modifier.padding(start = 4.dp))
                             }
                         }
                     }

@@ -211,6 +211,10 @@ internal fun LeagueHero(
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (live) LivePill(stringResource(R.string.league_live_now).uppercase(), big = true)
+                // RCTV Cloud DVR (owner): "● REC" / "DVR" on the game of the week too.
+                com.nuvio.tv.ui.components.rememberGameRecording(event)?.let { recording ->
+                    com.nuvio.tv.ui.components.DvrMark(recording, fontSize = 11.sp, horizontalPadding = 6.dp)
+                }
                 val score = if (!scoresHidden && event.awayScore != null && event.homeScore != null && event.status != SportsEventStatus.UPCOMING) {
                     "${event.awayScore} – ${event.homeScore}"
                 } else null
@@ -559,6 +563,8 @@ private fun WatchChip(text: String) {
 @Composable
 internal fun LeagueLiveGameTile(event: SportsEvent, onClick: () -> Unit, onLongPress: () -> Unit) {
     val scoresHidden = rememberScoresHidden()
+    // RCTV Cloud DVR (owner): "● REC" while it's being recorded.
+    val dvrRecording = com.nuvio.tv.ui.components.rememberGameRecording(event)
     LeagueTile(width = 175.dp, height = 56.dp, onClick = onClick, onLongPress = onLongPress) {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxWidth().height(2.dp)) {
@@ -569,6 +575,9 @@ internal fun LeagueLiveGameTile(event: SportsEvent, onClick: () -> Unit, onLongP
                 Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.weight(1f).fillMaxHeight()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         LivePill(stringResource(R.string.sports_live).uppercase())
+                        if (dvrRecording != null) {
+                            com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 7.sp, horizontalPadding = 3.dp)
+                        }
                         Text(
                             text = statusLine(event),
                             style = TextStyle(fontSize = 8.sp, fontWeight = FontWeight.Medium),
@@ -620,8 +629,8 @@ private fun ScoreText(score: Int?, short: String) {
 @Composable
 internal fun LeagueScheduleTile(event: SportsEvent, onClick: () -> Unit, onLongPress: () -> Unit) {
     val scoresHidden = rememberScoresHidden()
-    // RCTV Cloud DVR (owner): a game that's over and recorded gets the DVR mark.
-    val recorded = rememberGameRecorded(event.id) && event.status == SportsEventStatus.FINISHED
+    // RCTV Cloud DVR (owner): "● REC" while it's being recorded, "DVR" once it's recorded.
+    val dvrRecording = com.nuvio.tv.ui.components.rememberGameRecording(event)
     LeagueTile(width = 140.dp, height = 50.dp, onClick = onClick, onLongPress = onLongPress) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,
@@ -644,8 +653,8 @@ internal fun LeagueScheduleTile(event: SportsEvent, onClick: () -> Unit, onLongP
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (recorded) {
-                    DvrMark(fontSize = 7.sp, horizontalPadding = 3.dp, modifier = Modifier.padding(start = 3.dp))
+                if (dvrRecording != null) {
+                    com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 7.sp, horizontalPadding = 3.dp, modifier = Modifier.padding(start = 3.dp))
                 }
                 event.broadcast?.let {
                     Text(

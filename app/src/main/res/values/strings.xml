@@ -4304,7 +4304,7 @@
     <string name="game_detail_dvr_full_game">The full game</string>
     <string name="game_detail_dvr_still_recording">The full game • still recording</string>
     <string name="sports_team_recap_dvr">Recap · DVR</string>
-    <string name="sports_dvr_mark">DVR</string>
+    <string name="dvr_mark">DVR</string>
     <string name="game_detail_show_less">Show less</string>
     <string name="game_detail_show_all">Show all (%1$d)</string>
     <string name="game_detail_player">PLAYER</string>

@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -1006,6 +1007,10 @@ private fun GuideRow(
                 }
         ) {
             val visible = programs.filter { it.endMs > viewStartMs && it.startMs < viewEndMs }
+            // RCTV Cloud DVR (owner: "salga en todos lados que se está grabando"): each program's
+            // recording, whichever screen or profile added it.
+            val dvr = com.nuvio.tv.ui.components.rememberCloudDvr()
+            val dvrRecordings = com.nuvio.tv.ui.components.rememberPlayableRecordings(refresh = false)
             if (visible.isEmpty()) {
                 GuideBlock(
                     title = noInfoLabel,
@@ -1024,6 +1029,10 @@ private fun GuideRow(
                     androidx.compose.runtime.key(program.startMs) {
                         // Worked out once per program, not each time the guide slides.
                         val title = remember(program.title) { cleanProgramTitle(program.title) }
+                        val dvrRecording = remember(dvrRecordings, channel.id, program.startMs, program.title) {
+                            if (dvrRecordings.isEmpty()) null
+                            else com.nuvio.tv.data.dvr.DvrLinks.forProgram(dvrRecordings, channel, program, dvr.gameScore)
+                        }
                         val left = maxOf(program.startMs, viewStartMs)
                         val right = minOf(program.endMs, viewEndMs)
                         val x = MinuteWidth * ((left - viewStartMs) / MINUTE_MS.toFloat())
@@ -1036,6 +1045,7 @@ private fun GuideRow(
                             isAiring = program.isAiringAt(nowMs),
                             isLive = program.isLive,
                             liveLabel = liveLabel,
+                            dvrRecording = dvrRecording,
                             compact = width < 64.dp,
                             focusRequester = requesterFor(blockKey(channel, program)),
                             onFocused = { onBlockFocused(program) },
@@ -1062,6 +1072,8 @@ private fun GuideBlock(
     isAiring: Boolean,
     isLive: Boolean,
     liveLabel: String,
+    /** RCTV Cloud DVR: its recording: "● REC" while it's recorded, "DVR" once it's recorded. */
+    dvrRecording: com.nuvio.tv.data.dvr.DvrRecording? = null,
     compact: Boolean,
     focusRequester: FocusRequester,
     onFocused: () -> Unit,
@@ -1120,6 +1132,10 @@ private fun GuideBlock(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (dvrRecording != null && !compact) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 11.sp, horizontalPadding = 6.dp)
+                }
                 if (isLive && isAiring && !compact) {
                     Spacer(modifier = Modifier.width(6.dp))
                     LiveBadge(text = liveLabel)
