@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsBasketball
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.focusable
@@ -164,6 +166,14 @@ fun GameDetailScreen(
                     icon = if (uiState.isInLibrary) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
                     onClick = viewModel::toggleLibrary
                 )
+                // RCTV Cloud DVR (owner): ★ PRIORITY, recorded with a backup version beside it.
+                rememberGamePriority(event, uiState.isInLibrary, viewModel::toggleLibrary)?.let { priority ->
+                    GlassPillButton(
+                        label = com.nuvio.tv.ui.components.dvrPriorityLabel(priority),
+                        icon = if (priority.on) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        onClick = priority.toggle
+                    )
+                }
                 event.homeTeamId?.let { homeTeamId ->
                     val isFavorite = uiState.favoriteTeamIds.hasTeam(event.leagueId, homeTeamId)
                     GlassPillButton(

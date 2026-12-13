@@ -2056,4 +2056,16 @@
     <string name="licenses_attributions_theintrodb_body">RCTV utiliza la API de TheIntroDB para marcas de tiempo de intros proporcionadas por la comunidad y utilizadas por los controles de omisión. RCTV no está afiliado ni respaldado por TheIntroDB.</string>
     <string name="licenses_attributions_skipdb_title">SkipDB</string>
     <string name="licenses_attributions_skipdb_body">RCTV utiliza la API de SkipDB para marcas de tiempo de intros proporcionadas por la comunidad y utilizadas por los controles de omisión. Los datos de SkipDB están disponibles bajo la Open Database License (ODbL 1.0). RCTV no está afiliado ni respaldado por SkipDB.</string>
+    <!-- RCTV Cloud DVR: ★ PRIORITY (a backup version records beside the main one) -->
+    <string name="dvr_priority_mark">★ PRIORIDAD</string>
+    <string name="dvr_priority_button">Dar prioridad</string>
+    <string name="dvr_priority_button_on">Con prioridad</string>
+    <string name="dvr_priority_conflict_title">¿Grabar %1$s con prioridad?</string>
+    <string name="dvr_priority_conflict_subtitle">Ya hay 2 grabaciones con prioridad a esa hora. Quítasela a una de estas:</string>
+    <string name="dvr_priority_holder">%1$s · %2$s</string>
+    <string name="dvr_priority_no_thanks">No, gracias (grabar normal)</string>
+    <string name="dvr_priority_on">★ Grabando con prioridad: también se graba una versión de respaldo</string>
+    <string name="dvr_priority_off">Se quitó la prioridad</string>
+    <string name="dvr_priority_failed">No se pudo cambiar la prioridad. Inténtalo otra vez.</string>
+    <string name="dvr_priority_not_recording">Esto todavía no se está grabando. Inténtalo en un momento.</string>
 </resources>

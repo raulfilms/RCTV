@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.runtime.Composable
@@ -246,6 +248,15 @@ internal fun LeagueHero(
                     primary = false,
                     onClick = { onToggleLibrary(event) }
                 )
+                // RCTV Cloud DVR (owner): ★ PRIORITY, recorded with a backup version beside it.
+                rememberGamePriority(event, saved) { onToggleLibrary(event) }?.let { priority ->
+                    HeroButton(
+                        label = com.nuvio.tv.ui.components.dvrPriorityLabel(priority).uppercase(),
+                        icon = if (priority.on) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        primary = false,
+                        onClick = priority.toggle
+                    )
+                }
             }
         }
         if (events.size > 1) {

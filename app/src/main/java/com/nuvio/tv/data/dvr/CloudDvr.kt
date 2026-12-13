@@ -340,6 +340,84 @@ class CloudDvr @Inject constructor(
         )
     }
 
+    // ------------------------------------------------------------------ ★ PRIORITY
+
+    /**
+     * The account's recording of an event that's still to record or recording (the one ★ PRIORITY
+     * goes on): by its Library id, the one this profile's id was linked to, or the same game or
+     * program added from another screen or profile.
+     */
+    fun activeRecordingFor(
+        eventKey: String,
+        game: SportsEvent? = null,
+        channel: LiveTvChannel? = null,
+        program: EpgProgram? = null
+    ): DvrRecording? {
+        val active = _recordings.value.filter { it.status == DvrStatus.SCHEDULED || it.status == DvrStatus.RECORDING }
+        if (active.isEmpty()) return null
+        active.firstOrNull { it.eventKey == eventKey }?.let { return it }
+        linkedKeyOf(slot(), eventKey)?.let { key -> active.firstOrNull { it.eventKey == key } }?.let { return it }
+        if (game != null) DvrLinks.forGame(active, game, gameScore)?.let { return it }
+        if (channel != null && program != null) DvrLinks.forProgram(active, channel, program, gameScore)?.let { return it }
+        return null
+    }
+
+    /**
+     * ★ PRIORITY on or off for an event's recording. Just added to the Library, its recording may not
+     * be there yet: asked again for a few seconds. [replaceId]: the recording that gives its priority
+     * to this one (one of the two a [DvrPriorityResult.Conflict] named).
+     */
+    suspend fun setPriority(
+        eventKey: String,
+        on: Boolean,
+        replaceId: String? = null,
+        game: SportsEvent? = null,
+        channel: LiveTvChannel? = null,
+        program: EpgProgram? = null
+    ): DvrPriorityResult {
+        if (!access.isEnabled || !_enabled.value) return DvrPriorityResult.Failed
+        repeat(PRIORITY_TRIES) { attempt ->
+            if (attempt > 0) delay(PRIORITY_RETRY_MS)
+            if (attempt > 0 || activeRecordingFor(eventKey, game, channel, program) == null) refresh(force = true)
+            val key = activeRecordingFor(eventKey, game, channel, program)?.eventKey ?: eventKey
+            val body = JSONObject()
+                .put("action", "priority")
+                .put("slot", slot())
+                .put("event_key", key)
+                .put("on", on)
+            if (replaceId != null) body.put("replace", replaceId)
+            val (status, text) = access.dvr(body) ?: return DvrPriorityResult.Failed
+            if (status == 403) {
+                setEnabled(false)
+                return DvrPriorityResult.Failed
+            }
+            if (status != 200) return DvrPriorityResult.Failed
+            val answer = runCatching { JSONObject(text.orEmpty()) }.getOrNull() ?: return DvrPriorityResult.Failed
+            when (answer.optString("status")) {
+                "OK" -> {
+                    refresh(force = true)
+                    return DvrPriorityResult.Done(answer.optBoolean("priority", on))
+                }
+                "CONFLICT" -> {
+                    val list = answer.optJSONArray("recordings")
+                    val holders = (0 until (list?.length() ?: 0)).mapNotNull { i ->
+                        val o = list?.optJSONObject(i) ?: return@mapNotNull null
+                        val id = o.optString("id")
+                        if (id.isBlank()) null else DvrPriorityHolder(
+                            id = id,
+                            title = o.optString("title").ifBlank { o.optString("event_key") },
+                            channelName = o.optString("channel_name")
+                        )
+                    }
+                    return DvrPriorityResult.Conflict(holders)
+                }
+                "NOT_FOUND" -> Unit // just added: its recording comes in a moment
+                else -> return DvrPriorityResult.Failed
+            }
+        }
+        return DvrPriorityResult.NotRecording
+    }
+
     // ------------------------------------------------------------------ watching
 
     /** The recording's playlist for the player (a few hours' permission), or null. */
@@ -363,5 +441,21 @@ class CloudDvr @Inject constructor(
         private const val LINK_KEEP_MS = 14L * 24 * 60 * 60 * 1000
         private const val KEY_ENABLED = "enabled"
         private const val MIN_REFRESH_MS = 15_000L
+        private const val PRIORITY_TRIES = 8
+        private const val PRIORITY_RETRY_MS = 1_500L
     }
+}
+
+/** RCTV Cloud DVR ★ PRIORITY: a recording that already has it (named when a third one asks). */
+data class DvrPriorityHolder(val id: String, val title: String, val channelName: String)
+
+/** RCTV Cloud DVR ★ PRIORITY: what the website answered. */
+sealed class DvrPriorityResult {
+    /** Done: [on] is how it is now. */
+    data class Done(val on: Boolean) : DvrPriorityResult()
+    /** 2 recordings at that time already have it: one has to give it up (or "No thanks"). */
+    data class Conflict(val holders: List<DvrPriorityHolder>) : DvrPriorityResult()
+    /** The event isn't being recorded (nor set to record). */
+    object NotRecording : DvrPriorityResult()
+    object Failed : DvrPriorityResult()
 }

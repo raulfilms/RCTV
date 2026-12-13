@@ -60,7 +60,9 @@ data class DvrRecording(
     /** When it really ended (a game that ran long ends after [endMs]). */
     val endedAtMs: Long? = null,
     /** When the recorder really started it (5 minutes before [startMs], or later when asked late). */
-    val startedAtMs: Long? = null
+    val startedAtMs: Long? = null,
+    /** ★ PRIORITY: recorded with a backup version beside it (at most 2 at a time per account). */
+    val priority: Boolean = false
 ) {
     /** It can be watched: being recorded (from the start) or recorded. */
     val playable: Boolean get() = status == DvrStatus.RECORDING || status == DvrStatus.RECORDED
@@ -298,7 +300,8 @@ object DvrRules {
                 espnLeague = o.optString("espn_league").takeIf { it.isNotBlank() },
                 teams = texts(o.optJSONArray("teams")),
                 endedAtMs = time(o.opt("ended_at")),
-                startedAtMs = time(o.opt("started_at"))
+                startedAtMs = time(o.opt("started_at")),
+                priority = o.optBoolean("priority", false)
             )
         }
         return limit to out

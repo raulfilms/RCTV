@@ -4756,4 +4756,16 @@
     <string name="dvr_start_from_beginning">Start from beginning</string>
     <string name="dvr_play_failed">The recording couldn\'t be opened. Try again in a moment.</string>
     <string name="player_mpv_unavailable">The second player can\'t start on this TV right now. Closing and opening the app again usually fixes it.</string>
+    <!-- RCTV Cloud DVR: ★ PRIORITY (a backup version records beside the main one) -->
+    <string name="dvr_priority_mark">★ PRIORITY</string>
+    <string name="dvr_priority_button">Prioritize</string>
+    <string name="dvr_priority_button_on">Priority on</string>
+    <string name="dvr_priority_conflict_title">Record %1$s with priority?</string>
+    <string name="dvr_priority_conflict_subtitle">2 recordings already have priority at that time. Take it away from one of them:</string>
+    <string name="dvr_priority_holder">%1$s · %2$s</string>
+    <string name="dvr_priority_no_thanks">No thanks (record it normally)</string>
+    <string name="dvr_priority_on">★ Recording with priority: a backup version records too</string>
+    <string name="dvr_priority_off">Priority taken off</string>
+    <string name="dvr_priority_failed">Couldn\'t change the priority. Try again.</string>
+    <string name="dvr_priority_not_recording">This isn\'t set to record yet. Try again in a moment.</string>
 </resources>

@@ -1618,6 +1618,10 @@ open class MainActivity : ComponentActivity() {
                             // RCTV (owner): a live game's two teams while its channel is found.
                             com.nuvio.tv.ui.screens.player.GameOpeningHost()
 
+                            // RCTV Cloud DVR (owner): a third ★ PRIORITY asks, in the middle of any
+                            // screen, which of the 2 that have it gives it up.
+                            com.nuvio.tv.ui.components.DvrPriorityDialogHost()
+
                             // RCTV (owner): the bug report's list, over any screen, when the bug button opens it.
                             val bugReportOpen by bugReports.isOpen.collectAsState()
                             if (bugReportOpen) {

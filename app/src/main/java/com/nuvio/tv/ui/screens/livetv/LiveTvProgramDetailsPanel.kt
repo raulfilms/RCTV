@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -239,6 +241,26 @@ private fun ProgramDetailsOverlayContent(
             } else {
                 null
             }
+            // RCTV Cloud DVR (owner): ★ PRIORITY beside "Add to Library" for an event (a game, the news,
+            // a show TMDB doesn't have) that isn't over: recorded with a backup version beside it.
+            val priority = com.nuvio.tv.ui.components.rememberDvrPriority(
+                eventKey = tmdb.game?.id ?: LiveEventLibrary.programEventId(channel, program),
+                title = tmdb.game?.name?.takeIf { it.isNotBlank() } ?: program.title,
+                recordable = program.endMs > nowMs && match == null && !tmdb.isLoading,
+                inLibrary = tmdb.inLibrary,
+                addToLibrary = onAddToLibrary,
+                game = tmdb.game,
+                channel = channel,
+                program = program
+            )
+            val priorityAction = priority?.let {
+                DetailsAction(
+                    if (it.on) Icons.Default.Star else Icons.Default.StarBorder,
+                    com.nuvio.tv.ui.components.dvrPriorityLabel(it),
+                    it.toggle,
+                    enabled = !it.busy
+                )
+            }
             val actions = buildList {
                 // RCTV Cloud DVR (owner, like YouTube TV): "Start from beginning" or "Watch Live".
                 if (recordingAction != null) {
@@ -291,6 +313,7 @@ private fun ProgramDetailsOverlayContent(
                                 DetailsAction(Icons.Default.Add, stringResource(R.string.hero_add_to_library), onAddToLibrary, enabled = !tmdb.isAdding)
                             }
                         )
+                        priorityAction?.let { add(it) }
                         add(DetailsAction(Icons.Default.Close, stringResource(R.string.livetv_close_btn), onDismiss))
                     }
                 }

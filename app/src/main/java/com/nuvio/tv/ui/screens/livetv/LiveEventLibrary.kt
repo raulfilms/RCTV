@@ -203,7 +203,8 @@ class LiveEventLibrary @Inject constructor(
          */
         private val MATCHUP_WORDS = setOf("vs", "v", "versus", "contra")
 
-        private fun programEventId(channel: LiveTvChannel, program: EpgProgram): String =
+        /** A guide program's Library id (RCTV Cloud DVR ★ PRIORITY finds its recording by it too). */
+        internal fun programEventId(channel: LiveTvChannel, program: EpgProgram): String =
             "$PROGRAM_ID_PREFIX${channel.id}:${program.startMs}"
 
         /** A guide program saved as an event (not a game from ESPN). */

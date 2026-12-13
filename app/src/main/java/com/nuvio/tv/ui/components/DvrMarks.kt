@@ -1,13 +1,17 @@
 package com.nuvio.tv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -85,7 +89,10 @@ fun rememberProgramRecording(channel: LiveTvChannel, program: EpgProgram?): DvrR
     }
 }
 
-/** The recording's mark: a red "● REC" while it's being recorded, "DVR" once it's recorded. */
+/**
+ * The recording's mark: a red "● REC" while it's being recorded, "DVR" once it's recorded; and
+ * beside it a gold "★ PRIORITY" when it's recorded with priority (a backup version beside it).
+ */
 @Composable
 fun DvrMark(
     recording: DvrRecording,
@@ -94,17 +101,34 @@ fun DvrMark(
     modifier: Modifier = Modifier
 ) {
     val recordingNow = recording.status == DvrStatus.RECORDING
-    Text(
-        text = if (recordingNow) "● " + stringResource(R.string.dvr_badge_recording) else stringResource(R.string.dvr_mark),
-        color = Color.White,
-        fontSize = fontSize,
-        fontWeight = FontWeight.ExtraBold,
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(DvrMarkRed)
-            .padding(horizontal = horizontalPadding, vertical = 1.dp)
-    )
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (recordingNow) "● " + stringResource(R.string.dvr_badge_recording) else stringResource(R.string.dvr_mark),
+            color = Color.White,
+            fontSize = fontSize,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(3.dp))
+                .background(DvrMarkRed)
+                .padding(horizontal = horizontalPadding, vertical = 1.dp)
+        )
+        if (recording.priority) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.dvr_priority_mark),
+                color = Color.Black,
+                fontSize = fontSize,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(DvrPriorityGold)
+                    .padding(horizontal = horizontalPadding, vertical = 1.dp)
+            )
+        }
+    }
 }
 
 private val DvrMarkRed = Color(0xFFE50914)
+private val DvrPriorityGold = Color(0xFFFFC107)

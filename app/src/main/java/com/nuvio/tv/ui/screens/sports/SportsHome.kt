@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -379,6 +380,15 @@ internal fun SportsHeroCarousel(
                     primary = false,
                     onClick = { onToggleLibrary(event) }
                 )
+                // RCTV Cloud DVR (owner): ★ PRIORITY, recorded with a backup version beside it.
+                rememberGamePriority(event, inLibrary) { onToggleLibrary(event) }?.let { priority ->
+                    HeroPillButton(
+                        text = com.nuvio.tv.ui.components.dvrPriorityLabel(priority),
+                        icon = if (priority.on) Icons.Default.Star else Icons.Default.StarBorder,
+                        primary = false,
+                        onClick = priority.toggle
+                    )
+                }
                 // RCTV (owner): hide or show every score in the app (kept on the TV).
                 val scoresContext = androidx.compose.ui.platform.LocalContext.current
                 HeroPillButton(

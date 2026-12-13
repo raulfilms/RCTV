@@ -1148,6 +1148,19 @@ fun SportsFavoriteOptionsDialog(
                             onDismiss()
                         }
                     )
+                    // RCTV Cloud DVR (owner): ★ PRIORITY, recorded with a backup version beside it.
+                    rememberGamePriority(event, isEventInLibrary) {
+                        libraryViewModel.rememberEvent(event)
+                        onToggleLibrary()
+                    }?.let { priority ->
+                        FavoriteOptionButton(
+                            label = com.nuvio.tv.ui.components.dvrPriorityLabel(priority, star = true),
+                            onClick = {
+                                priority.toggle()
+                                onDismiss()
+                            }
+                        )
+                    }
                 }
             }
         }
