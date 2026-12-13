@@ -236,6 +236,7 @@ val LocalSplashBackground = compositionLocalOf { SplashBackground() }
 private const val SIDEBAR_AUTO_COLLAPSE_DELAY_MS = 3_000L
 
 private const val MAX_SUPPORTED_FONT_SCALE = 1.15f
+private const val STILL_WATCHING_AFTER_MS = 4L * 60 * 60 * 1000
 
 data class DrawerItem(
     val route: String,
@@ -366,6 +367,38 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * RCTV (owner): the TV turned off with the box left on can't be seen by the app: after 4 hours
+     * without a button press while something plays, "Are you still watching?"; no answer in 60
+     * seconds and everything stops and the app closes (as with the box off).
+     */
+    @Volatile private var lastPressAt = System.currentTimeMillis()
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastPressAt = System.currentTimeMillis()
+        com.nuvio.tv.ui.components.StillWatching.answered()
+    }
+
+    private fun watchForNobodyThere() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    kotlinx.coroutines.delay(60_000L)
+                    val idle = System.currentTimeMillis() - lastPressAt
+                    if (idle < STILL_WATCHING_AFTER_MS || !rctvAccess.isWatching()) continue
+                    if (com.nuvio.tv.ui.components.StillWatching.ask()) {
+                        lastPressAt = System.currentTimeMillis()
+                    } else {
+                        letGoOfPlayback()
+                        if (!isFinishing) finishAndRemoveTask()
+                        return@repeatOnLifecycle
+                    }
+                }
+            }
+        }
+    }
+
     /** Everything this TV plays lets go: the minimized playback, and the account's count of it. */
     private fun letGoOfPlayback() {
         com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
@@ -465,6 +498,7 @@ open class MainActivity : ComponentActivity() {
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }
+        watchForNobodyThere()
 
         // The Live TV guide loads in the background, so the Guide and the channels' pages (from
         // Home's Top Channels) open at once.
@@ -1621,6 +1655,9 @@ open class MainActivity : ComponentActivity() {
                             // RCTV Cloud DVR (owner): a third ★ PRIORITY asks, in the middle of any
                             // screen, which of the 2 that have it gives it up.
                             com.nuvio.tv.ui.components.DvrPriorityDialogHost()
+
+                            // RCTV (owner): "Are you still watching?" after 4 hours without a button press.
+                            com.nuvio.tv.ui.components.StillWatchingHost()
 
                             // RCTV (owner): the bug report's list, over any screen, when the bug button opens it.
                             val bugReportOpen by bugReports.isOpen.collectAsState()

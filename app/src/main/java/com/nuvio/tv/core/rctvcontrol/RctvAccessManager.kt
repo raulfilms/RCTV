@@ -369,6 +369,9 @@ class RctvAccessManager @Inject constructor(
      */
     private val openSessions: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** This TV is counted as watching (live TV or a movie) right now. */
+    fun isWatching(): Boolean = openSessions.isNotEmpty()
+
     /**
      * RCTV (owner): the app left the screen (Home, the TV or the box off, asleep): every playback
      * this TV holds with the account is let go now (live TV and movies), so another TV can watch.
