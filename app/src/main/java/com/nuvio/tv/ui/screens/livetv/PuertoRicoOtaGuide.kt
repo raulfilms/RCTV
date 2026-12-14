@@ -39,7 +39,7 @@ internal object PuertoRicoOtaGuide {
         "teleoncepr" to "WLIIDT",
         // His earlier names.
         "telemundo" to "WKAQDT", // Telemundo Puerto Rico, 2.1
-        "telemundo2" to "WKAQDT", // the same (canal 2)
+        "telemundo2" to "WKAQDT2", // owner (13-dic-2026): it's Punto 2, 2.2
         "punto2tv" to "WKAQDT2", // Punto 2, 2.2
         "nbc" to "WKAQDT3", // NBC on Telemundo's 2.3
         "wapa" to "WAPADT", // WAPA, 4.1

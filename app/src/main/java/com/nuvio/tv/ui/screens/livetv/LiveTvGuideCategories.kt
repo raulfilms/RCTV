@@ -47,9 +47,10 @@ enum class GuideBrowse(@StringRes val labelRes: Int, val isCategory: Boolean) {
          * RCTV (owner's guide): the Guide's categories with his channel list, in this order (the
          * other countries' channels in International). 24/7 channels are gone; local stations,
          * leagues, games, events and PPV are kept inside for Sports (and the networks' pages).
+         * RCTV (owner, every account): Puerto Rico first, with all of Puerto Rico's channels (only there).
          */
         val CURATED_CATEGORIES: List<GuideBrowse> = listOf(
-            ENTERTAINMENT, MOVIES_EVENTS, NEWS_INFO, FAMILY_KIDS, LATINO, SPORTS, PREMIUM, INTERNATIONAL
+            PUERTO_RICO, ENTERTAINMENT, MOVIES_EVENTS, NEWS_INFO, FAMILY_KIDS, LATINO, SPORTS, PREMIUM, INTERNATIONAL
         )
 
         /** Only with his list (another provider's channels are sorted into the usual categories). */

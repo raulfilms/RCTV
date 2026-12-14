@@ -30,8 +30,10 @@ internal object LiveTvCuratedGuide {
      * (14-nov-2026): his categories ([GuideBrowse.CURATED_CATEGORIES]); a list of the earlier
      * kind is still read.
      */
+    // RCTV (owner): Puerto Rico is the first category of the Guide's menu, but its channels come
+    // after the others' in the whole list (the Guide still starts with ABC, NBC, FOX, CBS and CW).
     private val CATEGORY_ORDER = (
-        GuideBrowse.CURATED_CATEGORIES.filter { it != GuideBrowse.INTERNATIONAL } + listOf(
+        GuideBrowse.CURATED_CATEGORIES.filter { it != GuideBrowse.INTERNATIONAL && it != GuideBrowse.PUERTO_RICO } + listOf(
             GuideBrowse.TV_SHOWS, GuideBrowse.NEWS, GuideBrowse.SPORTS, GuideBrowse.MOVIES,
             GuideBrowse.CHANNELS_24_7, GuideBrowse.LIFESTYLE, GuideBrowse.CRIME_REALITY, GuideBrowse.KIDS,
             GuideBrowse.DOCUMENTARIES, GuideBrowse.GAME_SHOWS_CLASSICS, GuideBrowse.MUSIC, GuideBrowse.LATINO,

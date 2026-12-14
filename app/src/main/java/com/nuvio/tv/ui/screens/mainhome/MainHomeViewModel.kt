@@ -453,7 +453,8 @@ class MainHomeViewModel @Inject constructor(
         cardOf: (LiveTvChannel) -> LiveNowCard.Channel
     ): List<LiveCategoryRow> {
         val categories = if (guide.curated) {
-            GuideBrowse.CURATED_CATEGORIES.filter { it != GuideBrowse.INTERNATIONAL }
+            // RCTV (owner): Puerto Rico is a Guide category only (no row of its own on Home).
+            GuideBrowse.CURATED_CATEGORIES.filter { it != GuideBrowse.INTERNATIONAL && it != GuideBrowse.PUERTO_RICO }
         } else {
             OTHER_PROVIDER_CATEGORIES
         }

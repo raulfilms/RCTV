@@ -90,12 +90,17 @@ class LiveTvGuideLoader @Inject constructor(
     private val stalkerClient: StalkerClient,
     @Named("addon") private val okHttpClient: OkHttpClient,
     /** RCTV, Kids profiles: only family and kids channels. */
-    private val kidsGate: com.nuvio.tv.core.kids.KidsContentGate
+    private val kidsGate: com.nuvio.tv.core.kids.KidsContentGate,
+    /** RCTV (owner): the account (only the Master gets its own guide, [AccountGuide]). */
+    private val accessManager: dagger.Lazy<com.nuvio.tv.core.rctvcontrol.RctvAccessManager>
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
 
     private val _guide = MutableStateFlow<LiveGuideSnapshot?>(null)
+
+    /** RCTV (owner, Master account only): his own server's guide for his table's channels. */
+    private val accountGuide by lazy { AccountGuide(appContext, okHttpClient) { accessManager.get() } }
 
     /**
      * The guide last loaded (or loading), for the sources in its [LiveGuideSnapshot.key]. On a Kids
@@ -173,6 +178,8 @@ class LiveTvGuideLoader @Inject constructor(
                     put("channels_with_programs", guide.epgByChannel.size)
                     put("programs", guide.epgByChannel.values.sumOf { it.size })
                     put("sorted_by_owner_list", guide.curated)
+                    // RCTV (owner, Master): how many channels show his own server's guide.
+                    put("own_guide_channels", guide.channels.count { it.epgChannelId?.let { key -> AccountGuide.isOwnKey(key) } == true })
                     if (guide.loadedAtMs > 0L) {
                         put("loaded_minutes_ago", (now - guide.loadedAtMs) / 60_000)
                         put("stale", guide.isStale())
@@ -555,8 +562,14 @@ class LiveTvGuideLoader @Inject constructor(
             }
             channel.copy(country = country, logoUrl = bundledLogo ?: channel.logoUrl)
         }
-        val channels = (curated?.visible ?: loadedChannels.filterNot(::isHidden)).map(withLogo)
-        val hiddenChannels = curated?.hidden.orEmpty().map(withLogo)
+        val listedChannels = (curated?.visible ?: loadedChannels.filterNot(::isHidden)).map(withLogo)
+        val listedHidden = curated?.hidden.orEmpty().map(withLogo)
+        // RCTV (owner, Master account only): his table's channels by their names in the IPTV.
+        var accountKeys = AccountGuide.keysById(loadedChannels, accountGuide.names())
+        // The programs already loaded stay while the new ones come.
+        val keptEpg: Map<String, List<EpgProgram>> = previous?.epgByChannel.orEmpty()
+        // RCTV (owner, Master): his own guide's programs loaded last time stay meanwhile.
+        val (channels, hiddenChannels) = AccountGuide.point(listedChannels, listedHidden, accountKeys, keptEpg)
         val failures = results.mapNotNull { (source, result) -> result.exceptionOrNull()?.let { source.name to it } }
         if (channels.isEmpty() && previous != null) {
             // A refresh that failed: what was loaded stays.
@@ -577,8 +590,6 @@ class LiveTvGuideLoader @Inject constructor(
             failures.isNotEmpty() -> appContext.getString(com.nuvio.tv.R.string.livetv_channels_some_failed)
             else -> null
         }
-        // The programs already loaded stay while the new ones come.
-        val keptEpg: Map<String, List<EpgProgram>> = previous?.epgByChannel.orEmpty()
         // RCTV (owner): Puerto Rico's channels keep San Juan's programs loaded last time meanwhile.
         val shownChannels = PuertoRicoOtaGuide.pointAtStations(channels, keptEpg)
         val withChannels = LiveGuideSnapshot(
@@ -625,23 +636,40 @@ class LiveTvGuideLoader @Inject constructor(
             merged += loadSourceEpg(source, wanted)
         }
         val providerEpg: Map<String, List<EpgProgram>> = merged.ifEmpty { keptEpg }
+        // RCTV (owner: "lo que no está en Schedule Direct sigue con el EPG de la IPTV"): on his Master
+        // account, his table's channels get his own server's guide (any other account: nothing);
+        // the channels it has no programs for now keep the provider's. If it can't be read now, the
+        // one loaded last time stays.
+        val accountRead = try {
+            accountGuide.load()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        if (accountRead.isNotEmpty()) accountKeys = AccountGuide.keysById(loadedChannels, accountGuide.names())
+        val accountUsed = accountKeys.values.toHashSet()
+        val accountEpg = accountRead.ifEmpty { keptEpg.filterKeys { AccountGuide.isOwnKey(it) } }
+            .filterKeys { it in accountUsed }
+        val (ownChannels, ownHidden) = AccountGuide.point(listedChannels, listedHidden, accountKeys, accountEpg)
         // RCTV (owner): Puerto Rico's channels the provider has no programs for get San Juan's TV
         // guide; if it can't be read now, the one loaded last time stays.
         val sanJuan = try {
-            PuertoRicoOtaGuide.programsFor(okHttpClient, channels, providerEpg)
+            PuertoRicoOtaGuide.programsFor(okHttpClient, ownChannels, providerEpg + accountEpg)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             emptyMap()
         }
         val epg: Map<String, List<EpgProgram>> = when {
-            sanJuan.isNotEmpty() -> providerEpg + sanJuan
-            else -> providerEpg + keptEpg.filterKeys(PuertoRicoOtaGuide::isOwnKey)
+            sanJuan.isNotEmpty() -> providerEpg + accountEpg + sanJuan
+            else -> providerEpg + accountEpg + keptEpg.filterKeys(PuertoRicoOtaGuide::isOwnKey)
         }
-        val guideChannels = PuertoRicoOtaGuide.pointAtStations(channels, epg)
+        val guideChannels = PuertoRicoOtaGuide.pointAtStations(ownChannels, epg)
         val loaded = withChannels.copy(
             isEpgLoading = false,
             channels = guideChannels,
+            hiddenChannels = ownHidden,
             epgByChannel = epg,
             channelCategories = categorize(guideChannels, epg),
             loadedAtMs = System.currentTimeMillis()
@@ -1037,7 +1065,8 @@ class LiveTvGuideLoader @Inject constructor(
          *    a guide kept with the earlier list is loaded again.
          */
         // RCTV: 6 keeps each channel's catch-up days.
-        private const val SAVED_VERSION = 6
+        // RCTV: 7, the Guide's new Puerto Rico category (a guide kept with the earlier one is loaded again).
+        private const val SAVED_VERSION = 7
         private const val MAX_SAVED_TEXT_BYTES = 1_000_000
     }
 }
