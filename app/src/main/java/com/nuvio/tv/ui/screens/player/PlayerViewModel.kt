@@ -356,6 +356,9 @@ class PlayerViewModel @Inject constructor(
         controller.releaseIptvStreamForBackground()
     }
 
+    /** RCTV (the DVR): the person paused it (a channel stalling or reconnecting isn't a pause). */
+    fun isPausedByPerson(): Boolean = controller.userPausedManually
+
     /** RCTV: a live channel plays again after the app was in the background (not left paused). */
     fun clearLifecyclePause() {
         controller.userPausedManually = false

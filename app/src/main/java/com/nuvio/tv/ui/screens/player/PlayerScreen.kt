@@ -587,18 +587,28 @@ fun PlayerScreen(
         else dvrPlayAt(state.segmentEndMs)
     }
     // Live paused and played again: it goes on from where it was paused (as a recording).
+    // RCTV (owner: "se está cambiando como una locura, versión 1, 2, 3"): only when the person paused
+    // it. A channel that stalls or reconnects isn't paused: it was going back into the recording (or
+    // the provider's catch-up) after each reconnect, then live again on another version, over and over.
     LaunchedEffect(uiState.isPlaying, uiState.isBuffering, dvrChannel?.id) {
         if (dvrChannel == null || liveTvViewModel.dvr.value.recording) {
             dvrPausedLiveAt[0] = 0L
             return@LaunchedEffect
         }
-        if (!uiState.isPlaying && !uiState.isBuffering && uiState.error == null) {
+        if (!uiState.isPlaying && !uiState.isBuffering && uiState.error == null && viewModel.isPausedByPerson()) {
             if (dvrPausedLiveAt[0] == 0L) dvrPausedLiveAt[0] = System.currentTimeMillis()
         } else if (uiState.isPlaying && dvrPausedLiveAt[0] != 0L) {
             val pausedAt = dvrPausedLiveAt[0]
             dvrPausedLiveAt[0] = 0L
             if (System.currentTimeMillis() - pausedAt > DVR_RESUME_FROM_PAUSE_MS) dvrPlayAt(pausedAt)
         }
+    }
+    // RCTV (owner): a recording that can't be played (nothing recorded there): back to live once,
+    // saying so, instead of an error screen or trying it again and again.
+    LaunchedEffect(uiState.error, dvrRecording) {
+        if (uiState.error == null || !dvrRecording) return@LaunchedEffect
+        android.widget.Toast.makeText(liveContext, liveContext.getString(R.string.player_live_dvr_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+        dvrGoLive()
     }
     // "Watch From Beginning / Watch Live": once per program, when it has been on for a while.
     val dvrNowProgram = remember(dvrChannel?.id, liveGuide, liveMinute) {
