@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -206,7 +207,8 @@ fun SkipIntroButton(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.SkipNext,
+                        // RCTV Skip Ads: "Ad skipped · Go back" goes back.
+                        imageVector = if (lastType == SkipAdsRules.TYPE_GO_BACK) Icons.Default.Replay else Icons.Default.SkipNext,
                         contentDescription = null,
                         tint = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
                         modifier = Modifier.size(20.dp)
@@ -244,5 +246,8 @@ private fun getSkipLabel(type: String?, targetsPostCredits: Boolean): String = w
         stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_ending)
     "movie-credits" -> stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_movie_credits)
     "recap" -> stringResource(R.string.skip_recap)
+    // RCTV Skip Ads (a finished recording's ad break, and the way back after an automatic skip).
+    SkipAdsRules.TYPE_AD -> stringResource(R.string.skip_ad)
+    SkipAdsRules.TYPE_GO_BACK -> stringResource(R.string.skip_ad_go_back)
     else -> stringResource(R.string.skip_generic)
 }

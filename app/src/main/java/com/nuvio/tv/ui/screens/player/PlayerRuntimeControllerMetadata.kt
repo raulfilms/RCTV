@@ -490,6 +490,8 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
+    // RCTV Skip Ads: a finished recording's ad breaks (PlayerRuntimeControllerSkipAds).
+    syncDvrAdIntervals()
     // RCTV (owner, Gladiator): a movie's credit times count only while they fit this file (another
     // source of the same movie can be another cut).
     if (movieSkipTimes.isNotEmpty() && skipIntroEnabled) {
@@ -537,6 +539,13 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
         ) {
             autoSkippedIntervalKeys.add(activeKey)
             skipInterval(active)
+        } else if (
+            isDvrPlayback &&
+            SkipAdsRules.skipsByItself(active, SkipAdsSetting.isAutomatic(context), activeKey in autoSkippedIntervalKeys, positionMs)
+        ) {
+            // RCTV Skip Ads, Automatic: skipped as it starts, once (going back to it leaves it alone).
+            autoSkippedIntervalKeys.add(activeKey)
+            skipAdByItself(active)
         }
     } else if (currentActive != null) {
         _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }

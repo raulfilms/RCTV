@@ -266,6 +266,19 @@
 - Solo se guarda lo que se cambia ahí: lo que el perfil ya tenía se queda.
 - Al terminar sale "Creating Your Experience".
 
+### Skip Ads (grabaciones terminadas)
+
+- Solo en grabaciones **terminadas**: nunca en vivo ni mientras se graba.
+- El VPS (grabador 1.8.0) busca los cortes con Comskip cuando la grabación termina. La app los
+  recibe con la lista de grabaciones (`ad_breaks`).
+- **Settings › Playback › Skip Ads:**
+  - **Manual** (viene así): sale el botón "Skip Ad" en cada corte.
+  - **Automatic**: el corte se brinca solo y sale "Ad skipped · Go back" unos segundos.
+  - Se guarda en esa TV.
+- Si vuelves atrás o rebobinas a un corte, no se vuelve a brincar solo.
+- Pruebas: `SkipAdsRulesTest` y `DvrRulesTest` pasan (19) en un arnés aparte con stubs, que no es
+  el build de Android. Falta build y probarlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

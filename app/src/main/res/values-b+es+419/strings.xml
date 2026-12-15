@@ -857,6 +857,9 @@
     <string name="playback_auto_switch_internal_player_on_error_sub">Si falla el inicio del stream, alterna automáticamente entre ExoPlayer y libmpv.</string>
     <string name="playback_live_seamless_switch">Cambio sin pausa</string>
     <string name="playback_live_seamless_switch_sub">TV en vivo: cuando un canal deja de recibir video, sigue lo guardado mientras abre otra conexión por detrás y cambia a ella (brinca un poquito, no se para). Apagado: los canales se reconectan como antes.</string>
+    <string name="playback_skip_ads">Omitir anuncios</string>
+    <string name="playback_skip_ads_manual">Manual: en las grabaciones terminadas, aparece un botón Omitir anuncio en cada corte comercial.</string>
+    <string name="playback_skip_ads_automatic">Automático: en las grabaciones terminadas, los cortes comerciales se omiten solos (con unos segundos para volver).</string>
     <string name="playback_external_forward_subtitles">Enviar subtítulos al reproductor externo</string>
     <string name="playback_external_forward_subtitles_sub">Obtén subtítulos en tu idioma preferido desde los addons y envíalos al reproductor externo.</string>
     <string name="playback_external_send_skip_segments">Enviar marcas de tiempo de introducción y créditos finales</string>
@@ -2072,6 +2075,8 @@
     <string name="skip_intro">Saltar intro</string>
     <string name="skip_ending">Omitir Final</string>
     <string name="skip_recap">Omitir Resumen</string>
+    <string name="skip_ad">Omitir anuncio</string>
+    <string name="skip_ad_go_back">Anuncio omitido · Volver</string>
     <string name="skip_generic">Omitir</string>
     <string name="display_mode_refresh">Refrescar</string>
     <string name="display_mode_resolution">Resolución</string>

@@ -62,7 +62,12 @@ data class DvrRecording(
     /** When the recorder really started it (5 minutes before [startMs], or later when asked late). */
     val startedAtMs: Long? = null,
     /** ★ PRIORITY: recorded with a backup version beside it (at most 2 at a time per account). */
-    val priority: Boolean = false
+    val priority: Boolean = false,
+    /**
+     * RCTV Skip Ads (owner): a finished recording's ad breaks, found on the account's VPS after it was
+     * recorded (recorder ads.py); none while it's being recorded or before they're found.
+     */
+    val adBreaks: List<DvrAdBreak> = emptyList()
 ) {
     /**
      * It can be watched: recorded, or being recorded with something in it already (RCTV, owner: a
@@ -78,6 +83,9 @@ data class DvrRecording(
     /** Where in the recording the real time [atMs] is (0 before it started). */
     fun positionAt(atMs: Long): Long = (atMs - recordedFromMs).coerceAtLeast(0L)
 }
+
+/** RCTV Skip Ads: one ad break of a finished recording, in seconds from its first second (position 0). */
+data class DvrAdBreak(val startSec: Double, val endSec: Double)
 
 /** What the TV sends when an event is added to the Library: what to record, from where, when. */
 data class DvrEventInfo(
@@ -133,6 +141,9 @@ object DvrRules {
 
     /** The recorder starts this early (a 6:00 PM game starts recording at 5:55 PM). */
     const val PRE_ROLL_MS = 5L * 60 * 1000
+
+    /** RCTV Skip Ads: at most this many ad breaks per recording (as the website keeps). */
+    const val MAX_AD_BREAKS = 60
 
     /** A recording can't be longer than this (the website refuses it). */
     private const val MAX_LENGTH_MS = 12L * 60 * 60 * 1000
@@ -399,10 +410,30 @@ object DvrRules {
                 teams = texts(o.optJSONArray("teams")),
                 endedAtMs = time(o.opt("ended_at")),
                 startedAtMs = time(o.opt("started_at")),
-                priority = o.optBoolean("priority", false)
+                priority = o.optBoolean("priority", false),
+                adBreaks = if (status == DvrStatus.RECORDED) adBreaks(o.optJSONArray("ad_breaks")) else emptyList()
             )
         }
         return limit to out
+    }
+
+    /**
+     * RCTV Skip Ads: the list's ad breaks ([[start, end], ...] in seconds), in order and apart; any
+     * break that isn't is left out (at most [MAX_AD_BREAKS]).
+     */
+    fun adBreaks(array: JSONArray?): List<DvrAdBreak> {
+        if (array == null) return emptyList()
+        val out = ArrayList<DvrAdBreak>()
+        for (i in 0 until minOf(array.length(), MAX_AD_BREAKS)) {
+            val pair = array.optJSONArray(i) ?: continue
+            if (pair.length() != 2) continue
+            val start = pair.optDouble(0, Double.NaN)
+            val end = pair.optDouble(1, Double.NaN)
+            if (!start.isFinite() || !end.isFinite() || start < 0.0 || end <= start) continue
+            if (out.isNotEmpty() && start < out.last().endSec) continue
+            out += DvrAdBreak(start, end)
+        }
+        return out
     }
 
     private fun texts(array: JSONArray?): List<String> {

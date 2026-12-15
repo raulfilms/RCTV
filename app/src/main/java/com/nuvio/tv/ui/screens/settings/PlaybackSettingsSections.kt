@@ -425,6 +425,25 @@ internal fun PlaybackSettingsSections(
                 )
             }
 
+            item(key = "general_skip_ads") {
+                // RCTV Skip Ads (owner): finished recordings' ad breaks. Manual at the start (a Skip Ad
+                // button); OK switches to Automatic and back.
+                val context = LocalContext.current
+                val automatic by remember(context) {
+                    com.nuvio.tv.ui.screens.player.SkipAdsSetting.state(context)
+                }.collectAsState()
+                NavigationSettingsItem(
+                    icon = Icons.Default.SkipNext,
+                    title = stringResource(R.string.playback_skip_ads),
+                    subtitle = stringResource(
+                        if (automatic) R.string.playback_skip_ads_automatic else R.string.playback_skip_ads_manual
+                    ),
+                    onClick = { com.nuvio.tv.ui.screens.player.SkipAdsSetting.set(context, !automatic) },
+                    onFocused = { focusedSection = PlaybackSection.GENERAL },
+                    enabled = !generalUi.isExternalPlayer
+                )
+            }
+
             item(key = "general_auto_skip_header") {
                 PlaybackSectionHeader(
                     title = stringResource(R.string.playback_auto_skip_segments),

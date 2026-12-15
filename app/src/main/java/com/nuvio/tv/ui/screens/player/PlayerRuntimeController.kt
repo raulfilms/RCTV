@@ -537,6 +537,9 @@ class PlayerRuntimeController(
     internal var skipIntroFetchedKey: String? = null
     internal val autoSkippedIntervalKeys: MutableSet<String> = mutableSetOf()
     internal var lastActiveSkipType: String? = null
+    /** RCTV Skip Ads: "Ad skipped · Go back" after an automatic skip, and where it goes back to. */
+    internal var adGoBack: SkipInterval? = null
+    internal var adGoBackToSec: Double = 0.0
     internal var autoSubtitleSelected: Boolean = false
     internal var isUserExplicitSubtitleSelection: Boolean = false
     internal var lastSubtitlePreferredLanguage: String? = null

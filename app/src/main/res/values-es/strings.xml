@@ -779,6 +779,8 @@
     <string name="skip_intro">Saltar introducción</string>
     <string name="skip_ending">Saltar créditos</string>
     <string name="skip_recap">Saltar resumen</string>
+    <string name="skip_ad">Saltar anuncio</string>
+    <string name="skip_ad_go_back">Anuncio saltado · Volver</string>
     <string name="skip_generic">Saltar</string>
     <string name="display_mode_refresh">Actualizar</string>
     <string name="display_mode_resolution">Resolución</string>
@@ -2044,6 +2046,9 @@
     <string name="wtw_change_filters">Cambiar filtros</string>
     <string name="playback_live_seamless_switch">Cambio sin pausa</string>
     <string name="playback_live_seamless_switch_sub">TV en vivo: cuando un canal deja de recibir video, sigue lo guardado mientras abre otra conexión por detrás y cambia a ella (brinca un poquito, no se para). Apagado: los canales se reconectan como antes.</string>
+    <string name="playback_skip_ads">Saltar anuncios</string>
+    <string name="playback_skip_ads_manual">Manual: en las grabaciones terminadas, sale un botón Saltar anuncio en cada corte comercial.</string>
+    <string name="playback_skip_ads_automatic">Automático: en las grabaciones terminadas, los cortes comerciales se saltan solos (con unos segundos para volver).</string>
     <!-- RCTV Cloud DVR -->
     <string name="dvr_badge_recording">REC</string>
     <string name="dvr_badge_recorded">Grabado</string>

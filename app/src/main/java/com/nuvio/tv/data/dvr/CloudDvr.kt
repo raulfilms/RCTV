@@ -170,6 +170,7 @@ class CloudDvr @Inject constructor(
             lastRefreshMs = now
             setEnabled(limit > 0)
             _recordings.value = list
+            DvrAdBreaks.update(list)
         }
     }
 
@@ -182,6 +183,7 @@ class CloudDvr @Inject constructor(
 
     private fun forgetAll() {
         _recordings.value = emptyList()
+        DvrAdBreaks.clear()
         setEnabled(false)
         guideDetails.clear()
     }

@@ -861,6 +861,9 @@
     <string name="playback_auto_switch_internal_player_on_error_sub">If stream startup fails, switch between ExoPlayer and libmpv automatically.</string>
     <string name="playback_live_seamless_switch">Seamless channel switch</string>
     <string name="playback_live_seamless_switch_sub">Live TV: when a channel stops getting video, it keeps playing what\'s saved while a fresh connection opens behind it, then switches to it (a small jump ahead, no stop). Off: channels reconnect as before.</string>
+    <string name="playback_skip_ads">Skip Ads</string>
+    <string name="playback_skip_ads_manual">Manual: on finished recordings, a Skip Ad button shows during each ad break.</string>
+    <string name="playback_skip_ads_automatic">Automatic: on finished recordings, ad breaks are skipped by themselves (with a few seconds to go back).</string>
     <string name="playback_external_forward_subtitles">Forward subtitles to external player</string>
     <string name="playback_external_forward_subtitles_sub">Fetch subtitles in your preferred language from addons and pass them to the external player.</string>
     <string name="playback_external_send_skip_segments">Send intro and outro timestamps</string>
@@ -2077,6 +2080,8 @@
     <string name="skip_intro">Skip Intro</string>
     <string name="skip_ending">Skip Ending</string>
     <string name="skip_recap">Skip Recap</string>
+    <string name="skip_ad">Skip Ad</string>
+    <string name="skip_ad_go_back">Ad skipped · Go back</string>
     <string name="skip_generic">Skip</string>
     <string name="display_mode_refresh">Refresh</string>
     <string name="display_mode_resolution">Resolution</string>

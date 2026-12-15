@@ -13,7 +13,7 @@ internal val PlayerRuntimeController.isDvrPlayback: Boolean
     get() = contentType.equals(CloudDvr.PLAYER_CONTENT_TYPE, ignoreCase = true)
 
 /** The recording's id (the player's video id is "dvr:<id>"). */
-private fun PlayerRuntimeController.dvrRecordingId(): String? {
+internal fun PlayerRuntimeController.dvrRecordingId(): String? {
     val video = currentVideoId ?: return null
     if (!video.startsWith(DVR_VIDEO_PREFIX)) return null
     return video.removePrefix(DVR_VIDEO_PREFIX).takeIf { it.isNotBlank() }

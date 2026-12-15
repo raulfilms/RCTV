@@ -55,6 +55,8 @@ internal fun PlayerRuntimeController.skipActiveInterval(): Boolean {
 
 internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boolean {
     if (interval.type == "post-credits") return false
+    // RCTV Skip Ads: "Ad skipped · Go back" goes back to the break it skipped.
+    if (SkipAdsRules.isGoBack(interval)) return goBackToSkippedAd()
     val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
     val postCredits = interval.followingPostCreditsScene(skipIntervals, currentPlaybackDurationMs())
     val targetTime = postCredits?.startTime ?: interval.endTime
@@ -62,15 +64,17 @@ internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boole
     // (fitted) times end, never on the next keyframe (seconds into the episode); a millisecond past
     // that end, so it isn't offered again.
     val introOrRecap = isIntroSkipType(interval.type) || interval.type.trim().equals("recap", ignoreCase = true)
+    // RCTV Skip Ads: an ad break lands exactly where the show comes back (never past it).
+    val adBreak = SkipAdsRules.isAd(interval)
     val seekMs = when {
         targetTime == Double.MAX_VALUE -> duration
         introOrRecap && postCredits == null -> kotlin.math.ceil(targetTime * 1000).toLong() + 1L
         else -> (targetTime * 1000).toLong()
     }
-    val seekParameters = if (postCredits != null || interval.type == "movie-credits" || introOrRecap) {
+    val seekParameters = if (postCredits != null || interval.type == "movie-credits" || introOrRecap || adBreak) {
         SeekParameters.EXACT
     } else SeekParameters.NEXT_SYNC
-    seekPlaybackTo(seekMs.coerceAtMost(duration), seekParameters, exactOnMpv = introOrRecap)
+    seekPlaybackTo(seekMs.coerceAtMost(duration), seekParameters, exactOnMpv = introOrRecap || adBreak)
     scheduleProgressSyncAfterSeek()
     _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
     return true

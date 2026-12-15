@@ -192,4 +192,19 @@ class DvrRulesTest {
         assertFalse(DvrRules.isTvShow("The Famous Five", emptyList()))
         assertFalse(DvrRules.isTvShow("Hawaii Five-0", emptyList()))
     }
+
+    // RCTV Skip Ads: the list's ad breaks, only for a finished recording, in order and apart.
+    @Test
+    fun adBreaksComeWithAFinishedRecording() {
+        val text = """{"record_limit":2,"recordings":[
+            {"id":"a","event_key":"guide:x:1","status":"recorded","start_at":"2026-12-14T23:00:00Z","end_at":"2026-12-15T00:00:00Z",
+             "ad_breaks":[[60,120.5],[100,130],[900,1080],[5,2],["x",3],[1200]]},
+            {"id":"b","event_key":"guide:x:2","status":"recording","start_at":"2026-12-15T00:00:00Z","end_at":"2026-12-15T01:00:00Z",
+             "ad_breaks":[[60,120]]},
+            {"id":"c","event_key":"guide:x:3","status":"recorded","start_at":"2026-12-15T01:00:00Z","end_at":"2026-12-15T02:00:00Z"}]}"""
+        val (_, list) = DvrRules.parseList(text)!!
+        assertEquals(listOf(DvrAdBreak(60.0, 120.5), DvrAdBreak(900.0, 1080.0)), list[0].adBreaks)
+        assertTrue(list[1].adBreaks.isEmpty())
+        assertTrue(list[2].adBreaks.isEmpty())
+    }
 }
