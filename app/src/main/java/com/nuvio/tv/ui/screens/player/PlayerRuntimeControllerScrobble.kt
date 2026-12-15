@@ -111,11 +111,30 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
             )
             loadSavedProgressSuspend(currentSeason, currentEpisode)
         }
+        // RCTV (owner: "¿cómo tú no puedes saber antes?"): a live channel is read a moment before it
+        // plays; a version (or the game's channel) whose video isn't arriving gives way to one that is.
+        var startUrl = playbackUrl
+        var startHeaders = playbackHeaders
+        if (isLiveTvPlayback && !isDvrPlayback && !liveRecordingPlayback) {
+            val (checkedUrl, checkedHeaders) = checkedLiveStart(playbackUrl, playbackHeaders)
+            if (checkedUrl != playbackUrl || checkedHeaders != playbackHeaders) {
+                startUrl = checkedUrl
+                startHeaders = checkedHeaders
+                currentStreamUrl = checkedUrl
+                currentHeaders = checkedHeaders
+                currentStreamMimeType = PlayerMediaSourceFactory.inferMimeType(
+                    url = checkedUrl,
+                    filename = currentFilename,
+                    responseHeaders = currentStreamResponseHeaders
+                )
+                _uiState.update { it.copy(currentStreamUrl = checkedUrl) }
+            }
+        }
         recordLoadingDiagnosticEvent(
             phase = "initializing_player",
             message = context.getString(com.nuvio.tv.R.string.player_loading_building)
         )
-        initializePlayer(playbackUrl, playbackHeaders)
+        initializePlayer(startUrl, startHeaders)
     }
 }
 

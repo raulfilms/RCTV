@@ -58,6 +58,56 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
 
     // RCTV (owner): a channel opens its version that has stopped least on this TV (not a recording).
     val channelUrl = if (recording) url else com.nuvio.tv.ui.screens.livetv.LiveVersionScores.pick(context, url)
+    // RCTV (owner: "¿cómo tú no puedes saber antes?"): a channel (not a recording) is read a moment
+    // before it plays, and a version (or the game's channel) whose video isn't arriving gives way.
+    if (!recording && LiveVersionCheck.applies(channelUrl) &&
+        (com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(channelUrl).size > 1 ||
+            LiveGameChannels.pendingFor(channelUrl) != null)
+    ) {
+        // The channel before it stops now: never two connections while it's read. mpv has no stop
+        // of its own: it's let go and built again for the channel.
+        val released = isUsingMpvEngine()
+        if (released) releasePlayer(flushPlaybackState = false) else _exoPlayer?.stop()
+        _uiState.update {
+            it.copy(
+                title = name,
+                contentName = name,
+                logo = logo,
+                error = null,
+                isBuffering = true,
+                showPauseOverlay = false,
+                playbackEnded = false,
+                liveRecordingEnded = false
+            )
+        }
+        liveChannelSwitchJob = scope.launch {
+            val (checkedUrl, _) = checkedLiveStart(channelUrl, emptyMap())
+            // The game's other channel, when that's the one read good, shows its own name.
+            val shown = _uiState.value
+            openLiveChannel(
+                channelUrl = checkedUrl,
+                name = shown.title.takeIf { it.isNotBlank() } ?: name,
+                logo = shown.logo ?: logo,
+                startAtMs = startAtMs,
+                cloud = cloud,
+                needsFreshPlayer = needsFreshPlayer || released
+            )
+        }
+        return
+    }
+    openLiveChannel(channelUrl, name, logo, startAtMs, cloud, needsFreshPlayer)
+}
+
+/** The rest of [switchToLiveChannel]: [channelUrl] (the version to open) plays, in place when it can. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun PlayerRuntimeController.openLiveChannel(
+    channelUrl: String,
+    name: String,
+    logo: String?,
+    startAtMs: Long,
+    cloud: Boolean,
+    needsFreshPlayer: Boolean
+) {
     val request = PlayerMediaSourceFactory.normalizePlaybackRequest(channelUrl, emptyMap())
     currentStreamUrl = request.url
     currentHeaders = request.headers

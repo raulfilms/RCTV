@@ -357,10 +357,29 @@ class RctvAccessManager @Inject constructor(
 
     suspend fun startPlayback(kind: String, title: String): RctvPlaybackStart {
         val body = JSONObject().put("action", "start").put("kind", kind).put("title", title.take(200))
-        val (status, text) = post("playback", body) ?: return RctvPlaybackStart.Unchecked
+        // RCTV (owner: "que todas las TVs aprendan juntas"): what this TV's live channel versions did,
+        // and what the account's other TVs saw (with the call it already makes: none of its own).
+        val shared = if (kind == "iptv") withVersions(body) else false
+        val answer = post("playback", body)
+        if (shared) shareAnswered(answer)
+        val (status, text) = answer ?: return RctvPlaybackStart.Unchecked
         val start = RctvControlParser.playbackStart(status, text)
         if (start is RctvPlaybackStart.Allowed) openSessions.add(start.sessionId)
         return start
+    }
+
+    /** Puts [com.nuvio.tv.ui.screens.livetv.LiveVersionShare]'s part in [body]; true when there was one. */
+    private fun withVersions(body: JSONObject): Boolean {
+        val versions = runCatching { com.nuvio.tv.ui.screens.livetv.LiveVersionShare.outgoing() }.getOrNull() ?: return false
+        body.put("versions", versions)
+        return true
+    }
+
+    /** The website's "versions" in [answer] (null: no answer, or it had none: what was sent goes next time). */
+    private fun shareAnswered(answer: Pair<Int, String?>?) {
+        val versions = answer?.takeIf { it.first == 200 }?.second
+            ?.let { text -> runCatching { JSONObject(text).optJSONObject("versions") }.getOrNull() }
+        runCatching { com.nuvio.tv.ui.screens.livetv.LiveVersionShare.answered(versions) }
     }
 
     /**
@@ -388,7 +407,11 @@ class RctvAccessManager @Inject constructor(
 
     /** Still playing (every 30 s): "OK", "ENDED" (start again) or "PLAN_ENDED" (stop); null without an answer. */
     suspend fun beatPlayback(sessionId: String): String? {
-        val (status, text) = post("playback", JSONObject().put("action", "beat").put("session_id", sessionId)) ?: return null
+        val body = JSONObject().put("action", "beat").put("session_id", sessionId)
+        val shared = withVersions(body)
+        val answer = post("playback", body)
+        if (shared) shareAnswered(answer)
+        val (status, text) = answer ?: return null
         if (status != 200) return null
         return runCatching { JSONObject(text.orEmpty()).optString("status").takeIf { it.isNotBlank() } }.getOrNull()
     }

@@ -19,6 +19,10 @@ import java.security.MessageDigest
  * better. A West feed or a FAST copy (its shows at other hours) is never opened first: it's still
  * where a failing channel turns to, as before. Kept on the TV by a fingerprint of each address,
  * never the address (it carries the IPTV login).
+ *
+ * RCTV (owner: "que todas las TVs aprendan juntas"): what the account's other TVs and its Cloud DVR
+ * server saw of each version ([LiveVersionShare]) counts with this TV's own, and what this TV sees
+ * is told to them.
  */
 object LiveVersionScores {
     private const val TAG = "LiveVersionScores"
@@ -87,7 +91,7 @@ object LiveVersionScores {
             choose(
                 versions = versions,
                 base = url,
-                scoreOf = { version -> scores[keyOf(version)]?.let { decayed(it, now) } },
+                scoreOf = { version -> scoreNow(version, now) },
                 fallbackOnly = { version -> keyOf(version) in fallbackOnly },
                 qualityOf = { version -> qualityOf(version) }
             )
@@ -131,10 +135,7 @@ object LiveVersionScores {
                 }
             }
         }
-        val chosen = ordered.firstOrNull { version ->
-            val last = lastStopAtMs[keyOf(version)]
-            last == null || now - last !in 0 until FAILED_RECENTLY_MS
-        } ?: ordered.first()
+        val chosen = ordered.firstOrNull { version -> !failedRecently(version, now) } ?: ordered.first()
         val quality = qualityOf(chosen)
         if (homeQuality != null && quality != null && quality < homeQuality) {
             Log.i(TAG, "LIVE_BEST_VERSION: the ones at ${homeQuality}p failed, ${quality}p for a while")
@@ -173,6 +174,45 @@ object LiveVersionScores {
         }
     }
 
+    /**
+     * RCTV (owner: "¿cómo tú no puedes saber antes?"): the versions to try instead of [url] when it
+     * isn't getting its video before it plays ([com.nuvio.tv.ui.screens.player.LiveVersionCheck]):
+     * never a lower quality (both known and as good or better), never a West feed or a FAST copy,
+     * none that stopped in the last minutes here or on another TV; the one that stops least first.
+     */
+    @Synchronized
+    fun alternatives(context: Context, url: String): List<String> {
+        val versions = LiveTvChannelVersions.of(url)
+        if (versions.size < 2) return emptyList()
+        load(context)
+        val now = clock()
+        val quality = qualityOf(url) ?: return emptyList()
+        return versions.filter { version ->
+            version != url &&
+                keyOf(version) !in fallbackOnly &&
+                (qualityOf(version) ?: 0) >= quality &&
+                !failedRecently(version, now)
+        }.sortedBy { version ->
+            scoreNow(version, now)?.let { (stops, watchMs) -> stops / maxOf(watchMs / HOUR_MS, MIN_HOURS) } ?: 0.0
+        }
+    }
+
+    /** (stops, watched ms) of [version] here and on the account's other TVs, faded to [now]; null untried. */
+    private fun scoreNow(version: String, now: Long): Pair<Double, Double>? {
+        val own = scores[keyOf(version)]?.let { decayed(it, now) }
+        val others = LiveVersionShare.others(version)
+        if (own == null) return others
+        if (others == null) return own
+        return (own.first + others.first) to (own.second + others.second)
+    }
+
+    /** [version] stopped in the last [FAILED_RECENTLY_MS], here or on another TV of the account. */
+    private fun failedRecently(version: String, now: Long): Boolean {
+        val here = lastStopAtMs[keyOf(version)]
+        val there = LiveVersionShare.othersLastStopMs(version)
+        return listOfNotNull(here, there).any { now - it in 0 until FAILED_RECENTLY_MS }
+    }
+
     /** [url] picked by hand (Quality): its quality is the one kept for its channel from now on. */
     @Synchronized
     fun chosen(url: String) {
@@ -196,6 +236,7 @@ object LiveVersionScores {
         val now = clock()
         val score = current(keyOf(url), now)
         score.watchMs += ms
+        LiveVersionShare.notePlayed(url, ms)
         dirty = true
         if (now - lastSaveAtMs >= SAVE_EVERY_MS) save(now)
     }
@@ -212,6 +253,7 @@ object LiveVersionScores {
         lastStopAtMs[key] = now
         if (lastStopAtMs.size > MAX_KEPT) lastStopAtMs.clear()
         current(key, now).stops += 1.0
+        LiveVersionShare.noteStop(url)
         dirty = true
         save(now)
     }
@@ -352,6 +394,7 @@ object LiveVersionScores {
     private fun Map<String, Int>.asStrings(): Set<String> = mapTo(HashSet()) { (key, height) -> "$key:$height" }
 
     private fun load(context: Context) {
+        LiveVersionShare.attach(context)
         if (loaded) return
         loaded = true
         runCatching {

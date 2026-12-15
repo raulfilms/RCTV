@@ -38,6 +38,23 @@ object LiveGameChannels {
         return game
     }
 
+    /** The game the player is about to open [url] for (not taken: [take] still gives it), or null. */
+    fun pendingFor(url: String): Game? {
+        val (game, at) = pending ?: return null
+        if (System.currentTimeMillis() - at > FRESH_MS) return null
+        return game.takeIf { it.channels.first().isOpenedBy(url) }
+    }
+
+    /**
+     * RCTV (owner: "¿cómo tú no puedes saber antes?"): the game about to open [url] opens with
+     * [channel] instead (its video was arriving and [url]'s wasn't): [channel] first, the others after.
+     */
+    fun openWith(url: String, channel: LiveTvChannel) {
+        val (game, at) = pending ?: return
+        if (!game.channels.first().isOpenedBy(url)) return
+        pending = Game(game.key, listOf(channel) + game.channels.filter { it !== channel }) to at
+    }
+
     /** [channel] played well for the game [key] (another failed before it). */
     fun noteWorked(key: String, channel: LiveTvChannel) {
         worked[key] = keyOf(channel) to System.currentTimeMillis()

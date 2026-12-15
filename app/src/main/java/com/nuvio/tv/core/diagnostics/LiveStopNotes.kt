@@ -22,6 +22,8 @@ object LiveStopNotes {
     const val RECONNECT = "reconnected (picture stopped)"
     const val RECONNECT_OTHER_VERSION = "reconnected to the channel's other version"
     const val GAME_OTHER_CHANNEL = "game moved to another channel"
+    /** RCTV (owner: "¿cómo tú no puedes saber antes?"): read before it played, another version (or channel) opened. */
+    const val CHECKED_OTHER = "checked before playing: another version"
 
     private const val MAX_PER_HOUR = 30
     private const val PER_CHANNEL_SPACING_MS = 60_000L
