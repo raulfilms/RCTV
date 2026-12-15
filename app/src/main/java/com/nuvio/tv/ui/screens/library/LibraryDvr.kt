@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -30,21 +33,43 @@ import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /*
- * RCTV Cloud DVR (owner): the Library's DVR (in the Type menu): ON NOW on top, what's being
- * recorded while it's on (choosing one: Watch Live or Start from beginning); under it, DVR
- * COMPLETED, everything recorded (Play or Start from beginning). The account's recordings: every
- * profile sees them. They're kept 4 days.
+ * RCTV Cloud DVR (owner): the Library's DVR (in the Type menu), the account's recordings: every
+ * profile sees them, whoever added them (owner: "el DVR es mutuo de la cuenta"); only the profile
+ * that added a show or team can stop it, from its own Library. ON NOW on top, what's being recorded
+ * while it's on (choosing one: Watch Live or Start from beginning); under it, DVR COMPLETED by show
+ * (owner: "van a DVR, van a ver The Five. Y aprieta The Five, entra con los episodios grabados"): a
+ * show's tile (news, a TV show, a team) opens its recordings, newest first ([openedShow]); one event
+ * added by itself plays from its card. They're kept 4 days.
  */
-
 internal fun LazyGridScope.libraryDvrItems(
     onNow: List<LibraryDvrCard>,
-    completed: List<LibraryDvrCard>,
+    shows: List<LibraryDvrShow>,
+    openedShow: LibraryDvrShow?,
     cardWidth: Dp,
     cardHeight: Dp,
     cornerRadius: Dp,
-    onCardClick: (LibraryDvrCard) -> Unit
+    onCardClick: (LibraryDvrCard) -> Unit,
+    onShowClick: (LibraryDvrShow) -> Unit,
+    /** The first recording of the show just opened (focused when it opens). */
+    openedFocus: FocusRequester,
+    /** The tile of the show just closed (focused again when it closes). */
+    returnFocus: FocusRequester,
+    returnKey: String?
 ) {
-    if (onNow.isEmpty() && completed.isEmpty()) {
+    if (openedShow != null) {
+        item(key = "dvr_show_header", span = { GridItemSpan(maxLineSpan) }) {
+            DvrSectionHeader(
+                title = openedShow.show.title,
+                live = false,
+                detail = recordedCount(openedShow.cards.size)
+            )
+        }
+        itemsIndexed(openedShow.cards, key = { _, card -> "dvr_show_${card.recording.id}" }) { index, card ->
+            DvrCard(card, cardWidth, cardHeight, cornerRadius, onCardClick, if (index == 0) openedFocus else null)
+        }
+        return
+    }
+    if (onNow.isEmpty() && shows.isEmpty()) {
         item(key = "dvr_empty", span = { GridItemSpan(maxLineSpan) }) {
             EmptyScreenState(
                 title = stringResource(R.string.library_dvr_empty_title),
@@ -65,7 +90,7 @@ internal fun LazyGridScope.libraryDvrItems(
     item(key = "dvr_completed_header", span = { GridItemSpan(maxLineSpan) }) {
         DvrSectionHeader(title = stringResource(R.string.library_dvr_completed), live = false)
     }
-    if (completed.isEmpty()) {
+    if (shows.isEmpty()) {
         item(key = "dvr_completed_empty", span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = stringResource(R.string.library_dvr_completed_empty),
@@ -74,15 +99,21 @@ internal fun LazyGridScope.libraryDvrItems(
             )
         }
     } else {
-        items(completed, key = { "dvr_completed_${it.recording.id}" }) { card ->
-            DvrCard(card, cardWidth, cardHeight, cornerRadius, onCardClick)
+        items(shows, key = { "dvr_completed_${it.show.key}" }) { show ->
+            val focus = if (show.show.key == returnKey) returnFocus else null
+            val single = show.cards.singleOrNull()
+            if (!show.show.isGroup && single != null) {
+                DvrCard(single, cardWidth, cardHeight, cornerRadius, onCardClick, focus)
+            } else {
+                DvrShowCard(show, cardWidth, cardHeight, cornerRadius, onShowClick, focus)
+            }
         }
     }
 }
 
 /** A DVR row's title: ON NOW with a red dot (it's live), DVR COMPLETED. */
 @Composable
-private fun DvrSectionHeader(title: String, live: Boolean) {
+private fun DvrSectionHeader(title: String, live: Boolean, detail: String? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -105,6 +136,13 @@ private fun DvrSectionHeader(title: String, live: Boolean) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp
         )
+        if (detail != null) {
+            Text(
+                text = "  ·  $detail",
+                style = MaterialTheme.typography.titleMedium,
+                color = NuvioTheme.colors.TextSecondary
+            )
+        }
     }
 }
 
@@ -114,7 +152,8 @@ private fun DvrCard(
     width: Dp,
     height: Dp,
     cornerRadius: Dp,
-    onCardClick: (LibraryDvrCard) -> Unit
+    onCardClick: (LibraryDvrCard) -> Unit,
+    focusRequester: FocusRequester? = null
 ) {
     LibraryExtraCard(
         entry = card.entry,
@@ -124,9 +163,39 @@ private fun DvrCard(
         width = width,
         height = height,
         cornerRadius = cornerRadius,
-        focusRequester = null,
+        focusRequester = focusRequester,
         onFocused = {},
         onClick = { onCardClick(card) },
+        onLongPress = {}
+    )
+}
+
+/** "5 recorded". */
+@Composable
+private fun recordedCount(count: Int): String =
+    LocalContext.current.resources.getQuantityString(R.plurals.library_dvr_recorded_count, count, count)
+
+/** A show's tile (news, a TV show, a team): its picture, its name and how many recordings it has. */
+@Composable
+private fun DvrShowCard(
+    show: LibraryDvrShow,
+    width: Dp,
+    height: Dp,
+    cornerRadius: Dp,
+    onShowClick: (LibraryDvrShow) -> Unit,
+    focusRequester: FocusRequester?
+) {
+    val newest = show.cards.first()
+    LibraryExtraCard(
+        entry = newest.entry.copy(name = show.show.title),
+        logos = listOfNotNull(show.show.imageUrl).ifEmpty { newest.logos },
+        caption = recordedCount(show.cards.size),
+        width = width,
+        height = height,
+        cornerRadius = cornerRadius,
+        focusRequester = focusRequester,
+        onFocused = {},
+        onClick = { onShowClick(show) },
         onLongPress = {}
     )
 }

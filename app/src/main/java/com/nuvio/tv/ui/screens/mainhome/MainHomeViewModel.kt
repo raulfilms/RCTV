@@ -140,6 +140,9 @@ class MainHomeViewModel @Inject constructor(
     private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context
 ) : ViewModel() {
+    /** RCTV Cloud DVR: a Kids profile's Home has no recordings row (Kids see only kids' things). */
+    val kidsProfile: kotlinx.coroutines.flow.StateFlow<Boolean> = profileManager.kidsProfileActive
+
 
     /**
      * RCTV (owner): the title art of Home's title cards (TMDB's backdrop with the title on it, or
@@ -538,6 +541,8 @@ object MainHomeRows {
     const val HERO = "main_hero"
     const val LIVE_NOW = "main_live_now"
     const val CONTINUE_WATCHING = "main_continue_watching"
+    /** RCTV Cloud DVR (owner): the account's newest recordings, one per show, on every profile (not Kids). */
+    const val RECENTLY_RECORDED = "main_recently_recorded"
     /** RCTV (owner, the DVR): recorded shows from the profile's channels. */
     const val CATCH_UP = "main_catch_up"
     const val RECOMMENDED = "main_recommended"

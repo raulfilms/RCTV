@@ -297,6 +297,28 @@ fun LibraryScreen(
 
     val lastKeyRepeatTime = remember { longArrayOf(0L) }
 
+    // RCTV Cloud DVR (owner): a show's tile opens its recordings (Back returns to the DVR, on its tile).
+    var openedDvrShowKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastDvrShowKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val dvrSelected = uiState.selectedTypeTab?.key == LIBRARY_TYPE_DVR
+    val openedDvrShow = openedDvrShowKey?.takeIf { dvrSelected }?.let { key -> uiState.dvrShows.firstOrNull { it.show.key == key } }
+    val dvrShowFocus = remember { FocusRequester() }
+    val dvrReturnFocus = remember { FocusRequester() }
+    androidx.activity.compose.BackHandler(enabled = openedDvrShow != null) {
+        lastDvrShowKey = openedDvrShowKey
+        openedDvrShowKey = null
+    }
+    LaunchedEffect(dvrSelected) {
+        if (!dvrSelected) {
+            openedDvrShowKey = null
+            lastDvrShowKey = null
+        }
+    }
+    LaunchedEffect(openedDvrShow?.show?.key) {
+        kotlinx.coroutines.delay(80)
+        runCatching { if (openedDvrShow != null) dvrShowFocus.requestFocus() else if (lastDvrShowKey != null && dvrSelected) dvrReturnFocus.requestFocus() }
+    }
+
     // RCTV Cloud DVR (owner): ON NOW: "Watch Live" or "Start from beginning". DVR COMPLETED: it just
     // plays (owner: "cuando le damos a un show que ya está grabado sale solo, no tienes que poner nada"),
     // from where this profile left it, or from its start ([openDvr]).
@@ -510,11 +532,16 @@ fun LibraryScreen(
                 // RCTV Cloud DVR (owner): ON NOW, then DVR COMPLETED.
                 libraryDvrItems(
                     onNow = uiState.dvrOnNow,
-                    completed = uiState.dvrCompleted,
+                    shows = uiState.dvrShows,
+                    openedShow = openedDvrShow,
                     cardWidth = if (verticalGrid) posterCardStyle.width else com.nuvio.tv.ui.components.AppleLandscapeCardWidth,
                     cardHeight = if (verticalGrid) posterCardStyle.height else com.nuvio.tv.ui.components.AppleLandscapeCardHeight,
                     cornerRadius = posterCardStyle.cornerRadius,
-                    onCardClick = { card -> openDvr(card) }
+                    onCardClick = { card -> openDvr(card) },
+                    onShowClick = { show -> openedDvrShowKey = show.show.key },
+                    openedFocus = dvrShowFocus,
+                    returnFocus = dvrReturnFocus,
+                    returnKey = lastDvrShowKey
                 )
             } else if (uiState.visibleItems.isEmpty() && selectedImdbType != null) {
                 // The IMDb watchlist or rated series: not linked yet, private, or empty.

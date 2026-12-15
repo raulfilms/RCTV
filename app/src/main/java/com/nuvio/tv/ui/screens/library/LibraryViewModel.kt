@@ -130,6 +130,12 @@ data class LibraryDvrCard(
     val event: SportsEvent
 )
 
+/** RCTV Cloud DVR: a show in the DVR (news, a TV show, a team) and its recordings' cards, newest first. */
+data class LibraryDvrShow(
+    val show: com.nuvio.tv.data.dvr.DvrShow,
+    val cards: List<LibraryDvrCard>
+)
+
 data class LibraryListEditorState(
     val mode: Mode,
     val listId: String? = null,
@@ -204,6 +210,8 @@ data class LibraryUiState(
     /** RCTV Cloud DVR (owner): DVR's ON NOW (being recorded now) and DVR COMPLETED, newest first. */
     val dvrOnNow: List<LibraryDvrCard> = emptyList(),
     val dvrCompleted: List<LibraryDvrCard> = emptyList(),
+    /** RCTV Cloud DVR (owner): DVR COMPLETED by show, the account's (every profile's) recordings. */
+    val dvrShows: List<LibraryDvrShow> = emptyList(),
     /** The IMDb watchlist, as titles (the "IMDb List" type). */
     val imdbItems: List<LibraryEntry> = emptyList(),
     /** The series rated on IMDb (the "IMDb TV Rated" type). */
@@ -1167,6 +1175,13 @@ class LibraryViewModel @Inject constructor(
         } else {
             emptyList()
         }
+        val dvrShowCards = if (dvrShown) {
+            com.nuvio.tv.data.dvr.DvrShows.completed(dvrRecordings).map { show ->
+                LibraryDvrShow(show = show, cards = show.recordings.map { dvrCardOf(it) })
+            }
+        } else {
+            emptyList()
+        }
         val typeTabsWithCounts = buildTypeTabsWithCounts(
             listFiltered, itemsForTypeCounts, extraItems, imdbCounts,
             dvrCount = if (dvrShown) dvrOnNowCards.size + dvrCompletedCards.size else null
@@ -1206,7 +1221,8 @@ class LibraryViewModel @Inject constructor(
             selectedGenre = validGenre,
             selectedYear = validYear,
             dvrOnNow = dvrOnNowCards,
-            dvrCompleted = dvrCompletedCards
+            dvrCompleted = dvrCompletedCards,
+            dvrShows = dvrShowCards
         )
     }
 

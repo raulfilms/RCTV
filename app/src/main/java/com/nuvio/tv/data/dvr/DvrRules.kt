@@ -67,7 +67,16 @@ data class DvrRecording(
      * RCTV Skip Ads (owner): a finished recording's ad breaks, found on the account's VPS after it was
      * recorded (recorder ads.py); none while it's being recorded or before they're found.
      */
-    val adBreaks: List<DvrAdBreak> = emptyList()
+    val adBreaks: List<DvrAdBreak> = emptyList(),
+    /**
+     * RCTV Cloud DVR (owner: "van a DVR, van a ver The Five. Y aprieta The Five, entra con los
+     * episodios grabados"): the show or team it was recorded for (its rule: news, a show, a team);
+     * null for one event added by itself (a game, a special).
+     */
+    val ruleId: String? = null,
+    val ruleKind: String = "",
+    val ruleTitle: String = "",
+    val ruleImage: String? = null
 ) {
     /**
      * It can be watched: recorded, or being recorded with something in it already (RCTV, owner: a
@@ -411,7 +420,11 @@ object DvrRules {
                 endedAtMs = time(o.opt("ended_at")),
                 startedAtMs = time(o.opt("started_at")),
                 priority = o.optBoolean("priority", false),
-                adBreaks = if (status == DvrStatus.RECORDED) adBreaks(o.optJSONArray("ad_breaks")) else emptyList()
+                adBreaks = if (status == DvrStatus.RECORDED) adBreaks(o.optJSONArray("ad_breaks")) else emptyList(),
+                ruleId = o.optString("rule_id").takeIf { it.isNotBlank() && it != "null" },
+                ruleKind = o.optString("rule_kind"),
+                ruleTitle = o.optString("rule_title"),
+                ruleImage = o.optString("rule_image").takeIf { it.startsWith("https://") }
             )
         }
         return limit to out

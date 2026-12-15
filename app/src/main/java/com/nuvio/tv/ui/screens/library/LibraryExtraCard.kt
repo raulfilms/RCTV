@@ -61,6 +61,8 @@ internal fun LibraryExtraCard(
     event: SportsEvent? = null,
     /** RCTV Cloud DVR: its recording ("● REC" while it's recorded, then "Recorded"). */
     recording: com.nuvio.tv.data.dvr.DvrRecording? = null,
+    /** RCTV Cloud DVR: a show's tile in the DVR ("5 recorded"), under its name. */
+    caption: String? = null,
     width: Dp,
     height: Dp,
     cornerRadius: Dp,
@@ -139,6 +141,20 @@ internal fun LibraryExtraCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
+                )
+            }
+            if (caption != null) {
+                Text(
+                    text = caption,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
                 )
             }
             // A game: its day and start time ("Tomorrow, 7:30 PM"), so it's clear when it's on.

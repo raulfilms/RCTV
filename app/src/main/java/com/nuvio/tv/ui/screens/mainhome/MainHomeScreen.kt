@@ -208,6 +208,15 @@ fun MainHomeScreen(
     // asks first, in a panel on the right: Join live, or Start from beginning (a game asks it as it opens).
     val dvr = com.nuvio.tv.ui.components.rememberCloudDvr()
     val toastContext = androidx.compose.ui.platform.LocalContext.current
+    // RCTV Cloud DVR (owner: "a cualquier perfil le van a salir sugerencias en su home, porque eso está
+    // grabado en la cuenta"): the account's newest recordings, one per show, whoever added them (not
+    // on a Kids profile).
+    val dvrRecordings by dvr.recordings.collectAsState()
+    val dvrOn by dvr.enabled.collectAsState()
+    val kidsProfile by viewModel.kidsProfile.collectAsState()
+    val recentlyRecorded = remember(dvrRecordings, dvrOn, kidsProfile) {
+        if (!dvrOn || kidsProfile) emptyList() else com.nuvio.tv.data.dvr.DvrShows.latest(dvrRecordings, RECENTLY_RECORDED_MAX)
+    }
     var beginChoice by remember { mutableStateOf<BeginChoice?>(null) }
     beginChoice?.let { choice ->
         com.nuvio.tv.ui.components.BeginWatchingPanel(
@@ -417,6 +426,30 @@ fun MainHomeScreen(
                                 cornerRadius = AppleTvRadius.Poster,
                                 appleStyle = true
                             )
+                        }
+                    }
+                }
+                // RCTV Cloud DVR (owner): Recently Recorded: a show's newest recording plays at once, from
+                // where this profile left it (the whole show is in the Library's DVR).
+                rowWithBanners(MainHomeRows.RECENTLY_RECORDED, state.banners, onBannerAction) {
+                    if (recentlyRecorded.isNotEmpty()) {
+                        item(key = "recently_recorded") {
+                            HomeRow(stringResource(R.string.main_home_recently_recorded), recentlyRecorded, { it.id }) { recording, modifier ->
+                                RecordedTile(
+                                    recording,
+                                    modifier,
+                                    onClick = {
+                                        scope.launch {
+                                            val url = dvr.playUrl(recording)
+                                            if (url == null) {
+                                                android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
+                                            } else {
+                                                onOpenRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = false))
+                                            }
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -775,6 +808,64 @@ private fun CatchUpTile(card: CatchUpCard, modifier: Modifier, onClick: () -> Un
             )
             Text(
                 "${card.channel.name} · ${airedLabel(card.program.startMs)}",
+                color = Dim,
+                style = AppleTvType.Caption2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** RCTV Cloud DVR: how many recordings Recently Recorded shows (one per show). */
+private const val RECENTLY_RECORDED_MAX = 20
+
+/** RCTV Cloud DVR: a recording on Home: its picture (else its channel's logo), "Recorded", its name and when it aired. */
+@Composable
+private fun RecordedTile(recording: com.nuvio.tv.data.dvr.DvrRecording, modifier: Modifier, onClick: () -> Unit) {
+    FocusCard(onClick = onClick, onLongClick = onClick, modifier = modifier.width(LiveWidth).height(LiveHeight)) {
+        val art = recording.imageUrl ?: recording.ruleImage
+        if (art != null) {
+            AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (recording.channelLogo != null) {
+                AsyncImage(
+                    model = recording.channelLogo,
+                    contentDescription = recording.channelName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).width(48.dp).height(24.dp)
+                )
+            }
+        } else if (recording.channelLogo != null) {
+            AsyncImage(
+                model = recording.channelLogo,
+                contentDescription = recording.channelName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.5f).height(48.dp).padding(bottom = 18.dp)
+            )
+        }
+        BottomShade()
+        Text(
+            stringResource(R.string.dvr_badge_recorded),
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .background(Color(0xCC000000), RoundedCornerShape(6.dp))
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+        )
+        Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
+            Text(
+                recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+                color = Color.White,
+                style = AppleTvType.Caption1,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                listOf(recording.channelName, airedLabel(recording.startMs)).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Dim,
                 style = AppleTvType.Caption2,
                 maxLines = 1,

@@ -207,4 +207,20 @@ class DvrRulesTest {
         assertTrue(list[1].adBreaks.isEmpty())
         assertTrue(list[2].adBreaks.isEmpty())
     }
+
+    // RCTV Cloud DVR (owner): each recording says which show or team it's from.
+    @Test
+    fun aRecordingSaysItsShow() {
+        val text = """{"record_limit":2,"recordings":[
+            {"id":"a","event_key":"guide:x:1","status":"recorded","start_at":"2026-12-14T23:00:00Z","end_at":"2026-12-15T00:00:00Z",
+             "rule_id":"7c0e","rule_kind":"news","rule_title":"The Five","rule_image":"https://img/five.png"},
+            {"id":"b","event_key":"espn:basketball:nba:1","status":"recorded","start_at":"2026-12-15T00:00:00Z","end_at":"2026-12-15T01:00:00Z",
+             "rule_id":null,"rule_kind":"","rule_title":"","rule_image":"http://insecure/x.png"}]}"""
+        val (_, list) = DvrRules.parseList(text)!!
+        assertEquals("7c0e", list[0].ruleId)
+        assertEquals("The Five", list[0].ruleTitle)
+        assertEquals("https://img/five.png", list[0].ruleImage)
+        assertEquals(null, list[1].ruleId)
+        assertEquals(null, list[1].ruleImage)
+    }
 }

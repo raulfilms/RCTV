@@ -843,6 +843,11 @@
     <string name="library_type_dvr">DVR</string>
     <string name="library_dvr_on_now">En vivo ahora</string>
     <string name="library_dvr_completed">DVR completado</string>
+    <plurals name="library_dvr_recorded_count">
+        <item quantity="one">%d grabado</item>
+        <item quantity="many">%d grabados</item>
+        <item quantity="other">%d grabados</item>
+    </plurals>
     <string name="library_dvr_completed_empty">Las grabaciones salen aquí cuando terminan. Se guardan 4 días.</string>
     <string name="library_dvr_empty_title">Todavía no hay nada grabado</string>
     <string name="library_dvr_empty_subtitle">Añade un juego, las noticias o un programa a tu biblioteca y se graba aquí. Las grabaciones se guardan 4 días.</string>
@@ -1950,6 +1955,7 @@
     <string name="main_home_trending">Tendencias en RCTV</string>
     <string name="main_home_recently_added">Agregado recientemente</string>
     <string name="main_home_catch_up">Repetición</string>
+    <string name="main_home_recently_recorded">Grabados recientemente</string>
     <string name="main_home_favorite_networks">Canales favoritos</string>
     <string name="main_home_live_category">En vivo: %1$s</string>
     <string name="news_title">Noticias</string>

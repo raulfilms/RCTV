@@ -279,6 +279,21 @@
 - Pruebas: `SkipAdsRulesTest` y `DvrRulesTest` pasan (19) en un arnés aparte con stubs, que no es
   el build de Android. Falta build y probarlo en la TV.
 
+### DVR de la cuenta, por show
+
+- **Todos los perfiles** ven en **Library › DVR** todo lo que graba la cuenta, sin importar quién lo
+  añadió. En la Library de cada perfil solo queda lo que añadió ese perfil.
+- **DVR COMPLETED** muestra un cuadro por show o equipo (The Five, Miami Heat…) con cuántos hay
+  grabados. Al abrirlo salen sus grabaciones, la más nueva primero, y Back vuelve al cuadro.
+  - Lo que se añadió suelto (un juego, un especial) sale solo y se reproduce directo.
+- **Home › Recently Recorded:** lo más nuevo de cada show, en todos los perfiles menos Kids. Se
+  reproduce directo desde donde lo dejó ese perfil.
+- **Quitar:** solo el perfil que lo puso puede quitarlo, desde su propia Library. Los demás no lo
+  tienen en su Library, así que no pueden.
+- La base dice de qué show o equipo es cada grabación (`supabase-dvr-shows.sql`, aplicado).
+- Pruebas: `DvrShowsTest` y `DvrRulesTest` pasan (22 junto con Skip Ads) en un arnés aparte con
+  stubs, que no es el build de Android. Falta build y probarlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
