@@ -269,22 +269,43 @@ private fun DvrPromptButton(icon: ImageVector, label: String, onClick: () -> Uni
 /**
  * RCTV (owner, the DVR): a recorded show chosen outside the player (Home's Catch Up): the channel
  * opens and plays it from its start. Taken once, by that channel, within a minute.
+ *
+ * RCTV Cloud DVR (owner: "el mismo player que tenga el canal en vivo"): a recording still being
+ * recorded, chosen anywhere ("Start from beginning"), opens its channel in the live TV player on
+ * that recording ([recordingId]): back and forward through it, and forward up to live. A game's
+ * ([set] with no channel: Sports picks its channel) goes to whichever channel the player opens.
  */
 object LiveDvrHandoff {
-    private class Pending(val channelId: String, val startMs: Long, val atMs: Long)
+    private class Pending(val channelId: String?, val startMs: Long, val recordingId: String?, val atMs: Long)
 
     @Volatile private var pending: Pending? = null
+    /** The account's recording the player plays on that channel (channel id, recording id). */
+    @Volatile private var pinned: Pair<String, String>? = null
 
-    fun set(channelId: String, startMs: Long) {
-        pending = Pending(channelId, startMs, android.os.SystemClock.elapsedRealtime())
+    fun set(channelId: String, startMs: Long) = set(channelId, startMs, null)
+
+    fun set(channelId: String?, startMs: Long, recordingId: String?) {
+        pending = Pending(channelId, startMs, recordingId, android.os.SystemClock.elapsedRealtime())
     }
 
     fun take(channelId: String): Long? {
-        val chosen = pending ?: return null
-        if (chosen.channelId != channelId) return null
+        val chosen = fresh() ?: return null
+        if (chosen.channelId != null && chosen.channelId != channelId) return null
         pending = null
-        return chosen.startMs.takeIf { android.os.SystemClock.elapsedRealtime() - chosen.atMs < HANDOFF_MAX_AGE_MS }
+        chosen.recordingId?.let { pinned = channelId to it }
+        return chosen.startMs
     }
+
+    /** The account's recording chosen for [channelId] (about to be taken, or taken), if any. */
+    fun pinnedRecording(channelId: String): String? {
+        fresh()?.let { chosen ->
+            if (chosen.recordingId != null && (chosen.channelId == null || chosen.channelId == channelId)) return chosen.recordingId
+        }
+        return pinned?.takeIf { it.first == channelId }?.second
+    }
+
+    private fun fresh(): Pending? =
+        pending?.takeIf { android.os.SystemClock.elapsedRealtime() - it.atMs < HANDOFF_MAX_AGE_MS }
 
     private const val HANDOFF_MAX_AGE_MS = 60_000L
 }

@@ -21,3 +21,29 @@ fun dvrPlayerRoute(recording: DvrRecording, playlistUrl: String, fromBeginning: 
         filename = "recording.m3u8",
         startFromBeginning = fromBeginning
     )
+
+/**
+ * RCTV Cloud DVR (owner: "no quiero el player de las películas… el mismo player que tenga el canal en
+ * vivo; para atrás o para adelante hasta llegar live"): a recording still being recorded plays on its
+ * channel in the live TV player, from [fromMs] (its start when not given): back and forward through
+ * the recording, and forward (or Go Live) to the channel live. Null when it isn't being recorded or
+ * its channel isn't in the Guide: then the recordings' player plays it.
+ */
+fun dvrLiveRoute(
+    recording: DvrRecording,
+    guide: com.nuvio.tv.ui.screens.livetv.LiveGuideSnapshot?,
+    fromMs: Long? = null
+): String? {
+    if (recording.status != com.nuvio.tv.data.dvr.DvrStatus.RECORDING || !recording.playable) return null
+    val snapshot = guide?.takeUnless { it.isPreview } ?: return null
+    val channel = com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, snapshot.channels, snapshot.allChannels) ?: return null
+    val start = (fromMs ?: recording.startMs).coerceAtLeast(recording.recordedFromMs)
+    LiveDvrHandoff.set(channel.id, start, recording.id)
+    return Screen.Player.createRoute(
+        streamUrl = channel.streamUrl,
+        title = channel.name,
+        contentType = "live",
+        contentName = channel.name,
+        logo = channel.logoUrl
+    )
+}

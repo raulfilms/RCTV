@@ -62,6 +62,20 @@ class DvrRulesTest {
     }
 
     @Test
+    fun `a recording still looking for its channel isn't offered yet`() {
+        fun rec(status: DvrStatus, seconds: Long, used: String?) = DvrRecording(
+            id = "r", eventKey = "k", kind = "sports", title = "Heat at Bulls", subtitle = "", imageUrl = null,
+            channelName = "", channelLogo = null, startMs = 0L, endMs = 1L, status = status, durationSeconds = seconds,
+            expiresAtMs = null, mine = true, channelUsed = used
+        )
+        assertTrue(!rec(DvrStatus.RECORDING, 0L, null).playable)
+        assertTrue(rec(DvrStatus.RECORDING, 0L, "NBA: Chicago Bulls").playable)
+        assertTrue(rec(DvrStatus.RECORDING, 12L, null).playable)
+        assertTrue(rec(DvrStatus.RECORDED, 0L, null).playable)
+        assertTrue(!rec(DvrStatus.FAILED, 0L, null).playable)
+    }
+
+    @Test
     fun `the website's list`() {
         val parsed = DvrRules.parseList("""{"record_limit":10,"recordings":[
             {"id":"a1","event_key":"espn:basketball:nba:1","kind":"sports","title":"Heat at Celtics","image_url":"",

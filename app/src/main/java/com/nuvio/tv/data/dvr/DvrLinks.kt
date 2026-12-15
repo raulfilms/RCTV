@@ -88,6 +88,16 @@ object DvrLinks {
         return namesOf(rec).any { it == name }
     }
 
+    /**
+     * The Guide's channel [rec] is recorded from (the Guide's own first, then the Sports channels kept
+     * out of it: a team's, a game's): its Guide id, its guide, or a name it goes by (the recorder's too).
+     */
+    fun channelOf(rec: DvrRecording, guideChannels: List<LiveTvChannel>, allChannels: List<LiveTvChannel>): LiveTvChannel? {
+        guideChannelIdOf(rec.eventKey)?.let { id -> allChannels.firstOrNull { it.id == id }?.let { return it } }
+        guideChannels.firstOrNull { sameChannel(rec, it) }?.let { return it }
+        return allChannels.firstOrNull { it.versionOf == null && sameChannel(rec, it) }
+    }
+
     /** The same airing: starting within minutes, or most of both of them together. */
     fun sameTime(rec: DvrRecording, program: EpgProgram): Boolean {
         if (abs(rec.startMs - program.startMs) <= SAME_AIRING_MS) return true

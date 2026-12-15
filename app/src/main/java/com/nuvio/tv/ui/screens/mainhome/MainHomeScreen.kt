@@ -219,7 +219,9 @@ fun MainHomeScreen(
             secondLabel = stringResource(R.string.dvr_start_from_beginning),
             onSecond = {
                 dvrChoice = null
-                scope.launch {
+                // Still being recorded: its channel in the live TV player, from the start.
+                val liveRoute = viewModel.dvrLiveRoute(recording)
+                if (liveRoute != null) onOpenRoute(liveRoute) else scope.launch {
                     val url = dvr.playUrl(recording)
                     if (url == null) {
                         android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()

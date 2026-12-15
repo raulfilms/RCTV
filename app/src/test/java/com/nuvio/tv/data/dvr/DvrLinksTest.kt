@@ -98,6 +98,19 @@ class DvrLinksTest {
         assertNull(DvrLinks.forGame(listOf(news), game(saintsEspn, "Atlanta Falcons", "New Orleans Saints"), score))
     }
 
+    // ------------------------------------------------------------------ its channel (the live player)
+
+    @Test
+    fun `a recording's channel is the Guide's first, then a game's channel kept out of it`() {
+        val fnc = channel("fnc", "FOX News Channel")
+        val bulls = channel("b", "NBA: Chicago Bulls")
+        val news = rec("guide:x:1", kind = DvrRules.KIND_NEWS, channel = "FOX News Channel")
+        assertEquals(fnc, DvrLinks.channelOf(news, listOf(fnc), listOf(fnc, bulls)))
+        val game = rec("espn:basketball:nba:1", used = "NBA: Chicago Bulls")
+        assertEquals(bulls, DvrLinks.channelOf(game, listOf(fnc), listOf(fnc, bulls)))
+        assertNull(DvrLinks.channelOf(rec("espn:basketball:nba:2", used = "NBA: Miami Heat"), listOf(fnc), listOf(fnc, bulls)))
+    }
+
     // ------------------------------------------------------------------ from the Guide
 
     @Test

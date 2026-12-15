@@ -285,6 +285,9 @@ class MainHomeViewModel @Inject constructor(
         // Left before the recorder started (it starts 5 minutes early): live instead.
         if (leftAtMs < recording.recordedFromMs) return null
         val position = recording.positionAt(leftAtMs - RESUME_RECORDING_BACK_MS)
+        // Still being recorded: back on its channel in the live TV player, where it was left.
+        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guide, recording.recordedFromMs + position)
+            ?.let { return HomeResume.Recording(it) }
         val url = cloudDvr.playUrl(recording) ?: return null
         if (position >= 1_000L) {
             com.nuvio.tv.data.dvr.DvrProgressStore(appContext).save(profileManager.activeProfileId.value, recording.id, position, 0L)
@@ -293,6 +296,10 @@ class MainHomeViewModel @Inject constructor(
             com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = position < 1_000L)
         )
     }
+
+    /** RCTV Cloud DVR: a recording still being recorded, on its channel in the live TV player (or null). */
+    fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording): String? =
+        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)
 
     /** A channel ready to play (some providers hand out its address only when asked). */
     suspend fun playable(channel: LiveTvChannel): LiveTvChannel {

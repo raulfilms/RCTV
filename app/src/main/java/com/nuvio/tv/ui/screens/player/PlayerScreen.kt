@@ -612,7 +612,11 @@ fun PlayerScreen(
         if (dvrOfferedFor == key) return@LaunchedEffect
         val now = System.currentTimeMillis()
         if (now - program.startMs < DVR_OFFER_FROM_BEGINNING_MS) return@LaunchedEffect
-        if (program.startMs < now - channel.archiveDays * 24L * 60 * 60 * 1000) return@LaunchedEffect
+        // The provider's catch-up has its start, or (RCTV Cloud DVR, owner: "si se está grabando me
+        // tiene que dejar verlo desde el principio") the account is recording it: on a channel with
+        // no catch-up too.
+        val catchUpHasIt = channel.archiveDays > 0 && program.startMs >= now - channel.archiveDays * 24L * 60 * 60 * 1000
+        if (!catchUpHasIt && liveTvViewModel.cloudRecordingAt(channel, program.startMs) == null) return@LaunchedEffect
         dvrOfferedFor = key
         dvrPromptVisible = true
     }

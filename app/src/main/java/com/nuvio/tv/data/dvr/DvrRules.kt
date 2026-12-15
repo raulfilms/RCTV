@@ -64,8 +64,13 @@ data class DvrRecording(
     /** ★ PRIORITY: recorded with a backup version beside it (at most 2 at a time per account). */
     val priority: Boolean = false
 ) {
-    /** It can be watched: being recorded (from the start) or recorded. */
-    val playable: Boolean get() = status == DvrStatus.RECORDING || status == DvrStatus.RECORDED
+    /**
+     * It can be watched: recorded, or being recorded with something in it already (RCTV, owner: a
+     * recording still looking for its channel has nothing to show; it isn't offered until it has).
+     */
+    val playable: Boolean
+        get() = status == DvrStatus.RECORDED ||
+            (status == DvrStatus.RECORDING && (!channelUsed.isNullOrBlank() || durationSeconds > 0L))
 
     /** The real time at the recording's first second (its playlist's position 0). */
     val recordedFromMs: Long get() = startedAtMs ?: (startMs - DvrRules.PRE_ROLL_MS)

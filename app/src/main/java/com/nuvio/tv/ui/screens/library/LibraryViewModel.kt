@@ -1587,6 +1587,15 @@ class LibraryViewModel @Inject constructor(
      */
     fun playDvr(recording: com.nuvio.tv.data.dvr.DvrRecording, fromBeginning: Boolean, onRoute: (String) -> Unit) {
         val dvr = cloudDvr ?: return
+        // Still being recorded: its channel in the live TV player (from the start, or where this
+        // profile left it), back and forward through it and forward to live.
+        val resumeAt = if (fromBeginning) null else com.nuvio.tv.data.dvr.DvrProgressStore(context)
+            .load(profileManager.activeProfileId.value, recording.id)?.first?.takeIf { it >= 1_000L }
+            ?.let { recording.recordedFromMs + it }
+        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader?.guide?.value, resumeAt)?.let {
+            onRoute(it)
+            return
+        }
         viewModelScope.launch {
             val url = dvr.playUrl(recording)
             if (url == null) {

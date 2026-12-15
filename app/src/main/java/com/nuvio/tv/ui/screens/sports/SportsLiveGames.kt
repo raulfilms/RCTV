@@ -885,6 +885,27 @@ class SportsWatchViewModel @Inject constructor(
     /** A Banana Ball game no channel is showing: its live stream on YouTube, ready to play; else null. */
     suspend fun youTubeStreamFor(event: SportsEvent): String? = bananaBallLive.youTubeStreamFor(event)
 
+    /**
+     * RCTV Cloud DVR (owner): a game still being recorded, from its start, on the channel it's recorded
+     * from in the live TV player (back and forward through it, forward to live); null: not there.
+     */
+    fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording): String? {
+        val route = com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value) ?: return null
+        // The player's Networks row has the Guide's channels (it was empty when a game came first).
+        guideLoader.guide.value?.takeIf { !it.isPreview && it.channels.isNotEmpty() }?.let { guide ->
+            if (playerSession.guide.value.channels.isEmpty()) {
+                playerSession.publish(
+                    com.nuvio.tv.data.livetv.LiveTvPlayerSession.Guide(
+                        channels = guide.channels,
+                        epgByChannel = guide.epgByChannel,
+                        customChannelIds = liveTvDataStore.customChannelIds.value
+                    )
+                )
+            }
+        }
+        return route
+    }
+
     /** The channel showing [event] now, ready to play; null when no channel is showing it. */
     suspend fun liveChannelFor(event: SportsEvent, spanish: Boolean = false): LiveTvChannel? {
         lastListReadAgain = null
@@ -1262,7 +1283,10 @@ fun rememberSportsGameOpener(
             secondLabel = androidx.compose.ui.res.stringResource(R.string.dvr_start_from_beginning),
             onSecond = {
                 dvrChoice.value = null
-                scope.launch {
+                // Still being recorded: its channel in the live TV player, from the start.
+                val liveRoute = viewModel.dvrLiveRoute(recording)
+                val opener = openRoute
+                if (liveRoute != null && opener != null) opener(liveRoute) else scope.launch {
                     val url = dvr.playUrl(recording)
                     val route = openRoute
                     if (url == null || route == null) {

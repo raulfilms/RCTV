@@ -79,6 +79,8 @@ class GameDetailViewModel @Inject constructor(
     private val youTubeSearch: com.nuvio.tv.data.trailer.YouTubeVideoSearch,
     private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    /** RCTV Cloud DVR: the Guide's channels (a game still being recorded plays on its channel, live player). */
+    private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -132,6 +134,13 @@ class GameDetailViewModel @Inject constructor(
     fun watchDvr(fromBeginning: Boolean, onRoute: (String) -> Unit) {
         val recording = _uiState.value.dvrRecording ?: return
         if (dvrJob?.isActive == true) return
+        // Still being recorded: its channel in the live TV player, from the start (forward to live).
+        if (fromBeginning) {
+            com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)?.let {
+                onRoute(it)
+                return
+            }
+        }
         dvrJob = viewModelScope.launch {
             val url = cloudDvr.playUrl(recording)
             if (url == null) {

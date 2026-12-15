@@ -162,6 +162,17 @@ class LiveTvPlayerViewModel @Inject constructor(
         playingChannelId?.let { id -> guide.channels.firstOrNull { it.id == id && it.name == name } }
             ?: guide.channels.firstOrNull { it.name == name && it.logoUrl == logo }
             ?: guide.channels.firstOrNull { it.name == name }
+            ?: recordedChannelNamed(name)
+
+    /**
+     * RCTV Cloud DVR (owner): a game's channel kept out of the Guide (a team's, a game's own) playing a
+     * recording chosen to start from the beginning: the player treats it as a channel too (back and
+     * forward through the recording, forward to live). Only then: other such channels play as before.
+     */
+    private fun recordedChannelNamed(name: String): LiveTvChannel? {
+        val hidden = guideLoader.guide.value?.takeUnless { it.isPreview }?.hiddenChannels ?: return null
+        return hidden.firstOrNull { it.versionOf == null && it.name == name && LiveDvrHandoff.pinnedRecording(it.id) != null }
+    }
 
     /**
      * RCTV: the player is being left on this channel: the Guide keeps it playing behind, showing
@@ -409,6 +420,12 @@ class LiveTvPlayerViewModel @Inject constructor(
     fun cloudRecordingAt(channel: LiveTvChannel, atMs: Long): com.nuvio.tv.data.dvr.DvrRecording? {
         if (!cloudDvr.enabled.value || session.guide.value.isPreview) return null
         val now = System.currentTimeMillis()
+        // The recording chosen for this channel ("Start from beginning" anywhere): it, whatever the guide says.
+        LiveDvrHandoff.pinnedRecording(channel.id)?.let { id ->
+            cloudDvr.recordings.value.firstOrNull { it.id == id && it.playable }
+                ?.takeIf { atMs >= it.recordedFromMs && atMs <= cloudRecordedUntil(it, now) }
+                ?.let { return it }
+        }
         val guide = session.guide.value
         return listOf(atMs, atMs + com.nuvio.tv.data.dvr.DvrRules.PRE_ROLL_MS)
             .mapNotNull { guide.programAt(channel, it) }

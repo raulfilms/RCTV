@@ -393,6 +393,12 @@ class LiveTvViewModel @Inject constructor(
      * it's still being recorded too). It plays from the cloud: no IPTV connection.
      */
     fun playRecordingFromBeginning(recording: com.nuvio.tv.data.dvr.DvrRecording, onRoute: (String) -> Unit) {
+        // Still being recorded: its channel in the live TV player, from its start (to live from there).
+        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)?.let { route ->
+            dismissProgramDetails()
+            onRoute(route)
+            return
+        }
         viewModelScope.launch {
             val url = cloudDvr.playUrl(recording)
             if (url == null) {
