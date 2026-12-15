@@ -286,8 +286,9 @@ class LiveTvViewModel @Inject constructor(
         val looksLikeMovie = (program.categories + listOfNotNull(program.category))
             .any { val word = it.lowercase(java.util.Locale.ROOT); "movie" in word || "film" in word }
         val looksLikeGame = !looksLikeMovie && LiveEventLibrary.looksLikeGame(program)
-        // RCTV Cloud DVR: with recording on, a game or a news program goes to the Library's Events
-        // (and is recorded), not as a TMDB series.
+        // RCTV Cloud DVR: with recording on, a game or a TV show (news, a talk or game show: the
+        // owner's rule) goes to the Library's Events (and is recorded every time it airs for the
+        // first time), not as a TMDB series. A series (NCIS, Below Deck) and a movie: as always.
         val recordedEvent = !looksLikeMovie && recordsAsEvent(program, looksLikeGame)
         val lookup = viewModelScope.async { liveProgramLibrary.match(program) }
         val gameLookup = if (looksLikeGame) viewModelScope.async { liveEventLibrary.findGame(program, channel.name) } else null
@@ -339,6 +340,10 @@ class LiveTvViewModel @Inject constructor(
                 // A movie: in it goes, nothing to ask (unless an answer is already being saved).
                 match?.isMovie == true -> {
                     if (_libraryPrompt.value?.isAdding != true) addMatched(match, LiveLibraryChoice.MOVIE, program)
+                }
+                // RCTV (owner): TMDB has it, but as a TV show (Talk, News): recorded, not a series.
+                match != null && recordsAsShow(program, match) -> {
+                    if (_libraryPrompt.value?.isAdding != true) addProgramEvent(channel, program)
                 }
                 // Not on TMDB (a special, a game ESPN doesn't have): the program, in the Library's Events.
                 match == null && result.isSuccess -> {
@@ -410,10 +415,18 @@ class LiveTvViewModel @Inject constructor(
         }
     }
 
-    /** RCTV Cloud DVR: recording is on and this is a game or news (recorded as an event). */
+    /** RCTV Cloud DVR: recording is on and this is a game or a TV show (recorded as an event). */
     private fun recordsAsEvent(program: EpgProgram, looksLikeGame: Boolean): Boolean =
         cloudDvr.enabled.value && (looksLikeGame ||
-            com.nuvio.tv.data.dvr.DvrRules.isNews(program.title, program.categories + listOfNotNull(program.category)))
+            com.nuvio.tv.data.dvr.DvrRules.isTvShow(program.title, program.categories + listOfNotNull(program.category)))
+
+    /**
+     * RCTV Cloud DVR (owner: "Jimmy Fallon es un TV show… NCIS es una serie"): TMDB has [program] as
+     * a series, but it's a TV show by the guide or by TMDB's genres: recorded, not a TMDB series.
+     */
+    private fun recordsAsShow(program: EpgProgram, match: com.nuvio.tv.data.livetv.LiveProgramMatch): Boolean =
+        cloudDvr.enabled.value && !match.isMovie &&
+            com.nuvio.tv.data.dvr.DvrRules.isTvShow(program.title, program.categories + listOfNotNull(program.category), match.genres)
 
     fun dismissLibraryPrompt() {
         libraryMatch?.cancel()
@@ -441,8 +454,8 @@ class LiveTvViewModel @Inject constructor(
             } catch (e: Exception) {
                 null
             }
-            if (match == null) {
-                // Not on TMDB: the program, in the Library's Events.
+            if (match == null || recordsAsShow(prompt.program, match)) {
+                // Not on TMDB, or a TV show (recorded): the program, in the Library's Events.
                 addProgramEvent(prompt.channel, prompt.program)
                 return@launch
             }
@@ -921,7 +934,9 @@ class LiveTvViewModel @Inject constructor(
         val state = _programDetailsTmdb.value
         if (state.isLoading || state.isAdding || state.inLibrary) return
         val match = state.match
-        if (match == null) {
+        val showProgram = _uiState.value.selectedProgram
+        // RCTV (owner): a TV show TMDB has as a series is recorded (the Library's Events), like news.
+        if (match == null || (showProgram != null && state.game == null && recordsAsShow(showProgram, match))) {
             val game = state.game
             val channel = _uiState.value.selectedProgramChannel
             val program = _uiState.value.selectedProgram

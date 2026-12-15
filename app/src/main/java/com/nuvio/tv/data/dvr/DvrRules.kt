@@ -158,6 +158,55 @@ object DvrRules {
         }
     }
 
+    // RCTV (owner: "NCIS es una serie… Jimmy Fallon es un TV show… The Five es un TV show… Below Deck
+    // es una serie"): what the guide (or TMDB) says a TV show is, never a series.
+    private val SHOW_CATEGORIES = setOf(
+        "talk", "talk show", "talk shows", "late night", "game show", "game shows", "concurso", "concursos",
+        "newsmagazine", "public affairs", "interview", "entrevista", "entrevistas", "debate", "magazine",
+        "variety", "variedades"
+    )
+    private val SERIES_CATEGORIES = setOf(
+        "sitcom", "drama", "crime drama", "comedy drama", "medical drama", "legal drama", "police drama",
+        "soap", "soap opera", "telenovela", "telenovelas", "science fiction", "fantasy", "animated", "anime",
+        "action", "thriller", "mystery", "horror", "western", "reality", "miniseries", "series"
+    )
+    private val DOCUMENTARY_CATEGORIES = setOf("documentary", "documental", "documentales")
+    private val SHOW_GENRES = setOf("talk", "news", "noticias", "charla")
+    private val SERIES_GENRES = setOf(
+        "drama", "crime", "crimen", "animation", "animacion", "soap", "telenovela", "sci fi fantasy",
+        "sci fi y fantasy", "ciencia ficcion y fantasia", "action adventure", "accion y aventura", "kids", "ninos",
+        "mystery", "misterio", "western", "war politics", "guerra y politica", "comedy", "comedia", "reality"
+    )
+    private val DOCUMENTARY_GENRES = setOf("documentary", "documental")
+    /** Shows the guide may not file (an IPTV guide without categories). */
+    private val SHOW_TITLES = listOf(
+        "tonight show", "late show", "late late show", "late night with", "jimmy kimmel", "family feud",
+        "jeopardy", "wheel of fortune", "price is right", "lets make a deal", "good morning america",
+        "the daily show", "jesse watters", "gutfeld", "hannity", "ingraham angle", "press your luck"
+    )
+    private val SHOW_EXACT_TITLES = setOf("the five", "the view", "the talk", "outnumbered", "today")
+
+    /**
+     * RCTV (owner): a TV show (news, a talk or late-night show, a game show, a documentary show)
+     * rather than a series (NCIS, Law & Order, Young Sheldon, Below Deck): Add to Library records
+     * it every time it airs for the first time, like a game. A series and a movie go to the Library
+     * through TMDB as always. By the guide's categories first, then TMDB's genres ([tmdbGenres],
+     * when there's a match), then a few well-known names.
+     */
+    fun isTvShow(title: String, categories: List<String>, tmdbGenres: List<String> = emptyList()): Boolean {
+        if (isNews(title, categories)) return true
+        val cats = categories.map { plain(it) }.filter { it.isNotEmpty() }
+        if (cats.any { it in SHOW_CATEGORIES }) return true
+        if (cats.any { it in SERIES_CATEGORIES }) return false
+        if (cats.any { it in DOCUMENTARY_CATEGORIES }) return true
+        val genres = tmdbGenres.map { plain(it) }.filter { it.isNotEmpty() }
+        if (genres.any { it in SHOW_GENRES }) return true
+        if (genres.any { it in DOCUMENTARY_GENRES } && genres.none { it in SERIES_GENRES }) return true
+        val name = plain(title)
+        if (name in SHOW_EXACT_TITLES) return true
+        return SHOW_TITLES.any { " $name ".contains(" $it ") }
+    }
+
     /** sports (a game), news, or event (anything else the Library keeps as an event). */
     fun kindOf(isGame: Boolean, isNews: Boolean): String = when {
         isGame -> KIND_SPORTS

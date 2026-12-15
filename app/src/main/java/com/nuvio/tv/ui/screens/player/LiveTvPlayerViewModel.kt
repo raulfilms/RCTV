@@ -119,7 +119,9 @@ class LiveTvPlayerViewModel @Inject constructor(
     private val espn: com.nuvio.tv.data.remote.espn.EspnSportsClient,
     private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader,
     /** RCTV Cloud DVR: the account's recordings (going back on a channel whose show is being recorded). */
-    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
+    /** RCTV Cloud DVR (owner): a TV show added to the Library is recorded (the Library's Events). */
+    private val liveEventLibrary: com.nuvio.tv.ui.screens.livetv.LiveEventLibrary
 ) : ViewModel() {
 
     val guide: StateFlow<LiveTvPlayerSession.Guide> = session.guide
@@ -615,11 +617,32 @@ class LiveTvPlayerViewModel @Inject constructor(
         return com.nuvio.tv.data.livetv.LiveVodTarget(onEpisode, imdb)
     }
 
-    /** "Add to library": the program's movie, or its whole series. */
-    fun addToLibrary() {
+    /**
+     * "Add to Library": the program's movie, or its whole series. RCTV (owner: "Jimmy Fallon es un
+     * TV show… NCIS es una serie"): a TV show (news, a talk or game show) on [channel] is recorded
+     * every time it airs for the first time instead, as from the Guide.
+     */
+    fun addToLibrary(channel: LiveTvChannel? = null) {
         val state = _program.value
         val match = state.match ?: return
         if (state.isAdding || state.inLibrary) return
+        val program = state.program
+        if (channel != null && program != null && cloudDvr.enabled.value && !match.isMovie &&
+            com.nuvio.tv.data.dvr.DvrRules.isTvShow(program.title, program.categories + listOfNotNull(program.category), match.genres)
+        ) {
+            _program.update { it.copy(isAdding = true) }
+            viewModelScope.launch {
+                val name = com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(program.title).ifBlank { program.title }
+                val message = when (liveEventLibrary.addProgram(channel, program)) {
+                    com.nuvio.tv.ui.screens.livetv.LiveEventResult.ADDED -> appContext.getString(R.string.livetv_library_added, name)
+                    com.nuvio.tv.ui.screens.livetv.LiveEventResult.ALREADY_IN_LIBRARY -> appContext.getString(R.string.livetv_library_already, name)
+                    com.nuvio.tv.ui.screens.livetv.LiveEventResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
+                }
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                _program.update { it.copy(isAdding = false) }
+            }
+            return
+        }
         _program.update { it.copy(isAdding = true) }
         viewModelScope.launch {
             val message = when (liveProgramLibrary.addTitle(match)) {

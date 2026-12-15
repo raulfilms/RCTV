@@ -167,4 +167,29 @@ class DvrRulesTest {
         // A team saved before teams had their league, by its saved details.
         assertEquals("football/nfl", DvrRules.teamsToFollow(setOf("18"), listOf(saints))["18"]?.league)
     }
+
+    @Test
+    fun `a TV show is recorded, a series isn't (the owner's examples)`() {
+        // The guide's categories (Schedules Direct).
+        assertTrue(DvrRules.isTvShow("The Tonight Show Starring Jimmy Fallon", listOf("Talk", "Comedy")))
+        assertTrue(DvrRules.isTvShow("Jimmy Kimmel Live", listOf("Talk", "Comedy")))
+        assertTrue(DvrRules.isTvShow("Family Feud", listOf("Game show")))
+        assertTrue(DvrRules.isTvShow("The Five", listOf("News", "Talk")))
+        assertTrue(DvrRules.isTvShow("Jesse Watters Primetime", listOf("News")))
+        assertTrue(DvrRules.isTvShow("Hunting Hitler", listOf("Documentary", "History")))
+        assertFalse(DvrRules.isTvShow("NCIS", listOf("Crime drama", "Action")))
+        assertFalse(DvrRules.isTvShow("Young Sheldon", listOf("Sitcom", "Comedy")))
+        assertFalse(DvrRules.isTvShow("Law & Order", listOf("Crime drama", "Drama")))
+        assertFalse(DvrRules.isTvShow("Below Deck", listOf("Reality")))
+        // No categories (an IPTV guide): TMDB's genres, then a few known names.
+        assertTrue(DvrRules.isTvShow("Jimmy Fallon", emptyList(), listOf("Talk", "Comedy")))
+        assertTrue(DvrRules.isTvShow("Blood and Fury", emptyList(), listOf("Documentary")))
+        assertFalse(DvrRules.isTvShow("NCIS", emptyList(), listOf("Crime", "Drama", "Action & Adventure")))
+        assertFalse(DvrRules.isTvShow("Below Deck", emptyList(), listOf("Reality")))
+        assertFalse(DvrRules.isTvShow("Docudrama", emptyList(), listOf("Documentary", "Drama")))
+        assertTrue(DvrRules.isTvShow("Celebrity Family Feud", emptyList(), listOf("Reality")))
+        assertTrue(DvrRules.isTvShow("The Five", emptyList()))
+        assertFalse(DvrRules.isTvShow("The Famous Five", emptyList()))
+        assertFalse(DvrRules.isTvShow("Hawaii Five-0", emptyList()))
+    }
 }

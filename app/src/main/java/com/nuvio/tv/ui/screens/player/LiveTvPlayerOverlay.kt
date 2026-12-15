@@ -622,7 +622,7 @@ internal fun LiveTvPlayerOverlay(
                         entry = contentEntry,
                         itemModifier = upToTab,
                         onFocused = onResetHideTimer,
-                        onAdd = liveViewModel::addToLibrary,
+                        onAdd = { liveViewModel.addToLibrary(channel) },
                         onMoreInfo = onOpenTitle
                     )
                     LiveTab.AUDIO -> OptionsRow(
