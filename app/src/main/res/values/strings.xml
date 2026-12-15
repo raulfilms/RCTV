@@ -4768,4 +4768,7 @@
     <string name="dvr_priority_off">Priority taken off</string>
     <string name="dvr_priority_failed">Couldn\'t change the priority. Try again.</string>
     <string name="dvr_priority_not_recording">This isn\'t set to record yet. Try again in a moment.</string>
+    <!-- RCTV (owner, like YouTube TV): Home's side panel for a live or recorded program. -->
+    <string name="begin_watching_title">How would you like to begin watching?</string>
+    <string name="begin_watching_join_live">Join live</string>
 </resources>

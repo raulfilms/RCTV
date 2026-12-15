@@ -4258,4 +4258,6 @@
     <string name="dvr_priority_off">Se quitó la prioridad</string>
     <string name="dvr_priority_failed">No se pudo cambiar la prioridad. Inténtalo otra vez.</string>
     <string name="dvr_priority_not_recording">Esto todavía no se está grabando. Inténtalo en un momento.</string>
+    <string name="begin_watching_title">¿Cómo quieres empezar a verlo?</string>
+    <string name="begin_watching_join_live">Ver en vivo</string>
 </resources>
