@@ -168,6 +168,50 @@ object DvrRules {
     private val ESPN_ID = Regex("^espn:([a-z0-9-]{1,40}):([a-z0-9.-]{1,40}):([A-Za-z0-9_-]{1,40})$")
 
     /** A game's Library id "espn:basketball:nba:401" → ("basketball/nba", "401"). */
+    /**
+     * RCTV (owner: "como seleccionar un equipo en YouTube TV"): a team in My Teams as the website's
+     * rule takes it ([league] "football/nfl", ESPN's [teamId]); its recording server records its games.
+     */
+    data class DvrTeam(val league: String, val teamId: String, val name: String, val logo: String)
+
+    private val LEAGUE_PATH = Regex("^[a-z0-9-]{1,40}/[a-z0-9.-]{1,40}$")
+    private val TEAM_NUMBER = Regex("^[0-9]{1,12}$")
+
+    /**
+     * The teams of [favoriteKeys] (My Teams: "football:nfl/18", "soccer/360", or a number alone from
+     * before teams had their league), by their saved details ([saved]: name, badge, league), else by
+     * what was sent before ([known], by key). One whose league or name isn't known yet is left out.
+     */
+    fun teamsToFollow(
+        favoriteKeys: Set<String>,
+        saved: List<com.nuvio.tv.domain.model.SportsTeam>,
+        known: Map<String, DvrTeam> = emptyMap()
+    ): Map<String, DvrTeam> {
+        val out = LinkedHashMap<String, DvrTeam>()
+        for (key in favoriteKeys.sorted()) {
+            val id = com.nuvio.tv.domain.model.SportsTeamKey.teamIdOf(key)
+            val team = saved.firstOrNull { com.nuvio.tv.domain.model.SportsTeamKey.of(it) == key }
+                ?: saved.firstOrNull { it.id == id && com.nuvio.tv.domain.model.SportsTeamKey.isLegacy(key) }
+            val fromKey = key.substringBeforeLast('/', "").takeIf { it.contains(':') }
+            val league = (team?.leagueId ?: fromKey)?.trim()?.lowercase(Locale.ROOT)
+                ?.replace(':', '/')?.takeIf { LEAGUE_PATH.matches(it) }
+                ?: if (key.startsWith("soccer/")) "soccer/all" else null
+            val name = team?.name?.trim().orEmpty()
+            val made = if (league != null && name.isNotEmpty() && TEAM_NUMBER.matches(id)) {
+                DvrTeam(
+                    league = league,
+                    teamId = id,
+                    name = name.take(200),
+                    logo = team?.badgeUrl?.takeIf { it.startsWith("https://") }.orEmpty()
+                )
+            } else {
+                null
+            }
+            (made ?: known[key])?.let { out[key] = it }
+        }
+        return out
+    }
+
     fun espnParts(eventKey: String): Pair<String, String>? {
         val m = ESPN_ID.matchEntire(eventKey) ?: return null
         return "${m.groupValues[1]}/${m.groupValues[2]}" to m.groupValues[3]

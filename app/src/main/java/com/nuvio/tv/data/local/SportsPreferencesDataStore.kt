@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -42,6 +43,14 @@ class SportsPreferencesDataStore @Inject constructor(
     val favoriteTeamIds: StateFlow<Set<String>> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs -> prefs[favoriteTeamIdsKey]?.toSet() ?: emptySet() }
     }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    /**
+     * RCTV: [profileId]'s My Teams as its store has them now (not a list still loading); null when
+     * the store can't be read.
+     */
+    suspend fun favoriteTeamIdsOf(profileId: Int): Set<String>? = runCatching {
+        factory.get(profileId, FEATURE).data.first()[favoriteTeamIdsKey]?.toSet() ?: emptySet()
+    }.getOrNull()
 
     private fun String.toSet(): Set<String> = split(DELIMITER).filter { it.isNotBlank() }.toSet()
     private fun Set<String>.serialize(): String = joinToString(DELIMITER)

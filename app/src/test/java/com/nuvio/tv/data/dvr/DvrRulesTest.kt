@@ -144,4 +144,27 @@ class DvrRulesTest {
         assertEquals("c", DvrRules.recordingForProgram(recordings, "c7", "ESPN HD", now + 7_260_000)?.id)
         assertNull(DvrRules.recordingForProgram(recordings, "c1", "ABC HD", now + 3_600_000))
     }
+
+    @Test
+    fun `My Teams become the teams the DVR follows, by their league, never one half known`() {
+        val saints = com.nuvio.tv.domain.model.SportsTeam(id = "18", name = "New Orleans Saints", leagueId = "football:nfl", badgeUrl = "https://a.espncdn.com/no.png")
+        val club = com.nuvio.tv.domain.model.SportsTeam(id = "360", name = "Manchester United", leagueId = "soccer:eng.1")
+        val heat = com.nuvio.tv.domain.model.SportsTeam(id = "14", name = "Miami Heat", leagueId = "basketball:nba", badgeUrl = "http://x/heat.png")
+        val teams = DvrRules.teamsToFollow(
+            favoriteKeys = setOf("football:nfl/18", "soccer/360", "basketball:nba/14", "hockey:nhl/99", "77"),
+            saved = listOf(saints, club, heat)
+        )
+        assertEquals(DvrRules.DvrTeam("football/nfl", "18", "New Orleans Saints", "https://a.espncdn.com/no.png"), teams["football:nfl/18"])
+        assertEquals(DvrRules.DvrTeam("soccer/eng.1", "360", "Manchester United", ""), teams["soccer/360"])
+        // Only an https badge goes.
+        assertEquals("", teams["basketball:nba/14"]?.logo)
+        // No name known yet (nor sent before): left out, never sent half known.
+        assertNull(teams["hockey:nhl/99"])
+        assertNull(teams["77"])
+        // Sent before: kept while its details load again.
+        val known = mapOf("hockey:nhl/99" to DvrRules.DvrTeam("hockey/nhl", "99", "Somebody", ""))
+        assertEquals("Somebody", DvrRules.teamsToFollow(setOf("hockey:nhl/99"), emptyList(), known)["hockey:nhl/99"]?.name)
+        // A team saved before teams had their league, by its saved details.
+        assertEquals("football/nfl", DvrRules.teamsToFollow(setOf("18"), listOf(saints))["18"]?.league)
+    }
 }

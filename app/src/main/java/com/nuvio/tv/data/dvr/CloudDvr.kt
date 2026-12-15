@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -40,7 +41,8 @@ class CloudDvr @Inject constructor(
     @ApplicationContext context: Context,
     private val access: RctvAccessManager,
     private val profileManager: ProfileManager,
-    private val sportsLibraryStore: SportsLibraryStore
+    private val sportsLibraryStore: SportsLibraryStore,
+    private val sportsPreferences: com.nuvio.tv.data.local.SportsPreferencesDataStore
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -92,6 +94,64 @@ class CloudDvr @Inject constructor(
                 if (_enabled.value && !access.state.value.needsActivation) runCatching { refresh() }
             }
         }
+        // RCTV (owner: "como seleccionar un equipo en YouTube TV"): the profile's My Teams go to the
+        // account's recording server, which records each team's next games (supabase-dvr-engine.sql).
+        // Sent when they change (a few seconds after, all of them), when the profile changes and when
+        // the account starts recording; read from the profile's own store, never from a list still
+        // loading (an empty list would stop its teams' recordings).
+        scope.launch {
+            combine(
+                _enabled,
+                access.state.map { !it.needsActivation }.distinctUntilChanged(),
+                profileManager.activeProfileId,
+                sportsPreferences.favoriteTeamIds,
+                sportsLibraryStore.teams
+            ) { on, activated, profile, _, _ -> Triple(on, activated, profile) }
+                .collectLatest { (on, activated, profile) ->
+                    if (!on || !activated) return@collectLatest
+                    delay(TEAMS_SETTLE_MS)
+                    runCatching { sendTeams(profile) }
+                }
+        }
+    }
+
+    /** The profile's My Teams to the website (all of them: the ones it no longer has stop there). */
+    private suspend fun sendTeams(profile: Int) {
+        if (!access.isEnabled || profile != profileManager.activeProfileId.value) return
+        val keys = sportsPreferences.favoriteTeamIdsOf(profile) ?: return
+        val known = knownTeams()
+        val teams = DvrRules.teamsToFollow(keys, sportsLibraryStore.teams.value.map { it.team }, known)
+        // Sent again when they change, and once a day anyway (the website keeps them; this only repairs).
+        val day = System.currentTimeMillis() / DAY_MS
+        val digest = "$day;" + teams.entries.joinToString("|") { (key, t) -> "$key=${t.league}:${t.teamId}:${t.name}" }
+        if (prefs.getString(KEY_TEAMS_SENT + profile, null) == digest) return
+        val list = org.json.JSONArray()
+        teams.values.forEach { t ->
+            list.put(JSONObject().put("league", t.league).put("team_id", t.teamId).put("name", t.name).put("logo", t.logo))
+        }
+        val (status, text) = access.dvr(JSONObject().put("action", "teams").put("slot", profile).put("teams", list)) ?: return
+        if (status != 200 || runCatching { JSONObject(text.orEmpty()).optBoolean("ok") }.getOrDefault(false) != true) return
+        prefs.edit().putString(KEY_TEAMS_SENT + profile, digest).apply()
+        rememberTeams(teams)
+        android.util.Log.i(TAG, "DVR_TEAMS: ${teams.size} team(s) followed for profile $profile")
+    }
+
+    /** What each team was sent as (so a team whose details aren't loaded yet isn't dropped). */
+    private fun knownTeams(): Map<String, DvrRules.DvrTeam> = runCatching {
+        val json = JSONObject(prefs.getString(KEY_TEAMS_KNOWN, null) ?: return emptyMap())
+        json.keys().asSequence().mapNotNull { key ->
+            val t = json.optJSONObject(key) ?: return@mapNotNull null
+            key to DvrRules.DvrTeam(t.optString("league"), t.optString("team_id"), t.optString("name"), t.optString("logo"))
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun rememberTeams(teams: Map<String, DvrRules.DvrTeam>) {
+        val all = knownTeams() + teams
+        val json = JSONObject()
+        all.entries.take(MAX_KNOWN_TEAMS).forEach { (key, t) ->
+            json.put(key, JSONObject().put("league", t.league).put("team_id", t.teamId).put("name", t.name).put("logo", t.logo))
+        }
+        prefs.edit().putString(KEY_TEAMS_KNOWN, json.toString()).apply()
     }
 
     private fun slot(): Int = profileManager.activeProfileId.value.coerceIn(1, ProfileManager.MAX_PROFILES)
@@ -440,6 +500,12 @@ class CloudDvr @Inject constructor(
         private const val KEEP_CURRENT_IDLE_MS = 5L * 60 * 1000
         private const val LINK_KEEP_MS = 14L * 24 * 60 * 60 * 1000
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_TEAMS_SENT = "teams_sent_p"
+        private const val KEY_TEAMS_KNOWN = "teams_known"
+        private const val TEAMS_SETTLE_MS = 5_000L
+        private const val MAX_KNOWN_TEAMS = 200
+        private const val DAY_MS = 24L * 60 * 60 * 1000
+        private const val TAG = "CloudDvr"
         private const val MIN_REFRESH_MS = 15_000L
         private const val PRIORITY_TRIES = 8
         private const val PRIORITY_RETRY_MS = 1_500L
