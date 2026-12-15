@@ -297,8 +297,16 @@ fun LibraryScreen(
 
     val lastKeyRepeatTime = remember { longArrayOf(0L) }
 
-    // RCTV Cloud DVR (owner): ON NOW: "Watch Live" or "Start from beginning"; DVR COMPLETED: "Play"
-    // (where this profile left it) or "Start from beginning".
+    // RCTV Cloud DVR (owner): ON NOW: "Watch Live" or "Start from beginning". DVR COMPLETED: it just
+    // plays (owner: "cuando le damos a un show que ya está grabado sale solo, no tienes que poner nada"),
+    // from where this profile left it, or from its start ([openDvr]).
+    fun openDvr(card: LibraryDvrCard) {
+        if (card.recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED) {
+            viewModel.playDvr(card.recording, fromBeginning = false, onRoute = onOpenRoute)
+        } else {
+            dvrChoice = card
+        }
+    }
     dvrChoice?.let { card ->
         val recording = card.recording
         val onNow = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
@@ -506,7 +514,7 @@ fun LibraryScreen(
                     cardWidth = if (verticalGrid) posterCardStyle.width else com.nuvio.tv.ui.components.AppleLandscapeCardWidth,
                     cardHeight = if (verticalGrid) posterCardStyle.height else com.nuvio.tv.ui.components.AppleLandscapeCardHeight,
                     cornerRadius = posterCardStyle.cornerRadius,
-                    onCardClick = { card -> dvrChoice = card }
+                    onCardClick = { card -> openDvr(card) }
                 )
             } else if (uiState.visibleItems.isEmpty() && selectedImdbType != null) {
                 // The IMDb watchlist or rated series: not linked yet, private, or empty.
@@ -584,10 +592,10 @@ fun LibraryScreen(
                         onClick = {
                             lastFocusedPosterKey = focusKey
                             // RCTV Cloud DVR (owner): being recorded: "Watch Live" or "Start from beginning";
-                            // recorded: "Play" or "Start from beginning" (as in DVR).
+                            // recorded: it just plays (as in DVR).
                             val dvrCard = viewModel.dvrCardFor(item)
                             if (dvrCard != null) {
-                                dvrChoice = dvrCard
+                                openDvr(dvrCard)
                             } else {
                                 val liveGame = viewModel.liveGameOf(item)
                                 if (liveGame != null) onPlayLiveGame(liveGame) else viewModel.extraRoute(item)?.let(onOpenRoute)
