@@ -11,12 +11,13 @@ import javax.inject.Singleton
 /**
  * A guide program's picture, the same on every screen (the Guide, Home, details).
  *
- * RCTV (owner: "para la mía me utiliza Schedules Direct… todas las otras cuentas que no sean la
- * master van a tener lo de TMDB"):
- * - The Master account's guide brings each show's picture with its title from Schedules Direct (the
- *   recorder's artwork.py, a dvr-art link): that one first, as YouTube TV shows it.
- * - Every other account: TMDB's (its movie or series by its exact name), a backdrop that already has
- *   the title on it, else the backdrop with the title's logo. Then the guide's own picture.
+ * RCTV (owner: "las fotos de los shows, las series y las películas son TMDB… hay muchas fotos que la
+ * pones TMDB, hay muchas que la pones Schedule Direct"):
+ * - TMDB's first, whenever TMDB has the show, series or movie (by its exact name): a backdrop that
+ *   already has the title on it, else the backdrop with the title's logo.
+ * - When TMDB has none (most newscasts and many shows), the guide's own picture: the Master account's
+ *   guide brings Schedules Direct's, with the show's title (the recorder's artwork.py, a dvr-art link);
+ *   other accounts', their IPTV guide's.
  */
 @Singleton
 class ProgramArtProvider @Inject constructor(

@@ -21,15 +21,16 @@ interface ProgramArtEntryPoint {
 }
 
 /**
- * RCTV (owner: "quiero que se vea como YouTube TV"): a live program's picture on Home's cards. The
- * Master's Schedules Direct picture (with the show's title) as it comes in its guide; any other
- * account's, TMDB's (a backdrop with the title on it, else its backdrop), looked up once the card
- * shows; else the guide's own picture (null: none, the card shows the channel's logo).
+ * RCTV (owner: "las fotos de los shows, las series y las películas son TMDB… hay muchas fotos que la
+ * pones TMDB, hay muchas que la pones Schedule Direct"): a live program's picture on Home's cards.
+ * TMDB's first, whenever TMDB has the show, series or movie (a backdrop with the title on it, else its
+ * backdrop), looked up once the card shows. When TMDB has none, the guide's own picture: on the
+ * Master's guide that's Schedules Direct's (with the show's title). Null while TMDB is asked, or when
+ * there's nothing: the card shows the channel's logo.
  */
 @Composable
 fun rememberProgramPicture(program: EpgProgram?): String? {
     if (program == null) return null
-    ProgramArtProvider.scheduleDirectOf(program)?.let { return it }
     val context = LocalContext.current
     val provider = remember(context) {
         dagger.hilt.android.EntryPointAccessors
@@ -45,7 +46,8 @@ fun rememberProgramPicture(program: EpgProgram?): String? {
             art = provider.programArt(program)
         }
     }
-    val tmdb = art?.takeIf { it.hasArt }
+    val found = art ?: return null
+    val tmdb = found.takeIf { it.hasArt }
     return tmdb?.titledBackdrop ?: tmdb?.backdrop ?: program.imageUrl?.takeIf { it.isNotBlank() }
 }
 

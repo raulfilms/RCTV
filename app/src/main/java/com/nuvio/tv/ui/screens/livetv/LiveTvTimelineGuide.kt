@@ -1438,18 +1438,12 @@ private fun GuidePreviewPanel(
                 }
             }
             when {
-                // RCTV (owner): the Master's Schedules Direct picture (with the show's title) first.
-                com.nuvio.tv.data.livetv.ProgramArtProvider.isScheduleDirect(program?.imageUrl) -> AsyncImage(
-                    model = program?.imageUrl,
-                    contentDescription = program?.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
                 // On TMDB: its title card, or its backdrop with the title's logo, like every row.
                 art != null && art.hasArt -> GuideTmdbArt(art = art)
                 // Being looked up: the channel's logo meanwhile.
                 program != null && art == null -> channelLogo()
-                // Not on TMDB (a newscast, a game...): the guide's own picture.
+                // Not on TMDB (a newscast, a game...): the guide's own picture (the Master's: Schedules
+                // Direct's, with the show's title).
                 !program?.imageUrl.isNullOrBlank() -> AsyncImage(
                     model = program?.imageUrl,
                     contentDescription = program?.title,
