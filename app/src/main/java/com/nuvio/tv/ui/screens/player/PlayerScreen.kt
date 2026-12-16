@@ -467,6 +467,8 @@ fun PlayerScreen(
     val dvrPausedLiveAt = remember { longArrayOf(0L) }
     // The program "Watch From Beginning / Watch Live" was last offered for.
     var dvrOfferedFor by remember { mutableStateOf<String?>(null) }
+    // RCTV (owner: "Resume from last watch"): where this profile left that program's recording.
+    var dvrResumeAtMs by remember { mutableStateOf<Long?>(null) }
     /** The real time playing now (now when live); read when needed, never watched. */
     val dvrPositionNow: () -> Long = {
         val state = liveTvViewModel.dvr.value
@@ -566,6 +568,17 @@ fun PlayerScreen(
             dvrPlayAt(target)
         }
     }
+    // RCTV (owner: "Resume from last watch"): where this profile is in the account's recording it's
+    // watching (live, or gone back), every few seconds, once it has watched a minute of it.
+    val dvrIsPlaying by rememberUpdatedState(uiState.isPlaying)
+    LaunchedEffect(playingLiveChannel?.id) {
+        val channel = playingLiveChannel ?: return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(DVR_WATCHED_TICK_MS)
+            if (dvrPreviewMs != null) continue
+            liveTvViewModel.cloudWatched(channel, dvrPositionNow(), if (dvrIsPlaying) DVR_WATCHED_TICK_MS else 0L)
+        }
+    }
     // Another channel: it starts live, with nothing moved.
     LaunchedEffect(playingLiveChannel?.id) {
         dvrJobs[0]?.cancel()
@@ -628,6 +641,7 @@ fun PlayerScreen(
         val catchUpHasIt = channel.archiveDays > 0 && program.startMs >= now - channel.archiveDays * 24L * 60 * 60 * 1000
         if (!catchUpHasIt && liveTvViewModel.cloudRecordingAt(channel, program.startMs) == null) return@LaunchedEffect
         dvrOfferedFor = key
+        dvrResumeAtMs = liveTvViewModel.cloudResumeAt(channel, program.startMs)
         dvrPromptVisible = true
     }
     LaunchedEffect(uiState.showControls, dvrChannel?.id) {
@@ -2279,7 +2293,14 @@ fun PlayerScreen(
                         dvrPromptVisible = false
                         runCatching { containerFocusRequester.requestFocus() }
                     },
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = Modifier.align(Alignment.Center),
+                    onResume = dvrResumeAtMs?.let { resumeAt ->
+                        {
+                            dvrPromptVisible = false
+                            runCatching { containerFocusRequester.requestFocus() }
+                            dvrPlayAt(resumeAt)
+                        }
+                    }
                 )
             }
             val promptVod = liveVod

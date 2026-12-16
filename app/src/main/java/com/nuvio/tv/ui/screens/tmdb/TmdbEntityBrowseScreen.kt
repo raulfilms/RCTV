@@ -101,7 +101,9 @@ fun TmdbEntityBrowseScreen(
     onBackPress: () -> Unit,
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit,
     /** RCTV: a title of the page's Continue Watching chosen (it plays where it was left). */
-    onContinueWatchingClick: (com.nuvio.tv.ui.screens.home.ContinueWatchingItem) -> Unit = {}
+    onContinueWatchingClick: (com.nuvio.tv.ui.screens.home.ContinueWatchingItem) -> Unit = {},
+    /** RCTV (owner: "Resume from last watch"): a title in progress from its beginning. */
+    onContinueWatchingFromBeginning: ((com.nuvio.tv.ui.screens.home.ContinueWatchingItem) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
@@ -155,6 +157,7 @@ fun TmdbEntityBrowseScreen(
                         heroItems = heroItems,
                         continueWatching = continueWatching,
                         onContinueWatchingClick = onContinueWatchingClick,
+                        onContinueWatchingFromBeginning = onContinueWatchingFromBeginning,
                         onRemoveContinueWatching = viewModel::removeContinueWatching,
                         seeAllRailKey = seeAllRailKey,
                         onOpenSeeAll = viewModel::openSeeAll,
@@ -200,6 +203,7 @@ private fun TmdbEntityBrowseContent(
     /** RCTV: the page's own titles in progress (a hub page only). */
     continueWatching: List<com.nuvio.tv.ui.screens.home.ContinueWatchingItem> = emptyList(),
     onContinueWatchingClick: (com.nuvio.tv.ui.screens.home.ContinueWatchingItem) -> Unit = {},
+    onContinueWatchingFromBeginning: ((com.nuvio.tv.ui.screens.home.ContinueWatchingItem) -> Unit)? = null,
     onRemoveContinueWatching: (com.nuvio.tv.ui.screens.home.ContinueWatchingItem) -> Unit = {},
     /** The rail whose See All page is open, or null. */
     seeAllRailKey: String? = null,
@@ -429,6 +433,7 @@ private fun TmdbEntityBrowseContent(
                                     items = continueWatching,
                                     title = stringResource(R.string.disney_row_continue_watching),
                                     onItemClick = onContinueWatchingClick,
+                                    onStartFromBeginning = onContinueWatchingFromBeginning,
                                     onDetailsClick = { item ->
                                         when (item) {
                                             is com.nuvio.tv.ui.screens.home.ContinueWatchingItem.InProgress -> onNavigateToDetail(

@@ -300,6 +300,14 @@ class MainHomeViewModel @Inject constructor(
         )
     }
 
+    /**
+     * RCTV (owner: "Resume from last watch"): a recording from where this profile left it
+     * ([resumeMs]) or from its start: on its channel in the live TV player while it's still being
+     * recorded, else in the recordings' player. Null when its playlist couldn't be had.
+     */
+    suspend fun dvrPlayRoute(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?): String? =
+        com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader.guide.value) { cloudDvr.playUrl(it) }
+
     /** RCTV Cloud DVR: a recording still being recorded, on its channel in the live TV player (or null). */
     fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording): String? =
         com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)

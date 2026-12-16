@@ -1098,6 +1098,10 @@ fun ModernHomeContent(
             val onExpandedCatalogFocusKeyChangeLambda = remember { { key: String? -> expandedCatalogFocusKey.value = key } }
             val onBackdropInteractionLambda = remember { { expansionInteractionNonce.intValue++; Unit } }
             val onContinueWatchingOptionsLambda = remember { { item: ContinueWatchingItem -> optionsItem.value = item } }
+            // RCTV (owner: "Resume from last watch"): a movie or episode in progress asks first.
+            val continueWatchingItemClick = com.nuvio.tv.ui.components.continueWatchingClick(
+                onContinueWatchingClick, onContinueWatchingStartFromBeginning
+            )
             val onPendingRowFocusClearedLambda = remember {
                 {
                     pendingRowFocusKey.value = null
@@ -1143,7 +1147,7 @@ fun ModernHomeContent(
                 onNavigateToDetail = onNavigateToDetail,
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
                 onLoadMoreCatalog = onLoadMoreCatalog,
-                onContinueWatchingClick = onContinueWatchingClick,
+                onContinueWatchingClick = continueWatchingItemClick,
                 onContinueWatchingOptions = onContinueWatchingOptionsLambda,
                 onRequestLazyCatalogLoad = stableOnRequestLazyCatalogLoad,
                 onBackdropInteraction = onBackdropInteractionLambda,

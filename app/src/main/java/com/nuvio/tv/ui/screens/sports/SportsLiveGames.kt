@@ -889,8 +889,8 @@ class SportsWatchViewModel @Inject constructor(
      * RCTV Cloud DVR (owner): a game still being recorded, from its start, on the channel it's recorded
      * from in the live TV player (back and forward through it, forward to live); null: not there.
      */
-    fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording): String? {
-        val route = com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value) ?: return null
+    fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording, fromMs: Long? = null): String? {
+        val route = com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value, fromMs) ?: return null
         // The player's Networks row has the Guide's channels (it was empty when a game came first).
         guideLoader.guide.value?.takeIf { !it.isPreview && it.channels.isNotEmpty() }?.let { guide ->
             if (playerSession.guide.value.channels.isEmpty()) {
@@ -1268,7 +1268,25 @@ fun rememberSportsGameOpener(
     val openRoute by rememberUpdatedState(onOpenRoute)
     val dvr = com.nuvio.tv.ui.components.rememberCloudDvr()
     val dvrChoice = remember { androidx.compose.runtime.mutableStateOf<Pair<SportsEvent, com.nuvio.tv.data.dvr.DvrRecording>?>(null) }
+    // RCTV (owner: "Resume from last watch"): from where this profile left it ([resumeMs]), or from its start.
+    fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?) {
+        // Still being recorded: its channel in the live TV player.
+        val liveRoute = viewModel.dvrLiveRoute(recording, resumeMs?.let { recording.recordedFromMs + it })
+        val opener = openRoute
+        if (liveRoute != null && opener != null) opener(liveRoute) else scope.launch {
+            val url = dvr.playUrl(recording)
+            val route = openRoute
+            if (url == null || route == null) {
+                Toast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
+            } else {
+                route(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = resumeMs == null))
+            }
+        }
+    }
     dvrChoice.value?.let { (event, recording) ->
+        // RCTV (owner: "Resume from last watch"): Watch Live, Resume from last watch (this profile
+        // watched it), Start from beginning.
+        val resumeMs = remember(recording.id) { dvr.resumeMs(recording) }
         com.nuvio.tv.ui.components.DvrChoiceDialog(
             title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
             subtitle = listOfNotNull(
@@ -1280,21 +1298,15 @@ fun rememberSportsGameOpener(
                 dvrChoice.value = null
                 openLive(event)
             },
+            middleLabel = androidx.compose.ui.res.stringResource(R.string.begin_watching_resume).takeIf { resumeMs != null },
+            onMiddle = {
+                dvrChoice.value = null
+                playRecording(recording, resumeMs)
+            },
             secondLabel = androidx.compose.ui.res.stringResource(R.string.dvr_start_from_beginning),
             onSecond = {
                 dvrChoice.value = null
-                // Still being recorded: its channel in the live TV player, from the start.
-                val liveRoute = viewModel.dvrLiveRoute(recording)
-                val opener = openRoute
-                if (liveRoute != null && opener != null) opener(liveRoute) else scope.launch {
-                    val url = dvr.playUrl(recording)
-                    val route = openRoute
-                    if (url == null || route == null) {
-                        Toast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
-                    } else {
-                        route(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = true))
-                    }
-                }
+                playRecording(recording, null)
             },
             onDismiss = { dvrChoice.value = null }
         )

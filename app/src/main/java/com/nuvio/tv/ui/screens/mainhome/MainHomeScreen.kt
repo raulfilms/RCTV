@@ -218,31 +218,38 @@ fun MainHomeScreen(
         if (!dvrOn || kidsProfile) emptyList() else com.nuvio.tv.data.dvr.DvrShows.latest(dvrRecordings, RECENTLY_RECORDED_MAX)
     }
     var beginChoice by remember { mutableStateOf<BeginChoice?>(null) }
+    // RCTV (owner: "Resume from last watch"): a recording from where this profile left it, or from its start.
+    fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?) {
+        scope.launch {
+            val route = viewModel.dvrPlayRoute(recording, resumeMs)
+            if (route == null) {
+                android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                onOpenRoute(route)
+            }
+        }
+    }
     beginChoice?.let { choice ->
         com.nuvio.tv.ui.components.BeginWatchingPanel(
-            onJoinLive = {
-                beginChoice = null
-                scope.launch { onPlayChannel(viewModel.playable(choice.channel)) }
-            },
-            onFromBeginning = {
+            options = choice.options,
+            onChoose = { option ->
                 beginChoice = null
                 val recording = choice.recording
-                if (recording != null) {
-                    // Still being recorded: its channel in the live TV player, from the start.
-                    val liveRoute = viewModel.dvrLiveRoute(recording)
-                    if (liveRoute != null) onOpenRoute(liveRoute) else scope.launch {
-                        val url = dvr.playUrl(recording)
-                        if (url == null) {
-                            android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
-                        } else {
-                            onOpenRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = true))
-                        }
+                when (option) {
+                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> choice.channel?.let { channel ->
+                        scope.launch { onPlayChannel(viewModel.playable(channel)) }
                     }
-                } else {
-                    // The provider's catch-up: its channel, from the program's start (back and forth to live).
-                    scope.launch {
-                        com.nuvio.tv.ui.screens.player.LiveDvrHandoff.set(choice.channel.id, choice.startMs)
-                        onPlayChannel(viewModel.playable(choice.channel))
+                    com.nuvio.tv.data.dvr.BeginOption.RESUME -> recording?.let { playRecording(it, choice.resumeMs) }
+                    com.nuvio.tv.data.dvr.BeginOption.START_OVER -> when {
+                        // Still being recorded: its channel in the live TV player, from the start
+                        // (recorded: the recordings' player).
+                        recording != null -> playRecording(recording, null)
+                        // The provider's catch-up: its channel, from the program's start (back and forth to live).
+                        choice.channel != null -> scope.launch {
+                            com.nuvio.tv.ui.screens.player.LiveDvrHandoff.set(choice.channel.id, choice.startMs)
+                            onPlayChannel(viewModel.playable(choice.channel))
+                        }
+                        else -> Unit
                     }
                 }
             },
@@ -263,9 +270,16 @@ fun MainHomeScreen(
             null
         }
         val catchUp = airing && channel.archiveDays > 0 && now - program!!.startMs >= BEGIN_CHOICE_MIN_MS
+        // RCTV (owner: "Resume from last watch"): Watch Live, Resume from last watch (this profile
+        // watched its recording), Start from beginning.
+        val resumeMs = recording?.let { dvr.resumeMs(it) }
         when {
-            recording != null -> beginChoice = BeginChoice(channel, program!!.startMs, recording)
-            catchUp -> beginChoice = BeginChoice(channel, program!!.startMs, null)
+            recording != null -> beginChoice = BeginChoice(
+                channel, program!!.startMs, recording,
+                com.nuvio.tv.data.dvr.DvrResume.options(live = true, resume = resumeMs != null, startOver = true),
+                resumeMs
+            )
+            catchUp -> beginChoice = BeginChoice(channel, program!!.startMs, null, LIVE_OR_START_OVER)
             else -> scope.launch { onPlayChannel(viewModel.playable(channel)) }
         }
     }
@@ -439,13 +453,13 @@ fun MainHomeScreen(
                                     recording,
                                     modifier,
                                     onClick = {
-                                        scope.launch {
-                                            val url = dvr.playUrl(recording)
-                                            if (url == null) {
-                                                android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
-                                            } else {
-                                                onOpenRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = false))
-                                            }
+                                        // RCTV (owner: "Resume from last watch"): watched, Resume from last
+                                        // watch or Start from beginning; not watched, it plays from its start.
+                                        val resumeMs = dvr.resumeMs(recording)
+                                        if (resumeMs == null) {
+                                            playRecording(recording, null)
+                                        } else {
+                                            beginChoice = BeginChoice(null, recording.startMs, recording, RESUME_OR_START_OVER, resumeMs)
                                         }
                                     }
                                 )
@@ -465,7 +479,7 @@ fun MainHomeScreen(
                                     onClick = {
                                         // Still on: Join live or Start from beginning (as YouTube TV); over: from its start.
                                         if (card.program.isAiringAt(System.currentTimeMillis())) {
-                                            beginChoice = BeginChoice(card.channel, card.program.startMs, null)
+                                            beginChoice = BeginChoice(card.channel, card.program.startMs, null, LIVE_OR_START_OVER)
                                         } else {
                                             scope.launch {
                                                 com.nuvio.tv.ui.screens.player.LiveDvrHandoff.set(card.channel.id, card.program.startMs)
@@ -1028,11 +1042,26 @@ private const val ROW_SIZE = 20
 
 /** RCTV: what Home's "How would you like to begin watching?" panel is for. */
 private data class BeginChoice(
-    val channel: LiveTvChannel,
+    /** Its channel (Watch Live); none for a recording that's over. */
+    val channel: LiveTvChannel?,
     /** The program's start (its catch-up from there, when there's no recording). */
     val startMs: Long,
-    /** The account's recording of it, while it's being recorded (else the provider's catch-up). */
-    val recording: com.nuvio.tv.data.dvr.DvrRecording?
+    /** The account's recording of it (else the provider's catch-up). */
+    val recording: com.nuvio.tv.data.dvr.DvrRecording?,
+    /** RCTV (owner: "Resume from last watch"): the choices, in order. */
+    val options: List<com.nuvio.tv.data.dvr.BeginOption>,
+    /** Where this profile left the recording (ms into it), when it watched it. */
+    val resumeMs: Long? = null
+)
+
+private val LIVE_OR_START_OVER = listOf(
+    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE,
+    com.nuvio.tv.data.dvr.BeginOption.START_OVER
+)
+
+private val RESUME_OR_START_OVER = listOf(
+    com.nuvio.tv.data.dvr.BeginOption.RESUME,
+    com.nuvio.tv.data.dvr.BeginOption.START_OVER
 )
 
 /** A program that started less than this ago just plays live (nothing to go back to yet). */

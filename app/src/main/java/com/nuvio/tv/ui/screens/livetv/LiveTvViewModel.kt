@@ -351,9 +351,19 @@ class LiveTvViewModel @Inject constructor(
      * RCTV Cloud DVR: "Start from beginning": the program's recording from its first minute (while
      * it's still being recorded too). It plays from the cloud: no IPTV connection.
      */
-    fun playRecordingFromBeginning(recording: com.nuvio.tv.data.dvr.DvrRecording, onRoute: (String) -> Unit) {
-        // Still being recorded: its channel in the live TV player, from its start (to live from there).
-        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)?.let { route ->
+    fun playRecordingFromBeginning(recording: com.nuvio.tv.data.dvr.DvrRecording, onRoute: (String) -> Unit) =
+        playRecording(recording, null, onRoute)
+
+    /** RCTV (owner: "Resume from last watch"): where this profile left [recording], when it watched it. */
+    fun recordingResumeMs(recording: com.nuvio.tv.data.dvr.DvrRecording): Long? = cloudDvr.resumeMs(recording)
+
+    /**
+     * RCTV (owner: "Resume from last watch"): the program's recording from where this profile left it
+     * ([resumeMs]) or, null, from its start. Still being recorded: its channel in the live TV player
+     * (to live from there); recorded: the recordings' player. From the cloud: no IPTV connection.
+     */
+    fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?, onRoute: (String) -> Unit) {
+        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value, resumeMs?.let { recording.recordedFromMs + it })?.let { route ->
             dismissProgramDetails()
             onRoute(route)
             return
@@ -365,7 +375,7 @@ class LiveTvViewModel @Inject constructor(
                 return@launch
             }
             dismissProgramDetails()
-            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = true))
+            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = resumeMs == null))
         }
     }
 

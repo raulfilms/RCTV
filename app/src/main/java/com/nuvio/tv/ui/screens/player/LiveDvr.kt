@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,9 @@ internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L
 
 /** A moved timeline plays from there this long after the last press. */
 internal const val DVR_SCRUB_COMMIT_MS = 900L
+
+/** RCTV (owner: "Resume from last watch"): how often where a recording is watched up to is kept. */
+internal const val DVR_WATCHED_TICK_MS = 10_000L
 
 /** Live paused longer than this goes on from where it was paused (shorter: it just plays on). */
 internal const val DVR_RESUME_FROM_PAUSE_MS = 15_000L
@@ -165,6 +169,9 @@ internal fun DvrGoLiveButton(onClick: () -> Unit, modifier: Modifier = Modifier)
 /**
  * A recorded channel opened while a program is on: "Watch From Beginning" or "Watch Live", in the
  * middle of the screen, with the program under them. Live plays behind it; it goes away on its own.
+ *
+ * RCTV (owner: "Resume from last watch"): when this profile watched the account's recording of it
+ * ([onResume]), the order is Watch Live, Resume from last watch (chosen first), Watch From Beginning.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -173,7 +180,8 @@ internal fun LiveDvrStartPrompt(
     startedMinutesAgo: Int,
     onFromBeginning: () -> Unit,
     onLive: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onResume: (() -> Unit)? = null
 ) {
     val focus = remember { FocusRequester() }
     val currentOnLive by rememberUpdatedState(onLive)
@@ -224,18 +232,39 @@ internal fun LiveDvrStartPrompt(
         )
         Spacer(modifier = Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            DvrPromptButton(
-                icon = Icons.Default.Replay,
-                label = stringResource(R.string.livetv_watch_from_beginning_btn),
-                onClick = onFromBeginning,
-                modifier = Modifier.focusRequester(focus).then(dismissKeys)
-            )
-            DvrPromptButton(
-                icon = Icons.Default.LiveTv,
-                label = stringResource(R.string.livetv_watch_live_btn),
-                onClick = onLive,
-                modifier = dismissKeys
-            )
+            if (onResume != null) {
+                DvrPromptButton(
+                    icon = Icons.Default.LiveTv,
+                    label = stringResource(R.string.livetv_watch_live_btn),
+                    onClick = onLive,
+                    modifier = dismissKeys
+                )
+                DvrPromptButton(
+                    icon = Icons.Default.PlayArrow,
+                    label = stringResource(R.string.begin_watching_resume),
+                    onClick = onResume,
+                    modifier = Modifier.focusRequester(focus).then(dismissKeys)
+                )
+                DvrPromptButton(
+                    icon = Icons.Default.Replay,
+                    label = stringResource(R.string.livetv_watch_from_beginning_btn),
+                    onClick = onFromBeginning,
+                    modifier = dismissKeys
+                )
+            } else {
+                DvrPromptButton(
+                    icon = Icons.Default.Replay,
+                    label = stringResource(R.string.livetv_watch_from_beginning_btn),
+                    onClick = onFromBeginning,
+                    modifier = Modifier.focusRequester(focus).then(dismissKeys)
+                )
+                DvrPromptButton(
+                    icon = Icons.Default.LiveTv,
+                    label = stringResource(R.string.livetv_watch_live_btn),
+                    onClick = onLive,
+                    modifier = dismissKeys
+                )
+            }
         }
     }
 }

@@ -171,6 +171,8 @@ fun ChannelProfileScreen(
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String) -> Unit,
     onPlayTitle: (MetaPreview) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
+    /** RCTV (owner: "Resume from last watch"): a title in progress from its beginning. */
+    onContinueWatchingFromBeginning: ((ContinueWatchingItem) -> Unit)? = null,
     /** RCTV: a live program's page, on the episode airing when it could be told. */
     onOpenLiveTitle: (itemId: String, itemType: String, season: Int?, episode: Int?) -> Unit =
         { itemId, itemType, _, _ -> onNavigateToDetail(itemId, itemType, "") },
@@ -361,6 +363,7 @@ fun ChannelProfileScreen(
                 onNavigateToDetail = onNavigateToDetail,
                 onToggleLibrary = viewModel::toggleLibrary,
                 onContinueWatchingClick = onContinueWatchingClick,
+                onContinueWatchingFromBeginning = onContinueWatchingFromBeginning,
                 onRemoveContinueWatching = viewModel::removeContinueWatching,
                 onItemLongPress = { item, addonBaseUrl -> posterOptionsController.show(item, addonBaseUrl) },
                 onSeeAll = viewModel::openSeeAll,
@@ -411,7 +414,11 @@ fun ChannelProfileScreen(
                 // "Watch Live" and "Start from beginning", as in the Guide.
                 liveChoice = program.isAiringAt(liveState.nowMs),
                 recording = programRecording,
-                onPlayRecording = programRecording?.let { rec -> { liveTvViewModel.playRecordingFromBeginning(rec, onOpenRoute) } }
+                onPlayRecording = programRecording?.let { rec -> { liveTvViewModel.playRecordingFromBeginning(rec, onOpenRoute) } },
+                // RCTV (owner: "Resume from last watch"): this profile watched its recording.
+                onResumeRecording = remember(programRecording?.id, programRecording?.status) {
+                    programRecording?.let { rec -> liveTvViewModel.recordingResumeMs(rec)?.let { ms -> { liveTvViewModel.playRecording(rec, ms, onOpenRoute) } } }
+                }
             )
         }
 
@@ -438,6 +445,7 @@ private fun ChannelProfileContent(
     onNavigateToDetail: (String, String, String) -> Unit,
     onToggleLibrary: (MetaPreview) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
+    onContinueWatchingFromBeginning: ((ContinueWatchingItem) -> Unit)?,
     onRemoveContinueWatching: (ContinueWatchingItem) -> Unit,
     onItemLongPress: (MetaPreview, String) -> Unit,
     onSeeAll: (ChannelTitlesKind) -> Unit,
@@ -621,6 +629,7 @@ private fun ChannelProfileContent(
                         items = uiState.continueWatching,
                         title = stringResource(R.string.channel_profile_continue_watching),
                         onItemClick = onContinueWatchingClick,
+                        onStartFromBeginning = onContinueWatchingFromBeginning,
                         onDetailsClick = { item ->
                             when (item) {
                                 is ContinueWatchingItem.InProgress -> onNavigateToDetail(

@@ -4780,5 +4780,7 @@
     <string name="dvr_priority_not_recording">This isn\'t set to record yet. Try again in a moment.</string>
     <!-- RCTV (owner, like YouTube TV): Home's side panel for a live or recorded program. -->
     <string name="begin_watching_title">How would you like to begin watching?</string>
-    <string name="begin_watching_join_live">Join live</string>
+    <string name="begin_watching_join_live">Watch Live</string>
+    <!-- RCTV (owner): where this profile left it (a recording, or a movie or episode). -->
+    <string name="begin_watching_resume">Resume from last watch</string>
 </resources>

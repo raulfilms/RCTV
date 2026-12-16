@@ -45,7 +45,8 @@ fun GridContinueWatchingSection(
     onItemClick: (ContinueWatchingItem) -> Unit,
     onDetailsClick: (ContinueWatchingItem) -> Unit = onItemClick,
     onRemoveItem: (ContinueWatchingItem) -> Unit,
-    onStartFromBeginning: (ContinueWatchingItem) -> Unit = {},
+    /** RCTV: a movie or episode in progress asks Resume from last watch or Start from beginning (null: it just resumes). */
+    onStartFromBeginning: ((ContinueWatchingItem) -> Unit)? = null,
     showManualPlayOption: Boolean = false,
     onPlayManually: (ContinueWatchingItem) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -67,6 +68,8 @@ fun GridContinueWatchingSection(
     if (items.isEmpty()) return
 
     var optionsItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
+    // RCTV (owner: "Resume from last watch"): a movie or episode in progress asks first.
+    val itemClick = continueWatchingClick(onItemClick, onStartFromBeginning)
     var lastRequestedFocusIndex by remember { mutableIntStateOf(-1) }
     var pendingFocusIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -144,7 +147,7 @@ fun GridContinueWatchingSection(
             ) { index, progress ->
                 val requester = focusRequesters.getOrPut(index) { FocusRequester() }
                 val focusModifier = Modifier.focusRequester(requester)
-                val stableOnClick = remember(progress) { { onItemClick(progress) } }
+                val stableOnClick = remember(progress) { { itemClick(progress) } }
                 val stableOnLongPress = remember(progress) { { optionsItem = progress } }
                 var isCardFocused by remember { mutableStateOf(false) }
 
@@ -198,7 +201,7 @@ fun GridContinueWatchingSection(
                 optionsItem = null
             },
             onStartFromBeginning = {
-                onStartFromBeginning(menuItem)
+                onStartFromBeginning?.invoke(menuItem)
                 optionsItem = null
             },
             showPlayManually = showManualPlayOption,

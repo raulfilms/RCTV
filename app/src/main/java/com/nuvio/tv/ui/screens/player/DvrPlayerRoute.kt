@@ -47,3 +47,20 @@ fun dvrLiveRoute(
         logo = channel.logoUrl
     )
 }
+
+/**
+ * RCTV (owner: "Resume from last watch"): a recording from where this profile left it ([resumeMs],
+ * ms into it) or, null, from its beginning. Still being recorded: on its channel in the live TV
+ * player (back and forward, and forward to live); recorded (or its channel isn't in the Guide): in
+ * the recordings' player. Null when its playlist couldn't be had.
+ */
+suspend fun dvrPlayRoute(
+    recording: DvrRecording,
+    resumeMs: Long?,
+    guide: com.nuvio.tv.ui.screens.livetv.LiveGuideSnapshot?,
+    playUrl: suspend (DvrRecording) -> String?
+): String? {
+    dvrLiveRoute(recording, guide, resumeMs?.let { recording.recordedFromMs + it })?.let { return it }
+    val url = playUrl(recording) ?: return null
+    return dvrPlayerRoute(recording, url, fromBeginning = resumeMs == null)
+}

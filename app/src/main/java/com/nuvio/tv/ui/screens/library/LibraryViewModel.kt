@@ -1598,29 +1598,25 @@ class LibraryViewModel @Inject constructor(
     }
 
     /**
-     * RCTV Cloud DVR (owner): DVR's choices: "Start from beginning" ([fromBeginning]) or "Play"
-     * (where this profile left it; the first time, from the start). From the cloud, never IPTV.
+     * RCTV Cloud DVR (owner): DVR's choices: "Start from beginning" ([fromBeginning]) or "Resume from
+     * last watch" (where this profile left it; when it didn't watch it, from the start). From the
+     * cloud, never IPTV.
      */
     fun playDvr(recording: com.nuvio.tv.data.dvr.DvrRecording, fromBeginning: Boolean, onRoute: (String) -> Unit) {
         val dvr = cloudDvr ?: return
-        // Still being recorded: its channel in the live TV player (from the start, or where this
-        // profile left it), back and forward through it and forward to live.
-        val resumeAt = if (fromBeginning) null else com.nuvio.tv.data.dvr.DvrProgressStore(context)
-            .load(profileManager.activeProfileId.value, recording.id)?.first?.takeIf { it >= 1_000L }
-            ?.let { recording.recordedFromMs + it }
-        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader?.guide?.value, resumeAt)?.let {
-            onRoute(it)
-            return
-        }
+        val resumeMs = if (fromBeginning) null else dvr.resumeMs(recording)
         viewModelScope.launch {
-            val url = dvr.playUrl(recording)
-            if (url == null) {
+            val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader?.guide?.value) { dvr.playUrl(it) }
+            if (route == null) {
                 android.widget.Toast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
-            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning))
+            onRoute(route)
         }
     }
+
+    /** RCTV (owner: "Resume from last watch"): where this profile left [recording], when it watched it. */
+    fun dvrResumeMs(recording: com.nuvio.tv.data.dvr.DvrRecording): Long? = cloudDvr?.resumeMs(recording)
 
     /**
      * RCTV Cloud DVR (owner): ON NOW's "Watch Live": its channel live, as the Guide plays it. A game

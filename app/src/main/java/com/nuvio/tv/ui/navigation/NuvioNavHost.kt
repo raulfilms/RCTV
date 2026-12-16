@@ -219,7 +219,7 @@ private fun teamDetailRoute(team: com.nuvio.tv.domain.model.SportsTeam): String?
 }
 
 /** Stream route for resuming a Continue Watching card from the Disney+ page (back returns to Disney+). */
-private fun disneyContinueWatchingRoute(item: ContinueWatchingItem): String = when (item) {
+private fun disneyContinueWatchingRoute(item: ContinueWatchingItem, startFromBeginning: Boolean = false): String = when (item) {
     is ContinueWatchingItem.InProgress -> Screen.Stream.createRoute(
         videoId = item.progress.videoId,
         contentType = item.progress.contentType,
@@ -233,6 +233,7 @@ private fun disneyContinueWatchingRoute(item: ContinueWatchingItem): String = wh
         contentId = item.progress.contentId,
         contentName = item.progress.name,
         returnToDetailOnBack = item.progress.contentType.equals("series", ignoreCase = true),
+        startFromBeginning = startFromBeginning,
         contentLanguage = item.contentLanguage
     )
     is ContinueWatchingItem.NextUp -> Screen.Stream.createRoute(
@@ -248,6 +249,7 @@ private fun disneyContinueWatchingRoute(item: ContinueWatchingItem): String = wh
         contentId = item.info.contentId,
         contentName = item.info.name,
         returnToDetailOnBack = item.info.contentType.equals("series", ignoreCase = true),
+        startFromBeginning = startFromBeginning,
         contentLanguage = item.info.contentLanguage
     )
 }
@@ -1652,6 +1654,10 @@ private fun PlaybackNavHost(
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
                 },
+                // RCTV (owner: "Resume from last watch"): or from its beginning.
+                onContinueWatchingFromBeginning = { item ->
+                    navController.navigate(disneyContinueWatchingRoute(item, startFromBeginning = true))
+                },
                 // RCTV: a live program's page, on the episode airing when it could be told.
                 onOpenLiveTitle = { itemId, itemType, season, episode ->
                     navController.navigate(
@@ -1689,6 +1695,10 @@ private fun PlaybackNavHost(
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
+                },
+                // RCTV (owner: "Resume from last watch"): or from its beginning.
+                onContinueWatchingFromBeginning = { item ->
+                    navController.navigate(disneyContinueWatchingRoute(item, startFromBeginning = true))
                 }
             )
         }
@@ -1718,6 +1728,10 @@ private fun PlaybackNavHost(
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
+                },
+                // RCTV (owner: "Resume from last watch"): or from its beginning.
+                onContinueWatchingFromBeginning = { item ->
+                    navController.navigate(disneyContinueWatchingRoute(item, startFromBeginning = true))
                 }
             )
         }
@@ -2174,6 +2188,10 @@ private fun PlaybackNavHost(
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
+                },
+                // RCTV (owner: "Resume from last watch"): or from its beginning.
+                onContinueWatchingFromBeginning = { item ->
+                    navController.navigate(disneyContinueWatchingRoute(item, startFromBeginning = true))
                 }
             )
         }

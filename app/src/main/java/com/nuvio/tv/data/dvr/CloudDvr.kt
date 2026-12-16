@@ -52,6 +52,8 @@ class CloudDvr @Inject constructor(
      * → that recording's id, to take it out again with the item.
      */
     private val linkPrefs = context.getSharedPreferences(LINK_PREFS, Context.MODE_PRIVATE)
+    /** Where each profile stopped watching each recording (this TV). */
+    private val progress = DvrProgressStore(context)
 
     /** The app's own game finder: how surely a Guide program is a game. */
     val gameScore: DvrLinks.GameScore = DvrLinks.GameScore { program, game ->
@@ -273,6 +275,22 @@ class CloudDvr @Inject constructor(
      */
     fun playableRecordingForGame(game: SportsEvent): DvrRecording? =
         DvrLinks.forGame(_recordings.value.filter { it.playable }, game, gameScore)
+
+    /**
+     * RCTV (owner: "Resume from last watch"): where this profile left [recording] (ms from its first
+     * second), when it watched it (more than a minute, and not to its last 2 minutes or, while it's
+     * still recording, up to live); null otherwise ([DvrResume]).
+     */
+    fun resumeMs(recording: DvrRecording, nowMs: Long = System.currentTimeMillis()): Long? =
+        DvrResume.resumeMs(progress.load(profileManager.activeProfileId.value, recording.id), recording, nowMs)
+
+    /**
+     * RCTV (owner: "Resume from last watch"): this profile watched [recording] up to [positionMs]
+     * (live or going back in the live TV player). [lengthMs]: 0 while it's still recording.
+     */
+    fun saveProgress(recording: DvrRecording, positionMs: Long, lengthMs: Long) {
+        progress.save(profileManager.activeProfileId.value, recording.id, positionMs, lengthMs)
+    }
 
     /** The recording a profile's Library item asked for under another id, when it did. */
     fun linkedKeyOf(profileId: Int, itemKey: String): String? =

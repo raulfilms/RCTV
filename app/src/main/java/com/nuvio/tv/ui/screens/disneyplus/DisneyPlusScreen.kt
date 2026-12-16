@@ -121,6 +121,8 @@ fun DisneyPlusScreen(
     onBack: () -> Unit = {},
     onOpenHub: (DisneyPlusHub) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
+    /** RCTV (owner: "Resume from last watch"): a title in progress from its beginning. */
+    onContinueWatchingFromBeginning: ((ContinueWatchingItem) -> Unit)? = null,
     viewModel: DisneyPlusViewModel = hiltViewModel(),
     posterOptionsViewModel: PosterOptionsViewModel = hiltViewModel()
 ) {
@@ -436,6 +438,7 @@ fun DisneyPlusScreen(
                                 items = uiState.continueWatching,
                                 title = stringResource(R.string.disney_row_continue_watching),
                                 onItemClick = onContinueWatchingClick,
+                                onStartFromBeginning = onContinueWatchingFromBeginning,
                                 onDetailsClick = { item ->
                                     when (item) {
                                         is ContinueWatchingItem.InProgress -> onNavigateToDetail(

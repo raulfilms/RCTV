@@ -128,22 +128,19 @@ class GameDetailViewModel @Inject constructor(
 
     /**
      * RCTV Cloud DVR (owner): Watch DVR: the whole game from its recording. [fromBeginning]: "Start
-     * from beginning"; otherwise "Play" (where this profile left it; the first time, from the start).
-     * It plays from the account's cloud, never from an IPTV connection.
+     * from beginning"; otherwise "Resume from last watch" (where this profile left it). Still being
+     * recorded: its channel in the live TV player (forward to live); recorded: the recordings'
+     * player. It plays from the account's cloud, never from an IPTV connection.
      */
     fun watchDvr(fromBeginning: Boolean, onRoute: (String) -> Unit) {
         val recording = _uiState.value.dvrRecording ?: return
         if (dvrJob?.isActive == true) return
-        // Still being recorded: its channel in the live TV player, from the start (forward to live).
-        if (fromBeginning) {
-            com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)?.let {
-                onRoute(it)
-                return
-            }
-        }
+        val resumeMs = if (fromBeginning) null else cloudDvr.resumeMs(recording)
         dvrJob = viewModelScope.launch {
-            val url = cloudDvr.playUrl(recording)
-            if (url == null) {
+            val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader.guide.value) {
+                cloudDvr.playUrl(it)
+            }
+            if (route == null) {
                 android.widget.Toast.makeText(
                     appContext,
                     appContext.getString(com.nuvio.tv.R.string.dvr_play_failed),
@@ -151,9 +148,12 @@ class GameDetailViewModel @Inject constructor(
                 ).show()
                 return@launch
             }
-            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning))
+            onRoute(route)
         }
     }
+
+    /** RCTV (owner: "Resume from last watch"): where this profile left the game's recording, when it watched it. */
+    fun dvrResumeMs(): Long? = _uiState.value.dvrRecording?.let { cloudDvr.resumeMs(it) }
 
     private fun loadStats() {
         val parsed = EspnSportsClient.parseEventId(event.id)

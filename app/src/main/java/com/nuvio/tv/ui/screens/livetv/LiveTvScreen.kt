@@ -349,7 +349,11 @@ fun LiveTvScreen(
                 // RCTV: what's on now (chosen in the guide): only "Watch Live" and "Watch From Beginning".
                 liveChoice = true,
                 recording = programRecording,
-                onPlayRecording = programRecording?.let { rec -> { viewModel.playRecordingFromBeginning(rec, onOpenRoute) } }
+                onPlayRecording = programRecording?.let { rec -> { viewModel.playRecordingFromBeginning(rec, onOpenRoute) } },
+                // RCTV (owner: "Resume from last watch"): this profile watched its recording.
+                onResumeRecording = remember(programRecording?.id, programRecording?.status) {
+                    programRecording?.let { rec -> viewModel.recordingResumeMs(rec)?.let { ms -> { viewModel.playRecording(rec, ms, onOpenRoute) } } }
+                }
             )
         }
     }

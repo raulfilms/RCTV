@@ -436,6 +436,44 @@ class LiveTvPlayerViewModel @Inject constructor(
             .firstOrNull { atMs >= it.recordedFromMs && atMs <= cloudRecordedUntil(it, now) }
     }
 
+    /**
+     * RCTV (owner: "Resume from last watch"): the real time where this profile left the account's
+     * recording of the program that started at [programStartMs] on [channel], when it watched it.
+     */
+    fun cloudResumeAt(channel: LiveTvChannel, programStartMs: Long): Long? {
+        val recording = cloudRecordingAt(channel, programStartMs) ?: return null
+        return cloudDvr.resumeMs(recording)?.let { recording.recordedFromMs + it }
+    }
+
+    // RCTV (owner: "Resume from last watch"): the account's recording being watched in the player,
+    // and for how long (a moment passing by on it doesn't count).
+    private var cloudWatchedId: String? = null
+    private var cloudWatchedMs = 0L
+
+    /**
+     * RCTV (owner: "Resume from last watch"): [channel] plays the real time [atMs] (now when live),
+     * every few seconds ([playedMs]: how long it played since the last time). Once this profile has
+     * watched the account's recording of that moment for a minute, where it is in it is kept (live
+     * or going back), so "Resume from last watch" comes back there.
+     */
+    fun cloudWatched(channel: LiveTvChannel?, atMs: Long, playedMs: Long) {
+        val recording = channel?.let { cloudRecordingAt(it, atMs) }
+        if (recording == null) {
+            cloudWatchedId = null
+            cloudWatchedMs = 0L
+            return
+        }
+        if (recording.id != cloudWatchedId) {
+            cloudWatchedId = recording.id
+            cloudWatchedMs = 0L
+        }
+        cloudWatchedMs += playedMs
+        if (cloudWatchedMs < com.nuvio.tv.data.dvr.DvrResume.MIN_WATCHED_MS) return
+        val length = if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) 0L
+        else com.nuvio.tv.data.dvr.DvrResume.lengthOf(recording)
+        cloudDvr.saveProgress(recording, recording.positionAt(atMs), length)
+    }
+
     /** The real time a recording has up to: now while it's still recording. */
     private fun cloudRecordedUntil(recording: com.nuvio.tv.data.dvr.DvrRecording, nowMs: Long): Long = when {
         recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING -> nowMs

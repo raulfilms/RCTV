@@ -164,6 +164,8 @@ fun LibraryScreen(
     var extraToRemove by remember { mutableStateOf<com.nuvio.tv.domain.model.LibraryEntry?>(null) }
     // RCTV Cloud DVR (owner): the DVR recording chosen: Watch Live / Play, or Start from beginning.
     var dvrChoice by remember { mutableStateOf<LibraryDvrCard?>(null) }
+    // RCTV (owner: "Resume from last watch"): where this profile left the recording chosen.
+    var dvrResumeMs by remember { mutableStateOf<Long?>(null) }
     var pendingCloudPlayback by remember { mutableStateOf<CloudLibraryPlaybackInfo?>(null) }
     var showCloudPlayerChoice by remember { mutableStateOf(false) }
     val primaryFocusRequester = remember { FocusRequester() }
@@ -319,12 +321,15 @@ fun LibraryScreen(
         runCatching { if (openedDvrShow != null) dvrShowFocus.requestFocus() else if (lastDvrShowKey != null && dvrSelected) dvrReturnFocus.requestFocus() }
     }
 
-    // RCTV Cloud DVR (owner): ON NOW: "Watch Live" or "Start from beginning". DVR COMPLETED: it just
-    // plays (owner: "cuando le damos a un show que ya está grabado sale solo, no tienes que poner nada"),
-    // from where this profile left it, or from its start ([openDvr]).
+    // RCTV Cloud DVR (owner: "Resume from last watch"): ON NOW: Watch Live, Resume from last watch
+    // (when this profile watched it) and Start from beginning. DVR COMPLETED: watched, Resume from last
+    // watch or Start from beginning; not watched, it just plays from its start (owner: "cuando le damos
+    // a un show que ya está grabado sale solo, no tienes que poner nada").
     fun openDvr(card: LibraryDvrCard) {
-        if (card.recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED) {
-            viewModel.playDvr(card.recording, fromBeginning = false, onRoute = onOpenRoute)
+        val recording = card.recording
+        dvrResumeMs = viewModel.dvrResumeMs(recording)
+        if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED && dvrResumeMs == null) {
+            viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
         } else {
             dvrChoice = card
         }
@@ -332,13 +337,15 @@ fun LibraryScreen(
     dvrChoice?.let { card ->
         val recording = card.recording
         val onNow = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
+        val canResume = dvrResumeMs != null
+        val resumeLabel = stringResource(R.string.begin_watching_resume)
         com.nuvio.tv.ui.components.DvrChoiceDialog(
             title = recording.title,
             subtitle = listOfNotNull(
                 stringResource(if (onNow) R.string.library_dvr_recording_now else R.string.dvr_badge_recorded),
                 recording.channelName.takeIf { it.isNotBlank() }
             ).joinToString(" · "),
-            firstLabel = stringResource(if (onNow) R.string.livetv_watch_live_btn else R.string.game_detail_dvr_play),
+            firstLabel = if (onNow) stringResource(R.string.livetv_watch_live_btn) else resumeLabel,
             onFirst = {
                 dvrChoice = null
                 if (onNow) {
@@ -346,6 +353,11 @@ fun LibraryScreen(
                 } else {
                     viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
                 }
+            },
+            middleLabel = resumeLabel.takeIf { onNow && canResume },
+            onMiddle = {
+                dvrChoice = null
+                viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
             },
             secondLabel = stringResource(R.string.dvr_start_from_beginning),
             onSecond = {

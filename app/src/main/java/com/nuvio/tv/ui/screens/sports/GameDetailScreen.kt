@@ -90,7 +90,8 @@ fun GameDetailScreen(
         )
     }
 
-    // RCTV Cloud DVR (owner): Watch DVR asks Play (where it was left) or Start from beginning.
+    // RCTV Cloud DVR (owner: "Resume from last watch"): Watch DVR asks Resume from last watch or Start
+    // from beginning when this profile watched it; otherwise it plays from the beginning.
     var dvrChoiceOpen by remember { mutableStateOf(false) }
     val dvrRecording = uiState.dvrRecording
     if (dvrChoiceOpen && dvrRecording != null) {
@@ -140,7 +141,13 @@ fun GameDetailScreen(
                             }
                             if (showDvr) {
                                 GlassRecapButton(
-                                    onClick = { dvrChoiceOpen = true },
+                                    onClick = {
+                                        if (viewModel.dvrResumeMs() == null) {
+                                            viewModel.watchDvr(fromBeginning = true, onRoute = onOpenRoute)
+                                        } else {
+                                            dvrChoiceOpen = true
+                                        }
+                                    },
                                     label = stringResource(R.string.game_detail_watch_dvr)
                                 )
                             }
@@ -271,8 +278,8 @@ fun GameDetailScreen(
 }
 
 /**
- * RCTV Cloud DVR (owner): Watch DVR's choice: Play (where this profile left the game; the first
- * time, from the start) or Start from beginning.
+ * RCTV Cloud DVR (owner: "Resume from last watch"): Watch DVR's choice: Resume from last watch
+ * (where this profile left the game) or Start from beginning.
  */
 @Composable
 private fun GameDvrChoiceDialog(
@@ -287,7 +294,7 @@ private fun GameDvrChoiceDialog(
         subtitle = stringResource(
             if (stillRecording) R.string.game_detail_dvr_still_recording else R.string.game_detail_dvr_full_game
         ),
-        firstLabel = stringResource(R.string.game_detail_dvr_play),
+        firstLabel = stringResource(R.string.begin_watching_resume),
         onFirst = onPlay,
         secondLabel = stringResource(R.string.dvr_start_from_beginning),
         onSecond = onStartFromBeginning,

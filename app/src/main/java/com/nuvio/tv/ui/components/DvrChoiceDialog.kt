@@ -14,9 +14,9 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
- * RCTV Cloud DVR (owner, like YouTube TV): a recording's two choices. While it's being recorded:
- * Watch Live or Start from beginning; once recorded: Play (where this profile left it) or Start
- * from beginning. Focus starts on the first one.
+ * RCTV Cloud DVR (owner, like YouTube TV): a recording's choices. While it's being recorded:
+ * Watch Live, Resume from last watch (when this profile watched it) and Start from beginning; once
+ * recorded: Resume from last watch and Start from beginning. Focus starts on the first one.
  */
 @Composable
 fun DvrChoiceDialog(
@@ -26,7 +26,10 @@ fun DvrChoiceDialog(
     onFirst: () -> Unit,
     secondLabel: String,
     onSecond: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** A choice between the two (Resume from last watch, after Watch Live); none when null. */
+    middleLabel: String? = null,
+    onMiddle: () -> Unit = {}
 ) {
     val firstRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -51,6 +54,18 @@ fun DvrChoiceDialog(
             )
         ) {
             Text(firstLabel)
+        }
+        if (middleLabel != null) {
+            Button(
+                onClick = onMiddle,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) {
+                Text(middleLabel)
+            }
         }
         Button(
             onClick = onSecond,

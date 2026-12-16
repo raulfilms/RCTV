@@ -306,6 +306,38 @@
 - Hay una sola búsqueda en TMDB por título (`ProgramArtProvider`), la misma para la guía y para Home.
 - Falta build y probarlo en la TV.
 
+### Resume from last watch
+
+- **En vivo, grabándose, y este perfil ya lo vio:** Watch Live · Resume from last watch · Start
+  from beginning.
+- **En vivo y no lo ha visto:** Watch Live · Start from beginning, como antes. "Join live" ahora
+  dice **Watch Live**.
+- **En vivo sin nada desde el principio:** entra directo.
+- **Grabación terminada:**
+  - Si la vio: Resume from last watch · Start from beginning.
+  - Si no la vio: empieza sola desde el principio.
+- **Películas y episodios en Continue Watching:** Resume from last watch · Start from beginning.
+  El próximo episodio (sin empezar) entra directo.
+- **Cuándo cuenta como "visto":**
+  - Más de 1 minuto del show.
+  - Si quedó en los últimos 2 minutos (o a menos de 2 minutos del vivo), cuenta como no visto.
+  - Es por perfil, guardado en la TV.
+- El player en vivo ahora guarda por dónde va el perfil en la grabación de la cuenta cada 10
+  segundos, en vivo o yendo para atrás. Empieza después de 1 minuto viéndolo.
+- Aplica en:
+  - Home: tarjetas en vivo, Recently Recorded y Continue Watching.
+  - Library › DVR.
+  - Guía y página del canal: los botones van Watch Live, Resume, Start.
+  - Sports en vivo y la página del juego.
+  - El aviso del player al abrir un canal.
+  - Continue Watching de las páginas de estudios y canales.
+- El catch-up del proveedor (no grabado) sigue igual, porque no guarda posición.
+- La página del título mantiene su propio botón Resume.
+- En la página del juego, Watch DVR ahora pregunta solo si el perfil ya lo vio; si no, empieza
+  desde el principio.
+- Pruebas: `DvrResumeTest` (6) pasa con `DvrShowsTest` y `DvrRulesTest`: 24 en el arnés aparte,
+  que no es el build de Android. Falta build y probarlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -107,7 +108,9 @@ internal fun LiveTvProgramDetailsOverlay(
      * (the recording) and "Watch Live" come first, like YouTube TV.
      */
     recording: com.nuvio.tv.data.dvr.DvrRecording? = null,
-    onPlayRecording: (() -> Unit)? = null
+    onPlayRecording: (() -> Unit)? = null,
+    /** RCTV (owner: "Resume from last watch"): its recording from where this profile left it, when it watched it. */
+    onResumeRecording: (() -> Unit)? = null
 ) {
     // RCTV (owner): over the whole screen, the Now Playing bar included (the bar stays as it is,
     // under it), as before there was a bar.
@@ -124,7 +127,8 @@ internal fun LiveTvProgramDetailsOverlay(
             onWatchVod = onWatchVod,
             liveChoice = liveChoice,
             recording = recording,
-            onPlayRecording = onPlayRecording
+            onPlayRecording = onPlayRecording,
+            onResumeRecording = onResumeRecording
         )
     }
 }
@@ -142,7 +146,8 @@ private fun ProgramDetailsOverlayContent(
     onWatchVod: ((LiveVodTarget) -> Unit)?,
     liveChoice: Boolean,
     recording: com.nuvio.tv.data.dvr.DvrRecording?,
-    onPlayRecording: (() -> Unit)?
+    onPlayRecording: (() -> Unit)?,
+    onResumeRecording: (() -> Unit)?
 ) {
     BackHandler(onBack = onDismiss)
     val airingNow = program.isAiringAt(nowMs)
@@ -241,6 +246,12 @@ private fun ProgramDetailsOverlayContent(
             } else {
                 null
             }
+            // RCTV (owner: "Resume from last watch"): this profile watched its recording.
+            val resumeAction = if (recordingAction != null && onResumeRecording != null) {
+                DetailsAction(Icons.Default.History, stringResource(R.string.begin_watching_resume), onResumeRecording)
+            } else {
+                null
+            }
             // RCTV Cloud DVR (owner): ★ PRIORITY beside "Add to Library" for an event (a game, the news,
             // a show TMDB doesn't have) that isn't over: recorded with a backup version beside it.
             val priority = com.nuvio.tv.ui.components.rememberDvrPriority(
@@ -262,12 +273,18 @@ private fun ProgramDetailsOverlayContent(
                 )
             }
             val actions = buildList {
-                // RCTV Cloud DVR (owner, like YouTube TV): "Start from beginning" or "Watch Live".
+                // RCTV Cloud DVR (owner: "Si está live, te dice primero watch live, después te dice resume
+                // from last watch y después te dice start from beginning"): on now, Watch Live, Resume
+                // from last watch (this profile watched it), Start from beginning; over, Resume from last
+                // watch, Start from beginning (and its channel live).
                 if (recordingAction != null) {
-                    add(recordingAction)
-                    if (onWatch != null) {
-                        add(DetailsAction(Icons.Default.PlayArrow, stringResource(R.string.livetv_watch_live_btn), onWatch))
+                    val watchLive = onWatch?.let {
+                        DetailsAction(Icons.Default.PlayArrow, stringResource(R.string.livetv_watch_live_btn), it)
                     }
+                    if (airingNow) watchLive?.let { add(it) }
+                    resumeAction?.let { add(it) }
+                    add(recordingAction)
+                    if (!airingNow) watchLive?.let { add(it) }
                     if (liveChoice) return@buildList
                 }
                 // RCTV: what's on now, chosen in the guide: "Watch Live" and "Watch From Beginning" only.

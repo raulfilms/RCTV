@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.runtime.Composable
@@ -47,18 +48,22 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.data.dvr.BeginOption
 
 /**
  * RCTV (owner: "necesito que haga esto en los canales y programas grabados o en vivo del home", with a
  * photo of YouTube TV): a panel on the right, over Home, that asks "How would you like to begin
- * watching?": Join live, or Start from beginning (its recording, or the provider's catch-up). Home
- * stays seen beside it. Focus starts on Join live; Back closes it.
+ * watching?". Home stays seen beside it. Focus starts on the first choice; Back closes it.
+ *
+ * RCTV (owner: "Resume from last watch"): the choices, in order: Watch Live (it's on now), Resume
+ * from last watch (this profile watched it), Start from beginning (its recording, the provider's
+ * catch-up, or the movie or episode from its start).
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun BeginWatchingPanel(
-    onJoinLive: () -> Unit,
-    onFromBeginning: () -> Unit,
+    options: List<BeginOption>,
+    onChoose: (BeginOption) -> Unit,
     onDismiss: () -> Unit
 ) {
     val firstRequester = remember { FocusRequester() }
@@ -103,18 +108,25 @@ fun BeginWatchingPanel(
                     color = Color.White
                 )
                 Spacer(Modifier.height(28.dp))
-                Choice(
-                    icon = Icons.Default.Sensors,
-                    label = stringResource(R.string.begin_watching_join_live),
-                    onClick = onJoinLive,
-                    modifier = Modifier.focusRequester(firstRequester)
-                )
-                Spacer(Modifier.height(8.dp))
-                Choice(
-                    icon = Icons.Default.SkipPrevious,
-                    label = stringResource(R.string.dvr_start_from_beginning),
-                    onClick = onFromBeginning
-                )
+                options.forEachIndexed { index, option ->
+                    if (index > 0) Spacer(Modifier.height(8.dp))
+                    Choice(
+                        icon = when (option) {
+                            BeginOption.WATCH_LIVE -> Icons.Default.Sensors
+                            BeginOption.RESUME -> Icons.Default.PlayArrow
+                            BeginOption.START_OVER -> Icons.Default.SkipPrevious
+                        },
+                        label = stringResource(
+                            when (option) {
+                                BeginOption.WATCH_LIVE -> R.string.begin_watching_join_live
+                                BeginOption.RESUME -> R.string.begin_watching_resume
+                                BeginOption.START_OVER -> R.string.dvr_start_from_beginning
+                            }
+                        ),
+                        onClick = { onChoose(option) },
+                        modifier = if (index == 0) Modifier.focusRequester(firstRequester) else Modifier
+                    )
+                }
             }
         }
     }
