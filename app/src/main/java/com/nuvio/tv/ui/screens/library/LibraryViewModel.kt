@@ -1608,7 +1608,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader?.guide?.value) { dvr.playUrl(it) }
             if (route == null) {
-                android.widget.Toast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             onRoute(route)
@@ -1651,7 +1651,7 @@ class LibraryViewModel @Inject constructor(
                 ?: wanted.firstNotNullOfOrNull { name -> channels.firstOrNull { plainChannelName(it.name) == name } }
             val loader = guideLoader
             if (channel == null || loader == null) {
-                android.widget.Toast.makeText(context, context.getString(R.string.library_dvr_channel_not_found), android.widget.Toast.LENGTH_LONG).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(R.string.library_dvr_channel_not_found), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             val sources = runCatching { liveTvDataStore.sources.first() }.getOrDefault(emptyList()).filter { it.enabled }
@@ -1705,7 +1705,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val url = dvr.playUrl(recording)
             if (url == null) {
-                android.widget.Toast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = false))

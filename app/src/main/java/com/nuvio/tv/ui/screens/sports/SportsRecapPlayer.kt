@@ -278,6 +278,7 @@ internal fun SportsRecapPlayer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    com.nuvio.tv.ui.components.ReportShownError(where = "game recap", text = errorMessage)
                     Text(text = errorMessage, color = Color.White, fontSize = 18.sp)
                     Button(onClick = onRetry, modifier = Modifier.focusRequester(retryRequester)) {
                         Text(text = stringResource(R.string.action_retry))

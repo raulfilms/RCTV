@@ -194,7 +194,7 @@ fun SearchScreen(
                 uiState.submittedQuery.trim().length >= MIN_SEARCH_QUERY_LENGTH &&
                     uiState.catalogRows.any { it.items.isNotEmpty() }
         } else {
-            Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
         }
     }
     val isVoiceSearchAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
@@ -239,10 +239,10 @@ fun SearchScreen(
                 speechRecognizer?.startListening(buildRecognizeIntent())
             }.onFailure {
                 isVoiceListening = false
-                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
             }
         } else {
-            Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(hasRecordAudioPermission) {
@@ -267,13 +267,13 @@ fun SearchScreen(
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                     SpeechRecognizer.ERROR_CLIENT -> Unit
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
                     else ->
-                        Toast.makeText(context, strVoiceFailed, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceFailed, Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -299,7 +299,7 @@ fun SearchScreen(
     }
     val launchVoiceSearch: () -> Unit = {
         if (!isVoiceSearchAvailable || speechRecognizer == null) {
-            Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
         } else if (!recordAudioPermissionGranted) {
             requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
         } else {
@@ -309,7 +309,7 @@ fun SearchScreen(
                 speechRecognizer.startListening(buildRecognizeIntent())
             }.onFailure {
                 isVoiceListening = false
-                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
             }
         }
     }

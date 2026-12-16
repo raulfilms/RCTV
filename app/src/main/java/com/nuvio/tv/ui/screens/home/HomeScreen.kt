@@ -587,7 +587,7 @@ private fun ClassicHomeRoute(
             } else {
                 // Its page couldn't be looked up yet (no connection?): try again and let the viewer know.
                 streamingServicesViewModel.resolve()
-                Toast.makeText(context, R.string.streaming_service_unavailable, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.streaming_service_unavailable, Toast.LENGTH_SHORT).show()
             }
         },
         uiState = uiState,

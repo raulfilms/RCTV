@@ -40,6 +40,8 @@ fun ErrorState(
         message = message,
         strings = rememberErrorStateStrings()
     ).annotated
+    // RCTV (owner: every error on screen goes to Sentry and his email).
+    ReportShownError(where = "error screen", text = displayMessage.text)
 
     Column(
         modifier = modifier.fillMaxSize(),

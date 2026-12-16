@@ -124,6 +124,7 @@ fun SportsScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = NuvioTheme.colors.TextPrimary
                             )
+                            com.nuvio.tv.ui.components.ReportShownError(where = "sports", text = uiState.error)
                             Text(
                                 text = uiState.error.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,

@@ -141,7 +141,7 @@ fun StudioGroupScreen(
                                     } else {
                                         // Not looked up yet (no connection?): try again and say so.
                                         viewModel.resolve()
-                                        Toast.makeText(context, R.string.streaming_service_unavailable, Toast.LENGTH_SHORT).show()
+                                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.streaming_service_unavailable, Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier

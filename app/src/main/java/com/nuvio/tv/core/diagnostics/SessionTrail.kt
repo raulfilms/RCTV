@@ -90,6 +90,9 @@ object SessionTrail {
     @Volatile private var lastSeekAt: String? = null
     @Volatile private var readingSound = false
 
+    /** RCTV (on-screen errors, [ScreenErrors]): what the player plays now (its kinds of picture and sound), or null. */
+    fun playingNow(): String? = playing
+
     fun notePlaying(text: String?) {
         if (text == playing) return
         playing = text

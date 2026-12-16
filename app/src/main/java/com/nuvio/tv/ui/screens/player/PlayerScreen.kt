@@ -356,7 +356,7 @@ fun PlayerScreen(
             }
             if (exitDispatched) return@launch
             if (url == null) {
-                android.widget.Toast.makeText(
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(
                     liveContext,
                     liveContext.getString(R.string.player_live_channel_failed, channel.name),
                     android.widget.Toast.LENGTH_SHORT
@@ -403,7 +403,7 @@ fun PlayerScreen(
                 }
                 if (exitDispatched) return@launch
                 if (found == null || found.streamUrl.isBlank()) {
-                    android.widget.Toast.makeText(
+                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(
                         liveContext,
                         liveContext.getString(if (spanish) R.string.player_live_no_spanish else R.string.player_live_no_english),
                         android.widget.Toast.LENGTH_SHORT
@@ -532,7 +532,7 @@ fun PlayerScreen(
                 return@launch
             }
             if (start == null) {
-                android.widget.Toast.makeText(
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(
                     liveContext,
                     liveContext.getString(R.string.player_live_dvr_unavailable),
                     android.widget.Toast.LENGTH_SHORT
@@ -623,7 +623,7 @@ fun PlayerScreen(
     // saying so, instead of an error screen or trying it again and again.
     LaunchedEffect(uiState.error, dvrRecording) {
         if (uiState.error == null || !dvrRecording) return@LaunchedEffect
-        android.widget.Toast.makeText(liveContext, liveContext.getString(R.string.player_live_dvr_unavailable), android.widget.Toast.LENGTH_SHORT).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(liveContext, liveContext.getString(R.string.player_live_dvr_unavailable), android.widget.Toast.LENGTH_SHORT).show()
         dvrGoLive()
     }
     // "Watch From Beginning / Watch Live": once per program, when it has been on for a while.
@@ -1953,6 +1953,15 @@ fun PlayerScreen(
 
         // Error state
         if (uiState.error != null) {
+            // RCTV (owner: every error on screen goes to Sentry and his email): the player's error, with what was playing.
+            com.nuvio.tv.ui.components.ReportShownError(
+                where = "player",
+                text = uiState.error,
+                details = buildMap {
+                    uiState.title.takeIf { it.isNotBlank() }?.let { put("title", it) }
+                    uiState.contentType?.takeIf { it.isNotBlank() }?.let { put("content_type", it) }
+                }
+            )
             ErrorOverlay(
                 message = uiState.error!!,
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&

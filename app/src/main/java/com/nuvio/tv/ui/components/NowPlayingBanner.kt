@@ -205,7 +205,7 @@ fun NowPlayingBannerHost(
         title = current.guardTitle,
         onStop = { messageRes ->
             PlaybackSession.stopMinimized()
-            Toast.makeText(context, messageRes, Toast.LENGTH_LONG).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, messageRes, Toast.LENGTH_LONG).show()
         }
     )
     if (onPlayerScreen) return

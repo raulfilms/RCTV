@@ -267,12 +267,12 @@ private fun openInYouTube(context: Context, videoId: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(YouTubeVideo.watchUrl(videoId)))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
-        Toast.makeText(context, R.string.youtube_opening_app, Toast.LENGTH_SHORT).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.youtube_opening_app, Toast.LENGTH_SHORT).show()
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, R.string.youtube_app_missing, Toast.LENGTH_LONG).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.youtube_app_missing, Toast.LENGTH_LONG).show()
     } catch (_: SecurityException) {
-        Toast.makeText(context, R.string.youtube_app_missing, Toast.LENGTH_LONG).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.youtube_app_missing, Toast.LENGTH_LONG).show()
     }
 }
 

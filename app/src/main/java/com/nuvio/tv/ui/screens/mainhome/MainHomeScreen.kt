@@ -223,7 +223,7 @@ fun MainHomeScreen(
         scope.launch {
             val route = viewModel.dvrPlayRoute(recording, resumeMs)
             if (route == null) {
-                android.widget.Toast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(toastContext, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG).show()
             } else {
                 onOpenRoute(route)
             }

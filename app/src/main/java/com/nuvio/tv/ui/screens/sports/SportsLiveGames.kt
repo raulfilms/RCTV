@@ -1192,7 +1192,7 @@ fun rememberSportsGameOpener(
                         // Looking takes a moment when the guide is still loading: say so.
                         val notice = launch {
                             delay(700)
-                            Toast.makeText(context, R.string.sports_finding_game_channel, Toast.LENGTH_SHORT).show()
+                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.sports_finding_game_channel, Toast.LENGTH_SHORT).show()
                         }
                         val startedAt = android.os.SystemClock.elapsedRealtime()
                         var lookupFailed = false
@@ -1215,7 +1215,7 @@ fun rememberSportsGameOpener(
                         // Not on a channel: Banana Ball streams its games on YouTube.
                         val streamPlayer = playStream
                         val youTubeStream = if (channel == null && streamPlayer != null && event.isBananaBall() && !maybeOn) {
-                            Toast.makeText(context, R.string.sports_finding_game_youtube, Toast.LENGTH_SHORT).show()
+                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.sports_finding_game_youtube, Toast.LENGTH_SHORT).show()
                             busy[0] = true
                             try {
                                 viewModel.youTubeStreamFor(event)
@@ -1246,7 +1246,7 @@ fun rememberSportsGameOpener(
                             // RCTV (Julio's games): why it wasn't found, in Sentry (the guide's state, never an address).
                             if (!lookupFailed) viewModel.noteNotFound(event, android.os.SystemClock.elapsedRealtime() - startedAt)
                             // Only a game surely on now says it isn't on the channels.
-                            if (!maybeOn) Toast.makeText(context, R.string.sports_game_not_on_channels, Toast.LENGTH_LONG).show()
+                            if (!maybeOn) com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.sports_game_not_on_channels, Toast.LENGTH_LONG).show()
                             openPage(event)
                         }
                     } finally {
@@ -1277,7 +1277,7 @@ fun rememberSportsGameOpener(
             val url = dvr.playUrl(recording)
             val route = openRoute
             if (url == null || route == null) {
-                Toast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
             } else {
                 route(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = resumeMs == null))
             }

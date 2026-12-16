@@ -296,7 +296,7 @@ fun StreamScreen(
 
     LaunchedEffect(uiState.playbackErrorMessage) {
         val message = uiState.playbackErrorMessage ?: return@LaunchedEffect
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, message, Toast.LENGTH_SHORT).show()
         viewModel.onPlaybackErrorShown()
     }
 
@@ -986,6 +986,8 @@ private fun ErrorState(
     message: String,
     onRetry: () -> Unit
 ) {
+    // RCTV (owner: every error on screen goes to Sentry and his email).
+    com.nuvio.tv.ui.components.ReportShownError(where = "streams", text = message)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

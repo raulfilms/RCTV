@@ -1047,7 +1047,7 @@ private fun PlaybackNavHost(
                 title = guardArgs?.getString("contentName")?.takeIf { it.isNotBlank() }
                     ?: guardArgs?.getString("title").orEmpty(),
                 onStop = { messageRes ->
-                    android.widget.Toast.makeText(guardContext, messageRes, android.widget.Toast.LENGTH_LONG).show()
+                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(guardContext, messageRes, android.widget.Toast.LENGTH_LONG).show()
                     navController.popBackStack()
                 }
             )
@@ -1612,7 +1612,7 @@ private fun PlaybackNavHost(
                     }
                 },
                 onNotFound = {
-                    Toast.makeText(context, R.string.rctv_banner_channel_not_found, Toast.LENGTH_LONG).show()
+                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.rctv_banner_channel_not_found, Toast.LENGTH_LONG).show()
                     navController.navigate(Screen.LiveTv.route) {
                         popUpTo(Screen.RctvLiveChannel.route) { inclusive = true }
                     }
@@ -1660,7 +1660,7 @@ private fun PlaybackNavHost(
                 },
                 onContinueWatchingClick = onContinueWatchingClick@{ item ->
                     if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
@@ -1702,7 +1702,7 @@ private fun PlaybackNavHost(
                 onOpenHub = { hub -> navController.navigate(Screen.DisneyPlusBrand.createRoute(hub.key)) },
                 onContinueWatchingClick = onContinueWatchingClick@{ item ->
                     if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
@@ -1735,7 +1735,7 @@ private fun PlaybackNavHost(
                 onOpenHub = { hub -> navController.navigate(Screen.DisneyPlusBrand.createRoute(hub.key)) },
                 onContinueWatchingClick = onContinueWatchingClick@{ item ->
                     if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
@@ -2195,7 +2195,7 @@ private fun PlaybackNavHost(
                 // RCTV: the studio page's Continue Watching plays where it was left, as Disney+'s does.
                 onContinueWatchingClick = onContinueWatchingClick@{ item ->
                     if (!playbackAvailability.canStream(item)) {
-                        Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                         return@onContinueWatchingClick
                     }
                     navController.navigate(disneyContinueWatchingRoute(item))
@@ -2286,7 +2286,7 @@ private fun MainHomeRouteContent(navController: NavHostController, homeViewModel
         onTitleShown = { meta -> homeViewModel.refreshPosterLibraryStatus(meta) },
         onContinueWatching = onContinue@{ item ->
             if (!playbackAvailability.canStream(item)) {
-                Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                 return@onContinue
             }
             navController.navigate(continueWatchingRoute(item))
@@ -2300,7 +2300,7 @@ private fun MainHomeRouteContent(navController: NavHostController, homeViewModel
         },
         onContinueWatchingFromBeginning = onBeginning@{ item ->
             if (!playbackAvailability.canStream(item)) {
-                Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                 return@onBeginning
             }
             navController.navigate(continueWatchingRoute(item, startFromBeginning = true))
@@ -2426,14 +2426,14 @@ private fun HomeRouteContent(
         },
         onContinueWatchingClick = onContinueWatchingClick@{ item ->
             if (!playbackAvailability.canStream(item)) {
-                Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                 return@onContinueWatchingClick
             }
             navController.navigate(createContinueWatchingRoute(item))
         },
         onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginning@{ item ->
             if (!playbackAvailability.canStream(item)) {
-                Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                 return@onContinueWatchingStartFromBeginning
             }
             navController.navigate(
@@ -2442,7 +2442,7 @@ private fun HomeRouteContent(
         },
         onContinueWatchingPlayManually = onContinueWatchingPlayManually@{ item ->
             if (!playbackAvailability.canStream(item)) {
-                Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
                 return@onContinueWatchingPlayManually
             }
             navController.navigate(

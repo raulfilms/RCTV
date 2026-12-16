@@ -311,7 +311,7 @@ fun ChannelProfileScreen(
         val channel = selected ?: return
         val added = channel.id !in liveState.customChannelIds
         liveTvViewModel.toggleCustomChannel(channel)
-        android.widget.Toast.makeText(
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(
             context,
             context.getString(
                 if (added) R.string.livetv_guide_custom_added else R.string.livetv_guide_custom_removed,

@@ -82,7 +82,7 @@ fun LeagueDetailScreen(
             if (channel != null) {
                 onPlayChannel(channel)
             } else {
-                android.widget.Toast.makeText(context, R.string.league_channel_failed, android.widget.Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.league_channel_failed, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }

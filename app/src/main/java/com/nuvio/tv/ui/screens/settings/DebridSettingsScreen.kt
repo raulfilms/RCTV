@@ -116,7 +116,7 @@ fun DebridSettingsContent(
 
     LaunchedEffect(uiState.serverError) {
         val error = uiState.serverError ?: return@LaunchedEffect
-        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, error, Toast.LENGTH_SHORT).show()
     }
 
     Column(
@@ -1503,7 +1503,7 @@ private fun DebridApiKeyDialog(
 
     LaunchedEffect(Unit) {
         viewModel.validationError.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 

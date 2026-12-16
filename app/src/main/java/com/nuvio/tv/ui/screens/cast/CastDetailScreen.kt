@@ -901,6 +901,8 @@ private fun CastDetailError(
     message: String,
     onRetry: () -> Unit
 ) {
+    // RCTV (owner: every error on screen goes to Sentry and his email).
+    com.nuvio.tv.ui.components.ReportShownError(where = "cast page", text = message)
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center

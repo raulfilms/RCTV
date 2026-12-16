@@ -27,9 +27,11 @@ class SentrySettingsDataStore @Inject constructor(
     private val dataStore = context.sentrySettingsDataStore
     private val enabledKey = booleanPreferencesKey("enabled")
 
-    val enabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[enabledKey] ?: true
-    }
+    /**
+     * RCTV (owner: "cualquier error ... me llega a mí, todo el tiempo"): errors always go to Sentry;
+     * the switch to turn it off was removed from Settings, and one turned off before is on again.
+     */
+    val enabled: Flow<Boolean> = dataStore.data.map { true }
 
     suspend fun isEnabled(): Boolean {
         return enabled.first()

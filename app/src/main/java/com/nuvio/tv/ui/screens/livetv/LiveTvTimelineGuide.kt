@@ -629,7 +629,7 @@ internal fun LiveTvTimelineGuide(
                                         onBlockLongClick = {
                                             val added = channel.id !in customChannelIds
                                             onToggleCustom(channel)
-                                            android.widget.Toast.makeText(
+                                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(
                                                 context,
                                                 context.getString(
                                                     if (added) R.string.livetv_guide_custom_added else R.string.livetv_guide_custom_removed,

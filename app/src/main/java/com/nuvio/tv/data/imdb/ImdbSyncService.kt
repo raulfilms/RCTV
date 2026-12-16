@@ -458,7 +458,7 @@ class ImdbSyncService @Inject constructor(
     }
 
     private suspend fun toast(text: String) = withContext(Dispatchers.Main) {
-        Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, text, Toast.LENGTH_LONG).show()
     }
 
     /** Unlinks the account: its watchlist and ratings leave the app. */

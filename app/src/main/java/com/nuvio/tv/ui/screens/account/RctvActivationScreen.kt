@@ -178,6 +178,8 @@ fun RctvActivationScreen(
                 }
             }
             errorRes?.let { res ->
+                // RCTV (owner: every error on screen goes to Sentry and his email): the message only, never the code typed.
+                com.nuvio.tv.ui.components.ReportShownError(where = "activation", text = stringResource(res))
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = stringResource(res),

@@ -389,6 +389,32 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Cada error de la pantalla va a Sentry y al email del dueño (16 de diciembre)
+
+- Pedido del dueño: "cuando salga un error en la pantalla, ese mismo error me lo manden ... yo no voy
+  a estar diciendo a todo el mundo, mira, tomen foto". Escogió que vaya en la 1.17 y que se quite el
+  switch para apagar el envío de errores.
+- **Sentry (hecho, ya funciona):** alerta nueva "RCTV: every error from the TVs by email": cada
+  evento del proyecto rctv-tv manda un email a raulfilmspr@gmail.com (sin esperar entre uno y otro).
+  La alerta vieja de "high priority" sigue, así que esos pueden llegar dos veces.
+- **App:**
+  - `ScreenErrors` manda a Sentry cada error que se ve, con las mismas palabras (limpias de
+    direcciones y llaves), dónde salió (toast, pantalla de error, player…) y la pantalla de la app.
+    El mismo error en la misma pantalla va como mucho una vez por minuto, y como mucho 60 por hora
+    por TV. `ScreenErrorRules` decide qué palabras son un error (inglés y español).
+  - Dónde: todos los toasts de la app (70, por `RctvToast`; solo los que son error), la pantalla de
+    error común (`ErrorState`: Home, detalles, búsqueda, colecciones, páginas de TMDB), el error del
+    player (películas, series, grabaciones), la guía en vivo, la lista de versiones ("No streams
+    found"), Sports, el recap, el trailer, las listas de la Library, el sync de subtítulos, la página
+    de un actor y la activación (solo el mensaje, nunca el código).
+  - `SentryWho`: cada reporte (errores, cortes de canal, cierres, bug reports) lleva la cuenta, el
+    nombre del TV y el perfil, como los tiene el website (tags `account`, `tv`, `profile`).
+  - El switch de Settings para apagar el envío de errores se quitó; si una TV lo había apagado,
+    vuelve a mandar.
+- No cubre (no son errores de la app): el PIN mal escrito ni otros mensajes de escribir mal.
+- Pruebas: `ScreenErrorRulesTest` (4) pasa en el arnés aparte, que no es el build de Android. Falta
+  build y verlo en la TV.
+
 ### Fotos de la barra en las grabaciones (16 de diciembre)
 
 - Pedido del dueño: "si hay un programa que está grabado, me vas a poner el thumbnail como el Seekr

@@ -143,7 +143,7 @@ class GameDetailViewModel @Inject constructor(
                 cloudDvr.playUrl(it)
             }
             if (route == null) {
-                android.widget.Toast.makeText(
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(
                     appContext,
                     appContext.getString(com.nuvio.tv.R.string.dvr_play_failed),
                     android.widget.Toast.LENGTH_LONG

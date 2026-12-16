@@ -248,6 +248,7 @@ private fun CueSelectionPanel(
         }
 
         if (!errorMessage.isNullOrBlank()) {
+            com.nuvio.tv.ui.components.ReportShownError(where = "subtitle sync", text = errorMessage)
             Text(
                 text = errorMessage,
                 style = MaterialTheme.typography.bodySmall,

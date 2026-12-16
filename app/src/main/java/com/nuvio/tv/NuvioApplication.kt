@@ -48,6 +48,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var startupSyncService: dagger.Lazy<StartupSyncService>
     @Inject lateinit var androidTvChannelSyncService: dagger.Lazy<AndroidTvChannelSyncService>
     @Inject lateinit var sentrySettingsDataStore: dagger.Lazy<SentrySettingsDataStore>
+    /** RCTV (owner): every Sentry report says whose account, TV and profile it is (SentryWho). */
+    @Inject lateinit var rctvAccessManager: dagger.Lazy<com.nuvio.tv.core.rctvcontrol.RctvAccessManager>
+    @Inject lateinit var profileManager: dagger.Lazy<com.nuvio.tv.core.profile.ProfileManager>
     @Inject lateinit var imagePerformancePreferences: dagger.Lazy<ImagePerformancePreferences>
     @Inject lateinit var simklAnimeIdPreferenceHolder: dagger.Lazy<SimklAnimeIdPreferenceHolder>
     /** RCTV: created at start so every part of the app (the player's next episode too) ranks with it. */
@@ -124,6 +127,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         smartScraper.get()
         addonRoleStore.get()
         SentryInitializer.start(this, sentrySettingsDataStore.get())
+        com.nuvio.tv.core.diagnostics.SentryWho.start(rctvAccessManager.get(), profileManager.get())
         // RCTV (owner: trailers stopping and going on the Mi Box): a TV with 2 GB or less takes
         // YouTube's fast (60 fps) pictures at 720p.
         com.nuvio.tv.data.trailer.InAppYouTubeExtractor.smallTv = runCatching {

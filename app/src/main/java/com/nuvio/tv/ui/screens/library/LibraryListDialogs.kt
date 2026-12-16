@@ -92,6 +92,7 @@ internal fun ManageListsDialog(
                 )
 
                 if (errorMessage != null) {
+                    com.nuvio.tv.ui.components.ReportShownError(where = "library list", text = errorMessage)
                     Text(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodyMedium,

@@ -132,7 +132,7 @@ fun ThemeSettingsContent(
             // Let the dialog window detach before recreating the Activity to avoid focus/window ANRs.
             delay(150)
             context.findActivity()?.recreate()
-                ?: Toast.makeText(context, strRestartHint, Toast.LENGTH_LONG).show()
+                ?: com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, strRestartHint, Toast.LENGTH_LONG).show()
             pendingLanguageRestart = false
         }
     }

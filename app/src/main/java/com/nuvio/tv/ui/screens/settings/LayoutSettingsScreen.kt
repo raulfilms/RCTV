@@ -190,7 +190,7 @@ fun LayoutSettingsContent(
     }
     LaunchedEffect(streamBadgeUiState.serverError) {
         val error = streamBadgeUiState.serverError ?: return@LaunchedEffect
-        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, error, Toast.LENGTH_SHORT).show()
     }
 
     Column(

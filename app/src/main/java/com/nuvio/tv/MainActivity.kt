@@ -586,7 +586,7 @@ open class MainActivity : ComponentActivity() {
             LaunchedEffect(authSessionNoticeDataStore, context) {
                 authSessionNoticeDataStore.pendingNotice.collect { notice ->
                     if (notice == StartupAuthNotice.NUVIO) {
-                        Toast.makeText(
+                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(
                             context,
                             context.getString(R.string.auth_notice_nuvio_logged_out),
                             Toast.LENGTH_LONG
@@ -1068,12 +1068,12 @@ open class MainActivity : ComponentActivity() {
                         val url = pendingDeepLink ?: return@LaunchedEffect
                         val deepLink = DeepLinkParser.parse(url)
                         if (deepLink is AppDeepLink.AddonInstall && (needsEssentialAddonSetup || !layoutChosen)) {
-                            Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
+                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
                             val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
                             if (pendingDeepLinkUrl.value == url) {
                                 pendingDeepLinkUrl.value = null
                             }
-                            Toast.makeText(context, installResult.message, Toast.LENGTH_LONG).show()
+                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, installResult.message, Toast.LENGTH_LONG).show()
                         }
                     }
 
@@ -1256,12 +1256,12 @@ open class MainActivity : ComponentActivity() {
                                 navController.navigate(Screen.AddonManager.route) {
                                     launchSingleTop = true
                                 }
-                                Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
+                                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
                                 val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
                                 if (pendingDeepLinkUrl.value == url) {
                                     pendingDeepLinkUrl.value = null
                                 }
-                                Toast.makeText(context, installResult.message, Toast.LENGTH_LONG).show()
+                                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, installResult.message, Toast.LENGTH_LONG).show()
                             }
                             null -> {
                                 pendingDeepLinkUrl.value = null
@@ -1437,7 +1437,7 @@ open class MainActivity : ComponentActivity() {
                             }
                         } else {
                             backPressedOnce = true
-                            Toast.makeText(this@MainActivity, getString(R.string.confirm_exit_toast), Toast.LENGTH_SHORT).show()
+                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(this@MainActivity, getString(R.string.confirm_exit_toast), Toast.LENGTH_SHORT).show()
                         }
                     }
 

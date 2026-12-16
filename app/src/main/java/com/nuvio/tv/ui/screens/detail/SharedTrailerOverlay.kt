@@ -232,6 +232,7 @@ fun SharedTrailerOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
                 ) {
+                    com.nuvio.tv.ui.components.ReportShownError(where = "trailer", text = errorMessage)
                     Text(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodyMedium,

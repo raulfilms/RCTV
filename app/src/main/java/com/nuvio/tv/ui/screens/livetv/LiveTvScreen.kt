@@ -602,6 +602,8 @@ private fun LiveTvErrorState(
     onDisconnect: () -> Unit,
     secondaryLabel: String = stringResource(R.string.livetv_change_playlist_btn)
 ) {
+    // RCTV (owner: every error on screen goes to Sentry and his email).
+    com.nuvio.tv.ui.components.ReportShownError(where = "live tv guide", text = message)
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -672,6 +674,7 @@ private fun LiveTvChannelBrowser(
     Column(modifier = Modifier.fillMaxSize()) {
         if (uiState.isPreviewGuide) LiveTvPreviewNote()
         if (uiState.error != null) {
+            com.nuvio.tv.ui.components.ReportShownError(where = "live tv guide", text = uiState.error)
             Text(
                 text = uiState.error.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,

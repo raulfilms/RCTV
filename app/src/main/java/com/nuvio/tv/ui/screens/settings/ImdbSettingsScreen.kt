@@ -105,7 +105,7 @@ fun ImdbSettingsContent(
                 ImdbSettingsMessage.SignedIn -> context.getString(R.string.imdb_signed_in_toast)
                 ImdbSettingsMessage.SignedOut -> context.getString(R.string.imdb_signed_out_toast)
             }
-            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
     }
 

@@ -371,7 +371,7 @@ class LiveTvViewModel @Inject constructor(
         viewModelScope.launch {
             val url = cloudDvr.playUrl(recording)
             if (url == null) {
-                android.widget.Toast.makeText(appContext, appContext.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, appContext.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             dismissProgramDetails()
@@ -486,7 +486,7 @@ class LiveTvViewModel @Inject constructor(
     }
 
     private fun toast(message: String) {
-        android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     // Starts as loading: either the user's sources or the sample guide load right away.

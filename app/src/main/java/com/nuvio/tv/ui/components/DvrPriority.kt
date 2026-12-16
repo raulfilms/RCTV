@@ -117,7 +117,7 @@ private fun handle(
         DvrPriorityResult.NotRecording -> R.string.dvr_priority_not_recording
         DvrPriorityResult.Failed -> R.string.dvr_priority_failed
     }
-    if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    if (message != null) com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
 /** The button's words: "Prioritize", or "Priority on" (with a ★ before them, for a button without an icon). */

@@ -697,7 +697,7 @@ class LiveTvPlayerViewModel @Inject constructor(
                     com.nuvio.tv.ui.screens.livetv.LiveEventResult.ALREADY_IN_LIBRARY -> appContext.getString(R.string.livetv_library_already, name)
                     com.nuvio.tv.ui.screens.livetv.LiveEventResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
                 }
-                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
                 _program.update { it.copy(isAdding = false) }
             }
             return
@@ -711,7 +711,7 @@ class LiveTvPlayerViewModel @Inject constructor(
                 LiveLibraryResult.NOT_FOUND -> appContext.getString(R.string.livetv_library_not_found, match.name)
                 LiveLibraryResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
             }
-            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
             _program.update { it.copy(isAdding = false) }
         }
     }
