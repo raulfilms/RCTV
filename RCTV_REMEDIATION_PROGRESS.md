@@ -389,7 +389,7 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
-### Tennis 2 Channel y logo de Tele 11 (16 de diciembre)
+### Tennis 2 Channel y logos de Tele 11 y WAPA (16 de diciembre)
 
 - El segundo Tennis Channel del IPTV ("USA: Tennis Channel 2") ahora se llama **Tennis 2 Channel**
   y tiene su propio logo (T2 Live Tennis, el que mandó el dueño), en vez del logo del Tennis Channel.
@@ -404,6 +404,9 @@
   - Va en el paquete como `teleonce-pr.webp`.
   - La lista de canales ahora puede darle a un canal su propio logo: es la quinta columna de
     `live-guide-curated.json`. Ese logo gana sobre el del proveedor y sobre el que se busca por nombre.
+- **WAPA (WAPA PR):** ahora usa el logo blanco "wapa" con la bandera, el que mandó el dueño, sin
+  el texto "es Puerto Rico" y con el fondo negro quitado. Así se ve sobre el azul. Va en el paquete
+  como `wapa-pr.webp`.
 - Falta build y verlo en la TV.
 
 ### Stable y Beta (16 de diciembre)
