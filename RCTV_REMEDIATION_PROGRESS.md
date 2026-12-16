@@ -365,6 +365,30 @@
 - Pruebas: `LiveGameTitleTest` (3) pasa en el arnés aparte, que no es el build de Android. La
   búsqueda del juego no se pudo probar en el arnés. Falta build y probarlo en la TV, con y sin VPN.
 
+### Aviso de juegos: 10, 5 y 2 minutos antes (16 de diciembre)
+
+- **Qué juegos:**
+  - Los de los equipos de la Library del perfil (My Teams), en todas sus competencias.
+  - También los juegos guardados en la Library.
+- **Cuándo sale:** arriba, encima de todo, incluso del player, a los 10, 5 y 2 minutos antes.
+  - A los 10 y 5 minutos solo avisa ("Atlanta Falcons at New Orleans Saints · NFL · Begins in 5
+    minutes"). Se quita solo a los 10 segundos y no toma el control remoto.
+  - A los 2 minutos sale **Watch**, ya seleccionado, y una **X**.
+  - Watch abre el juego como Sports, en el canal que lo tiene (el pregame), sin preguntar por la
+    grabación.
+  - Back o la X lo cierran. Si no se toca, se quita 1 minuto después de que empieza el juego.
+  - Un OK que se estaba apretando justo cuando sale no abre el juego.
+- **De dónde salen las horas:**
+  - Del calendario de cada equipo en ESPN, leído cada hora.
+  - Otra vez 20 minutos antes de cada juego, por si la hora cambió o lo pospusieron.
+  - Los juegos sin hora fija ("TBA" o "TBD"), pospuestos o cancelados no avisan.
+- **Cuándo no sale:**
+  - Si ya está viendo ese juego.
+  - Si la app abre tarde, sale solo el aviso que toca en ese momento.
+  - Sale uno a la vez, el juego más cercano primero.
+- Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
+  aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
+
 ### Stable y Beta (16 de diciembre)
 
 - El Release ahora tiene **Channel: Stable o Beta**.

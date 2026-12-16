@@ -673,6 +673,9 @@ fun PlayerScreen(
     // RCTV (owner: "como el título del juego… como YouTube TV"): the game playing, the same on
     // every channel and version showing it.
     val watchingGame = gameCenterState.event.takeIf { isLiveTvChannel }
+    // RCTV (owner): the game being watched gets no reminder of itself (GameReminders).
+    LaunchedEffect(watchingGame?.id) { com.nuvio.tv.data.sports.WatchingGame.eventId = watchingGame?.id }
+    DisposableEffect(Unit) { onDispose { com.nuvio.tv.data.sports.WatchingGame.eventId = null } }
     LaunchedEffect(showGameCenter) {
         gameCenterViewModel.setOpen(showGameCenter)
         if (showGameCenter && uiState.showControls) viewModel.hideControls()

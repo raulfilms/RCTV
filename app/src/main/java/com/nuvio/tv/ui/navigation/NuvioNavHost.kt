@@ -75,11 +75,15 @@ import com.nuvio.tv.ui.screens.home.HeroBackdropState
  * Guide's player like any channel; an upcoming or finished one opens its page.
  */
 @androidx.compose.runtime.Composable
-private fun rememberGameOpener(navController: NavHostController): (SportsEvent) -> Unit =
+private fun rememberGameOpener(
+    navController: NavHostController,
+    /** RCTV: false: live at once (a game about to start has nothing to start over from). */
+    withRecordings: Boolean = true
+): (SportsEvent) -> Unit =
     com.nuvio.tv.ui.screens.sports.rememberSportsGameOpener(
         onOpenGamePage = { event -> navController.navigate(gameDetailRoute(event)) },
         // RCTV Cloud DVR: a live game being recorded can start from the beginning (its recording).
-        onOpenRoute = { route -> navController.navigate(route) },
+        onOpenRoute = if (withRecordings) { route -> navController.navigate(route) } else null,
         onPlayChannel = { channel ->
             navController.navigate(
                 Screen.Player.createRoute(
@@ -262,6 +266,13 @@ fun NuvioNavHost(
 ) {
     PlaybackAvailabilityProvider {
         PlaybackNavHost(navController, startDestination, hideBuiltInHeaders)
+        // RCTV (owner: "una notificación arriba cuando faltan 10 minutos para un juego, 5 minutos y
+        // 2 minutos… y ahí tú le das y te lleva el juego"): the Library's games, over everything;
+        // Watch opens the game as Sports does, on the channel showing it (its pregame now).
+        val openGame = rememberGameOpener(navController, withRecordings = false)
+        com.nuvio.tv.ui.components.GameReminderHost(
+            onWatch = { event -> openGame(event.copy(status = com.nuvio.tv.domain.model.SportsEventStatus.LIVE)) }
+        )
     }
 }
 

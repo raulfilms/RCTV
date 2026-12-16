@@ -2083,4 +2083,13 @@
     <string name="begin_watching_join_live">Ver en vivo</string>
     <!-- RCTV (owner): where this profile left it (a recording, or a movie or episode). -->
     <string name="begin_watching_resume">Continuar donde lo dejaste</string>
+    <!-- RCTV (owner): a Library game's reminder, 10, 5 and 2 minutes before it starts. -->
+    <string name="game_reminder_watch">Ver</string>
+    <string name="game_reminder_close">Cerrar</string>
+    <string name="game_reminder_starting_now">Empieza ahora</string>
+    <plurals name="game_reminder_begins_in">
+        <item quantity="one">Empieza en %d minuto</item>
+        <item quantity="many">Empieza en %d minutos</item>
+        <item quantity="other">Empieza en %d minutos</item>
+    </plurals>
 </resources>
