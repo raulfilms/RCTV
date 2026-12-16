@@ -704,11 +704,13 @@ private fun LiveCard(
     /** RCTV: the channel's logo in the corner when the card shows the program's picture. */
     channelLogo: Boolean = false
 ) {
+    // RCTV: the Master's Schedules Direct picture; any other account's, TMDB's (else the guide's).
+    val picture = com.nuvio.tv.ui.components.rememberProgramPicture((card as? LiveNowCard.Channel)?.program)
     FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.width(LiveWidth).height(LiveHeight)) {
         when (card) {
             is LiveNowCard.Game -> GameArt(card.event, Modifier.fillMaxSize())
             is LiveNowCard.Channel -> {
-                val art = card.program?.imageUrl
+                val art = picture
                 if (art != null) {
                     AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
@@ -735,7 +737,7 @@ private fun LiveCard(
             if (dvrRecording != null) com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 11.sp, horizontalPadding = 6.dp)
             LiveBadge(false)
         }
-        if (channelLogo && card is LiveNowCard.Channel && card.program?.imageUrl != null) {
+        if (channelLogo && card is LiveNowCard.Channel && picture != null) {
             AsyncImage(
                 model = card.channel.logoUrl,
                 contentDescription = card.channel.name,
@@ -767,9 +769,19 @@ private fun LiveCard(
  */
 @Composable
 private fun CatchUpTile(card: CatchUpCard, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+    // RCTV: the Master's Schedules Direct picture (its guide's); any other account's, TMDB's (else the guide's).
+    val picture = com.nuvio.tv.ui.components.rememberProgramPicture(
+        com.nuvio.tv.domain.model.EpgProgram(
+            channelId = card.channel.id,
+            title = card.program.title,
+            startMs = card.program.startMs,
+            endMs = card.program.endMs,
+            imageUrl = card.art
+        )
+    )
     FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = modifier.width(LiveWidth).height(LiveHeight)) {
-        if (card.art != null) {
-            AsyncImage(model = card.art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (picture != null) {
+            AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             AsyncImage(
                 model = card.channel.logoUrl,
                 contentDescription = card.channel.name,

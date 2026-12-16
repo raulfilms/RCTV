@@ -195,7 +195,8 @@ class LiveTvViewModel @Inject constructor(
     private val guideLoader: LiveTvGuideLoader,
     private val liveProgramLibrary: LiveProgramLibrary,
     private val liveEventLibrary: LiveEventLibrary,
-    private val titleArtService: com.nuvio.tv.core.tmdb.TmdbTitleArtService,
+    /** RCTV: each program's picture, the same on every screen (Schedules Direct's for the Master, else TMDB's). */
+    private val programArtProvider: com.nuvio.tv.data.livetv.ProgramArtProvider,
     private val playerSession: com.nuvio.tv.data.livetv.LiveTvPlayerSession,
     private val liveVodFinder: com.nuvio.tv.data.livetv.LiveVodFinder,
     /** RCTV Cloud DVR: games, news and events added to the Library are recorded. */
@@ -204,61 +205,14 @@ class LiveTvViewModel @Inject constructor(
 
     // ------------------------------------------------------------------ guide artwork
 
-    /** Each program title's TMDB artwork, once looked up (by its cleaned title). */
-    private val programArtCache = java.util.concurrent.ConcurrentHashMap<String, GuideProgramArt>()
-
-    private fun programArtKey(program: EpgProgram): String =
-        LiveProgramLibrary.cleanTitle(program.title).lowercase(java.util.Locale.ROOT) + "|" +
-            (program.categories + listOfNotNull(program.category)).any { "movie" in it.lowercase(java.util.Locale.ROOT) || "film" in it.lowercase(java.util.Locale.ROOT) }
-
     /** The program's TMDB artwork if it was already looked up ([GuideProgramArt.NONE]: none); null if not yet. */
-    fun cachedProgramArt(program: EpgProgram): GuideProgramArt? = programArtCache[programArtKey(program)]
+    fun cachedProgramArt(program: EpgProgram): GuideProgramArt? = programArtProvider.cached(program)
 
     /**
-     * The program's TMDB artwork: its movie or series (by its exact name), with the backdrop, the
-     * title card and the logo the rest of the app uses. [GuideProgramArt.NONE] when TMDB has none.
+     * The program's TMDB artwork ([com.nuvio.tv.data.livetv.ProgramArtProvider]: the same on Home).
+     * [GuideProgramArt.NONE] when TMDB has none.
      */
-    suspend fun programArt(program: EpgProgram): GuideProgramArt {
-        val key = programArtKey(program)
-        programArtCache[key]?.let { return it }
-        val match = try {
-            liveProgramLibrary.findTitle(program)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // TMDB couldn't be reached: the guide's own picture for now, and it's asked again later.
-            return GuideProgramArt.NONE
-        } ?: return GuideProgramArt.NONE.also { programArtCache[key] = it }
-        val preview = com.nuvio.tv.domain.model.MetaPreview(
-            id = match.itemId,
-            type = if (match.isMovie) com.nuvio.tv.domain.model.ContentType.MOVIE else com.nuvio.tv.domain.model.ContentType.SERIES,
-            name = match.name,
-            poster = match.poster,
-            posterShape = com.nuvio.tv.domain.model.PosterShape.LANDSCAPE,
-            background = match.backdrop,
-            logo = null,
-            description = null,
-            releaseInfo = null,
-            imdbRating = null,
-            genres = emptyList()
-        )
-        val titleArt = try {
-            titleArtService.artFor(preview)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        val art = GuideProgramArt(
-            name = match.name,
-            backdrop = match.backdrop,
-            titledBackdrop = titleArt?.titledBackdrop,
-            logo = titleArt?.logo
-        )
-        // TMDB's images couldn't be reached: the backdrop shows now, and the logo is asked for again later.
-        if (titleArt != null) programArtCache[key] = art
-        return art
-    }
+    suspend fun programArt(program: EpgProgram): GuideProgramArt = programArtProvider.programArt(program)
 
     // ------------------------------------------------------------------ add to library
 

@@ -294,6 +294,16 @@
 - Pruebas: `DvrShowsTest` y `DvrRulesTest` pasan (22 junto con Skip Ads) en un arnés aparte con
   stubs, que no es el build de Android. Falta build y probarlo en la TV.
 
+### Fotos de los shows como YouTube TV
+
+- **Master:** la guía de la TV trae la foto de cada show con su título, de Schedules Direct (grabador
+  1.9.0, `dvr-art`). Sale primero en la guía, en Home, en los detalles y en el player en vivo.
+- **Las demás cuentas:** la de TMDB, que es la foto con el título encima o la foto con el logo del
+  título. Ahora también sale en las tarjetas en vivo de Home y en Catch Up. En la guía, los detalles
+  y el player ya salía así.
+- Hay una sola búsqueda en TMDB por título (`ProgramArtProvider`), la misma para la guía y para Home.
+- Falta build y probarlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

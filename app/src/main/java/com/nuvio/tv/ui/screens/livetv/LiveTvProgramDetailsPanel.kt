@@ -362,10 +362,12 @@ private fun ProgramDetailsOverlayContent(
 private fun ProgramDetailsArt(channel: LiveTvChannel, program: EpgProgram, tmdb: ProgramDetailsTmdb) {
     val art = tmdb.art?.takeIf { it.hasArt }
     var logoFailed by remember(art?.logo) { mutableStateOf(false) }
+    // RCTV (owner): the Master's Schedules Direct picture (the show's title on it) first, as YouTube TV.
+    val scheduleDirect = com.nuvio.tv.data.livetv.ProgramArtProvider.scheduleDirectOf(program)
     // A plain backdrop with the logo laid over it; a backdrop with the title on it as is.
-    val plainBackdrop = art?.backdrop
-    val image = plainBackdrop ?: art?.titledBackdrop ?: program.imageUrl?.takeIf { it.isNotBlank() }
-    val titleOnImage = plainBackdrop == null && art?.titledBackdrop != null
+    val plainBackdrop = art?.backdrop?.takeIf { scheduleDirect == null }
+    val image = scheduleDirect ?: plainBackdrop ?: art?.titledBackdrop ?: program.imageUrl?.takeIf { it.isNotBlank() }
+    val titleOnImage = scheduleDirect != null || (plainBackdrop == null && art?.titledBackdrop != null)
     val name = tmdb.match?.name ?: cleanProgramTitle(program.title)
 
     Box(

@@ -1399,7 +1399,9 @@ private fun LibraryCard(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.White.copy(alpha = 0.12f))
         ) {
-            val image = match?.backdrop ?: program?.imageUrl?.takeIf { it.isNotBlank() }
+            // RCTV (owner): the Master's Schedules Direct picture (the show's title on it) first.
+            val image = com.nuvio.tv.data.livetv.ProgramArtProvider.scheduleDirectOf(program)
+                ?: match?.backdrop ?: program?.imageUrl?.takeIf { it.isNotBlank() }
             if (image != null) {
                 AsyncImage(
                     model = image,
