@@ -389,6 +389,17 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Tennis 2 Channel (16 de diciembre)
+
+- El segundo Tennis Channel del IPTV ("USA: Tennis Channel 2") ahora se llama **Tennis 2 Channel**
+  y tiene su propio logo (T2 Live Tennis, el que mandó el dueño), en vez del logo del Tennis Channel.
+- El nombre interno con el que se encuentran sus versiones no cambió ("Tennis Channel 2"); solo el
+  nombre que se ve (cuarta columna de `live-guide-curated.json`). La guía y las versiones del canal
+  no se tocaron.
+- El logo va en `channel-logos-us.zip` como `tennis-2-channel.webp`. El paquete subió a la versión 2
+  para que se vuelva a abrir.
+- Falta build y verlo en la TV.
+
 ### Stable y Beta (16 de diciembre)
 
 - El Release ahora tiene **Channel: Stable o Beta**.

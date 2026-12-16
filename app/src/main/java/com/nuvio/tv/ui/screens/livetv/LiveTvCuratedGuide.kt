@@ -42,7 +42,17 @@ internal object LiveTvCuratedGuide {
         ).distinct()
 
     /** One of the list's channels: its category, the name it shows under and its country. */
-    private class Listed(val category: GuideBrowse, val publicName: String, val country: String, val order: Int)
+    private class Listed(
+        val category: GuideBrowse,
+        val publicName: String,
+        val country: String,
+        val order: Int,
+        /**
+         * RCTV (owner): the name shown, when the row gives one apart from [publicName] (which still
+         * finds the channel's versions): "Tennis 2 Channel" for "Tennis Channel 2".
+         */
+        val shownName: String = publicName
+    )
 
     private class Rules(
         /** Every listed name's channel, in the list's order. */
@@ -106,7 +116,9 @@ internal object LiveTvCuratedGuide {
                 val public = row.optString(1, "").trim().ifEmpty { original }
                 // RCTV: the row's territory ("US", "PR") when it gives one.
                 val country = row.optString(2, "").trim().uppercase(Locale.ROOT).ifEmpty { categoryCountry }
-                val listed = Listed(category, public, country, order++)
+                // RCTV: the name shown, when the row gives one (its fourth column).
+                val shown = row.optString(3, "").trim().ifEmpty { public }
+                val listed = Listed(category, public, country, order++, shown)
                 all += listed
                 // A name listed twice keeps its first place.
                 byOriginal.putIfAbsent(nameKey(original), listed)
@@ -212,7 +224,7 @@ internal object LiveTvCuratedGuide {
                 val ordered = orderVersions(slot.members)
                 noteVersions(ordered)
                 val shown = ordered.first().copy(
-                    name = slot.listed.publicName,
+                    name = slot.listed.shownName,
                     guideCategory = slot.listed.category.name,
                     country = slot.listed.country
                 )

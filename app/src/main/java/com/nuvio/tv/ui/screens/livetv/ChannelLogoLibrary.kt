@@ -21,7 +21,7 @@ internal object ChannelLogoLibrary {
     private const val TAG = "ChannelLogoLibrary"
     private const val ASSET = "channel-logos-us.zip"
     /** Bump when the bundled zip changes, so it's unpacked again. */
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     @Volatile private var directory: File? = null
     @Volatile private var keys: Set<String> = emptySet()
