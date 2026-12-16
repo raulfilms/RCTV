@@ -128,6 +128,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         addonRoleStore.get()
         SentryInitializer.start(this, sentrySettingsDataStore.get())
         com.nuvio.tv.core.diagnostics.SentryWho.start(rctvAccessManager.get(), profileManager.get())
+        // RCTV: what kind of TV this is, read once off the main thread (the TV's video chips are listed).
+        Thread({ runCatching { com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages() } }, "device-class").start()
         // RCTV (owner: trailers stopping and going on the Mi Box): a TV with 2 GB or less takes
         // YouTube's fast (60 fps) pictures at 720p.
         com.nuvio.tv.data.trailer.InAppYouTubeExtractor.smallTv = runCatching {

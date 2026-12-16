@@ -465,7 +465,7 @@ class LiveTvGuideLoader @Inject constructor(
                 com.nuvio.tv.core.diagnostics.NativeMemoryGuard.during("guide-epg") { XmltvParser.parseStream(
                     input = body.byteStream(),
                     fromMs = nowMs - EPG_WINDOW_PAST_MS,
-                    toMs = nowMs + EPG_WINDOW_AHEAD_MS,
+                    toMs = nowMs + LiveTvGuideWindow.aheadMs(appContext),
                     includeChannels = true,
                     shouldContinue = { job?.isActive != false }
                 ) }
@@ -764,7 +764,7 @@ class LiveTvGuideLoader @Inject constructor(
             XmltvParser.parseStream(
                 input = input,
                 fromMs = nowMs - EPG_WINDOW_PAST_MS,
-                toMs = nowMs + EPG_WINDOW_AHEAD_MS,
+                toMs = nowMs + LiveTvGuideWindow.aheadMs(appContext),
                 includeChannels = false,
                 shouldContinue = { job?.isActive != false },
                 keepChannel = { it in wantedIds }
@@ -833,6 +833,8 @@ class LiveTvGuideLoader @Inject constructor(
      */
     private fun save(snapshot: LiveGuideSnapshot) {
         val cutoff = System.currentTimeMillis() - EPG_WINDOW_PAST_MS
+        // RCTV (owner): a TV with little memory keeps only its hours ahead (LiveTvGuideWindow).
+        val until = System.currentTimeMillis() + LiveTvGuideWindow.aheadMs(appContext)
         val temp = File(appContext.cacheDir, "$SAVED_FILE.tmp")
         try {
             DataOutputStream(BufferedOutputStream(temp.outputStream(), 64 * 1024)).use { out ->
@@ -846,7 +848,7 @@ class LiveTvGuideLoader @Inject constructor(
                 out.writeChannels(snapshot.hiddenChannels)
                 out.writeInt(snapshot.groups.size)
                 snapshot.groups.forEach { out.writeText(it) }
-                val epg = snapshot.epgByChannel.mapValues { (_, list) -> list.filter { it.endMs > cutoff } }
+                val epg = snapshot.epgByChannel.mapValues { (_, list) -> list.filter { it.endMs > cutoff && it.startMs < until } }
                     .filterValues { it.isNotEmpty() }
                 out.writeInt(epg.size)
                 epg.forEach { (channelId, programs) ->
@@ -1039,7 +1041,6 @@ class LiveTvGuideLoader @Inject constructor(
         private const val PREVIEW_KEY = "preview"
         /** Programs kept per load: from 2 hours ago to 36 hours ahead. */
         private const val EPG_WINDOW_PAST_MS = 2L * 60 * 60 * 1000
-        private const val EPG_WINDOW_AHEAD_MS = 36L * 60 * 60 * 1000
         /**
          * A guide this old is loaded again in the background (the one loaded still shows). RCTV:
          * every hour (owner: the provider's new games and events during the day; it was 3, 6 and 2

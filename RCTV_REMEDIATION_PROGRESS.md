@@ -389,6 +389,28 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Cierres en los TV TCL (16 de diciembre, cuenta de Arleen y la sala del dueño)
+
+- Sentry, TV nuevo de Arleen ("TV TV", TCL Android 12, 1.8 GB): 6:09 PM la app se cerró
+  (RCTV-TV-V/T): el driver de gráficos del TV (chip Realtek, `rtk_video_decompress_plane`) falló
+  dibujando un video en un TextureView. El dueño aclaró: ella salió de la película (no la terminó)
+  y en su TV la mini pantalla de arriba (Now Playing) nunca mostró imagen, solo negro. La barra usa
+  un TextureView: es lo que falló.
+- Cortes de canal en ese TV: Wapa América (2, pasó a la otra versión), Wapa Deportes (1). Son de la
+  señal del proveedor; la app reconectó sola.
+- La sala del dueño (TCL Android 11, 2 GB): 7:11 PM la app se cerró (abort, RCTV-TV-W/5) con la
+  guía en 172,582 programas y el espacio de memoria del proceso (32 bits) casi lleno. Pasó 4 veces
+  desde el 7 de diciembre en ese TV.
+- Arreglos (escogidos por el dueño):
+  - `DeviceClass`: si el TV decodifica video con el chip Realtek, la barra Now Playing no dibuja el
+    video (sigue el sonido, la barra queda con el logo y el título). Las cajitas no cambian.
+  - `LiveTvGuideWindow`: en un TV (no cajita) con unos 3 GB o menos, la guía guarda 12 horas
+    adelante en vez de 36 (`LiveTvGuideLoader` y `AccountGuide`, y lo que se guarda en el TV).
+    Mi Box, Shield, onn, Chromecast y Fire TV siguen igual.
+- Pendiente de preguntar: los trailers dentro de las páginas también usan TextureView y en esos TV
+  pueden salir negros o cerrar la app.
+- Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
+
 ### Cada error de la pantalla va a Sentry y al email del dueño (16 de diciembre)
 
 - Pedido del dueño: "cuando salga un error en la pantalla, ese mismo error me lo manden ... yo no voy

@@ -275,11 +275,16 @@ private fun NowPlayingBar(
         // What plays, inside the bar only (darkened so the bar reads, as YouTube TV's); the page
         // below never shows it.
         if (player != null) {
-            com.nuvio.tv.ui.screens.livetv.LiveTvSessionVideo(
-                player = player,
-                modifier = Modifier.fillMaxSize().clipToBounds(),
-                inBar = true
-            )
+            // RCTV (owner, 16 Dec: on Arleen's TCL the bar stayed black, and leaving the movie for it
+            // closed the app): a TV whose video chip can't draw a playing video inside a page plays
+            // it on with its sound and shows no picture in the bar.
+            if (com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()) {
+                com.nuvio.tv.ui.screens.livetv.LiveTvSessionVideo(
+                    player = player,
+                    modifier = Modifier.fillMaxSize().clipToBounds(),
+                    inBar = true
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

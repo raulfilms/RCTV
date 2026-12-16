@@ -82,7 +82,7 @@ internal class AccountGuide(
                         XmltvParser.parseStream(
                             input = body.byteStream(),
                             fromMs = nowMs - WINDOW_PAST_MS,
-                            toMs = nowMs + WINDOW_AHEAD_MS
+                            toMs = nowMs + LiveTvGuideWindow.aheadMs(appContext)
                         )
                     }
                 }
@@ -120,9 +120,8 @@ internal class AccountGuide(
         private const val FRESH_MS = 3L * 60 * 60 * 1000
         /** The last one read is used this long when a new one can't be read. */
         private const val KEEP_MS = 30L * 60 * 60 * 1000
-        /** The same window as the provider's guide (2 hours ago to 36 hours ahead). */
+        /** The same window as the provider's guide (2 hours ago to LiveTvGuideWindow's hours ahead). */
         private const val WINDOW_PAST_MS = 2L * 60 * 60 * 1000
-        private const val WINDOW_AHEAD_MS = 36L * 60 * 60 * 1000
 
         /** A guide key of this guide (kept from the last load when it can't be read now). */
         fun isOwnKey(key: String): Boolean = key.startsWith(KEY_PREFIX)
