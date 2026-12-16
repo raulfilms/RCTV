@@ -554,8 +554,11 @@ class LiveTvGuideLoader @Inject constructor(
         val withLogo: (LiveTvChannel) -> LiveTvChannel = { channel ->
             // Country for the Guide's filter: the list's, the playlist's own, or guessed from group/name.
             val country = channel.country.takeIf { curated != null } ?: LiveTvCountry.of(channel)
-            // US channels get the app's own logo when it has one (they're made for dark screens).
-            val bundledLogo = if (country == null || country == "US") {
+            // US channels get the app's own logo when it has one (they're made for dark screens);
+            // RCTV (owner): one the channel list gave it already (its own pick) stays.
+            val bundledLogo = if (channel.logoUrl?.startsWith("file://") == true) {
+                null
+            } else if (country == null || country == "US") {
                 ChannelLogoLibrary.logoUriFor(LiveTvViewModel.stripCountryTag(channel.name), channel.number)
             } else {
                 null

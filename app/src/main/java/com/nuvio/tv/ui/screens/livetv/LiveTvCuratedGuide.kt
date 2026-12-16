@@ -51,7 +51,9 @@ internal object LiveTvCuratedGuide {
          * RCTV (owner): the name shown, when the row gives one apart from [publicName] (which still
          * finds the channel's versions): "Tennis 2 Channel" for "Tennis Channel 2".
          */
-        val shownName: String = publicName
+        val shownName: String = publicName,
+        /** RCTV (owner): the app's own logo for it (a bundled logo's name), when the row gives one. */
+        val logoKey: String? = null
     )
 
     private class Rules(
@@ -118,7 +120,9 @@ internal object LiveTvCuratedGuide {
                 val country = row.optString(2, "").trim().uppercase(Locale.ROOT).ifEmpty { categoryCountry }
                 // RCTV: the name shown, when the row gives one (its fourth column).
                 val shown = row.optString(3, "").trim().ifEmpty { public }
-                val listed = Listed(category, public, country, order++, shown)
+                // RCTV (owner): the app's own logo for it, when the row gives one (its fifth column).
+                val logoKey = row.optString(4, "").trim().ifEmpty { null }
+                val listed = Listed(category, public, country, order++, shown, logoKey)
                 all += listed
                 // A name listed twice keeps its first place.
                 byOriginal.putIfAbsent(nameKey(original), listed)
@@ -223,14 +227,22 @@ internal object LiveTvCuratedGuide {
             .forEach { slot ->
                 val ordered = orderVersions(slot.members)
                 noteVersions(ordered)
+                // RCTV (owner): the logo he chose for it, over the provider's ("Tele 11").
+                val ownLogo = slot.listed.logoKey?.let { key -> runCatching { ChannelLogoLibrary.logoUriForKey(key) }.getOrNull() }
                 val shown = ordered.first().copy(
                     name = slot.listed.shownName,
                     guideCategory = slot.listed.category.name,
-                    country = slot.listed.country
+                    country = slot.listed.country,
+                    logoUrl = ownLogo ?: ordered.first().logoUrl
                 )
                 visible += shown
                 ordered.drop(1).forEach { version ->
-                    hidden += version.copy(name = shown.name, country = shown.country, versionOf = shown.id)
+                    hidden += version.copy(
+                        name = shown.name,
+                        country = shown.country,
+                        versionOf = shown.id,
+                        logoUrl = ownLogo ?: version.logoUrl
+                    )
                 }
             }
         international.values.forEach { members ->

@@ -389,7 +389,7 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
-### Tennis 2 Channel (16 de diciembre)
+### Tennis 2 Channel y logo de Tele 11 (16 de diciembre)
 
 - El segundo Tennis Channel del IPTV ("USA: Tennis Channel 2") ahora se llama **Tennis 2 Channel**
   y tiene su propio logo (T2 Live Tennis, el que mandó el dueño), en vez del logo del Tennis Channel.
@@ -398,6 +398,12 @@
   no se tocaron.
 - El logo va en `channel-logos-us.zip` como `tennis-2-channel.webp`. El paquete subió a la versión 2
   para que se vuelva a abrir.
+- **Tele 11 (TeleOnce PR, Puerto Rico):** ahora usa el logo "tele11" que mandó el dueño, en vez del
+  "11" del proveedor.
+  - Va en una tarjeta blanca, porque el texto morado no se lee sobre el azul de la guía.
+  - Va en el paquete como `teleonce-pr.webp`.
+  - La lista de canales ahora puede darle a un canal su propio logo: es la quinta columna de
+    `live-guide-curated.json`. Ese logo gana sobre el del proveedor y sobre el que se busca por nombre.
 - Falta build y verlo en la TV.
 
 ### Stable y Beta (16 de diciembre)
