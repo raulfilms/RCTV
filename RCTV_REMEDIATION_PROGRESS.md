@@ -365,6 +365,19 @@
 - Pruebas: `LiveGameTitleTest` (3) pasa en el arnés aparte, que no es el build de Android. La
   búsqueda del juego no se pudo probar en el arnés. Falta build y probarlo en la TV, con y sin VPN.
 
+### Stable y Beta (16 de diciembre)
+
+- El Release ahora tiene **Channel: Stable o Beta**.
+  - **Stable** sale como "RCTV 1.17" y llega a todas las TVs.
+  - **Beta** sale como "RCTV Beta 1.18" (pre-release) y llega solo a las TVs que estén en Beta.
+- La primera versión Stable que abre cada TV la pone en Stable, una sola vez.
+- Después de eso, la TV que se cambie a mano a Beta (Settings › About › Update channel) se queda en
+  Beta, aunque salgan otras Stable.
+- Plan del dueño: la 1.17 sale Stable para todos. Después, las nuevas salen Beta, las prueba él en
+  su Mi Box y luego saca la Stable.
+- Pruebas: `UpdateChannelTest` (3) y `VersionUtilsTest` pasan en el arnés aparte (10). El Release
+  también corre las pruebas del updater antes de compilar.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

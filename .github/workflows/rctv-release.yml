@@ -2,8 +2,10 @@ name: RCTV Release
 
 # RCTV (owner): the app as a real release (com.nuvio.tv), signed always with RCTV's own key so every
 # new version installs over the one before. Each run gets a higher build number. "publish" off: only
-# the APKs to try (in the run's artifacts). "publish" on: a GitHub release "RCTV Beta <version>"
-# that the app on every TV finds and offers as an update.
+# the APKs to try (in the run's artifacts). "publish" on: a GitHub release the app finds and offers.
+# RCTV (owner, Dec 16 2026: "todos los nuevos updates después de hoy sean betas y nada más los pruebe
+# yo y después saco el stable"): "Stable" ("RCTV <version>") goes to every TV; "Beta" ("RCTV Beta
+# <version>", a pre-release) only to the TVs set to Beta in Settings > About > Update channel.
 #
 # Secrets used: RCTV_RELEASE_KEYSTORE (the key file, base64), RCTV_RELEASE_PASSWORD (its password),
 # LOCAL_PROPERTIES_BASE64, SENTRY_DSN and GOOGLE_SERVICES_JSON (used only when it has com.nuvio.tv).
@@ -15,6 +17,14 @@ on:
         description: "Version (example: 1.2)"
         required: true
         type: string
+      channel:
+        description: "Stable (every TV) or Beta (only the TVs set to Beta)"
+        required: true
+        type: choice
+        options:
+          - Beta
+          - Stable
+        default: Beta
       notes:
         description: "What's new (shown in the update)"
         required: false
@@ -34,7 +44,7 @@ concurrency:
 
 jobs:
   release:
-    name: RCTV Beta ${{ inputs.version }}
+    name: RCTV ${{ inputs.channel }} ${{ inputs.version }}
     runs-on: ubuntu-latest
 
     steps:
@@ -45,6 +55,7 @@ jobs:
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
           version="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
@@ -55,7 +66,15 @@ jobs:
             echo "The version must look like 1.2 (or 1.2.1)." >&2
             exit 1
           fi
-          name="$semver-beta"
+          if [ "$INPUT_CHANNEL" = "Stable" ]; then
+            name="$semver"
+            title="RCTV $version"
+            prerelease=false
+          else
+            name="$semver-beta"
+            title="RCTV Beta $version"
+            prerelease=true
+          fi
           tag="v$name"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             echo "Version $version was already published. Use a higher one." >&2
@@ -65,6 +84,8 @@ jobs:
             echo "short=$version"
             echo "name=$name"
             echo "tag=$tag"
+            echo "title=$title"
+            echo "prerelease=$prerelease"
             echo "code=$((2000 + GITHUB_RUN_NUMBER))"
           } >> "$GITHUB_OUTPUT"
 
@@ -170,12 +191,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-          SHORT: ${{ steps.version.outputs.short }}
+          TITLE: ${{ steps.version.outputs.title }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
           NOTES: ${{ inputs.notes }}
         run: |
           notes="${NOTES:-Improvements and fixes.}"
+          # Beta: a pre-release (only the TVs on Beta see it). Stable: the latest release (every TV).
+          if [ "$PRERELEASE" = "true" ]; then kind="--prerelease"; else kind="--latest"; fi
           gh release create "$TAG" release-apks/*.apk \
             --target "$GITHUB_SHA" \
-            --title "RCTV Beta $SHORT" \
+            --title "$TITLE" \
             --notes "$notes" \
-            --prerelease
+            "$kind"

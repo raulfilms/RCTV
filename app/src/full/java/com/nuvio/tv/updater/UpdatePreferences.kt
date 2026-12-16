@@ -27,6 +27,8 @@ class UpdatePreferences @Inject constructor(
     private val lastCheckAtKey = longPreferencesKey("last_check_at_ms")
     private val updateBannerEnabledKey = booleanPreferencesKey("update_banner_enabled")
     private val updateChannelKey = stringPreferencesKey("update_channel")
+    /** RCTV: this TV was put on Stable by its first stable version ([UpdateChannel.resolve]). */
+    private val stableChannelSetKey = booleanPreferencesKey("stable_channel_set")
 
     val ignoredTag: Flow<String?> = dataStore.data.map { prefs ->
         prefs[ignoredTagKey]
@@ -49,8 +51,17 @@ class UpdatePreferences @Inject constructor(
         val defaultChannel = UpdateChannel.defaultForVersion(BuildConfig.VERSION_NAME)
         var resolvedChannel = defaultChannel
         dataStore.edit { prefs ->
-            resolvedChannel = UpdateChannel.fromStoredValue(prefs[updateChannelKey])
-                ?: defaultChannel
+            val stableAlreadySet = prefs[stableChannelSetKey] == true
+            resolvedChannel = UpdateChannel.resolve(
+                stored = UpdateChannel.fromStoredValue(prefs[updateChannelKey]),
+                versionName = BuildConfig.VERSION_NAME,
+                stableAlreadySet = stableAlreadySet
+            )
+            if (!stableAlreadySet && !VersionUtils.isPrerelease(BuildConfig.VERSION_NAME)) {
+                prefs[stableChannelSetKey] = true
+                // A beta skipped earlier is nothing to remember on Stable.
+                prefs.remove(ignoredTagKey)
+            }
             prefs[updateChannelKey] = resolvedChannel.storedValue
         }
         return resolvedChannel
