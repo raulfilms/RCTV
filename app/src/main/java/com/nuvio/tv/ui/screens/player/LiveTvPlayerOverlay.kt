@@ -153,6 +153,11 @@ internal fun LiveTvPlayerOverlay(
     onOpenEpisode: (LiveProgramMatch, LiveEpisode) -> Unit,
     /** RCTV: the game center (YouTube TV's stats panel); null when what's on isn't a known game. */
     onOpenGameCenter: (() -> Unit)? = null,
+    /**
+     * RCTV (owner: "como el título del juego… como YouTube TV"): the game playing, whatever opened
+     * it: its name is the title on every channel and version showing it; null for anything else.
+     */
+    game: com.nuvio.tv.domain.model.SportsEvent? = null,
     /** RCTV: English or Español, for a La Liga or Champions League game; null for any other. */
     gameLanguage: LiveGameLanguage? = null,
     /** RCTV (owner): the bug report's list ("Report a Problem", after Stats for nerds). */
@@ -293,18 +298,28 @@ internal fun LiveTvPlayerOverlay(
             Spacer(modifier = Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(modifier = Modifier.weight(1f)) {
+                    // RCTV (owner): a game is its name ("Saints at Panthers"), the league and the channel
+                    // under it; going back on the timeline to before it, what was on then.
+                    val gameStart = game?.startTimeMs
+                    val showGame = game != null && (dvr == null || !dvr.isBehind(atMs) || gameStart == null ||
+                        atMs >= gameStart - GAME_TITLE_EARLY_MS)
                     Text(
-                        text = program?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: uiState.title,
+                        text = if (showGame && game != null) LiveGameTitle.of(game)
+                        else program?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: uiState.title,
                         color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val secondLine = listOfNotNull(
-                        program?.subtitle?.takeIf { it.isNotBlank() },
-                        channel?.name?.takeIf { program != null }
-                    ).joinToString(" · ")
+                    val secondLine = if (showGame && game != null) {
+                        listOfNotNull(game.leagueName?.takeIf { it.isNotBlank() }, channel?.name ?: uiState.title)
+                    } else {
+                        listOfNotNull(
+                            program?.subtitle?.takeIf { it.isNotBlank() },
+                            channel?.name?.takeIf { program != null }
+                        )
+                    }.joinToString(" · ")
                     if (secondLine.isNotBlank()) {
                         Text(
                             text = secondLine,
@@ -1860,3 +1875,6 @@ private fun airingLabel(program: EpgProgram): String {
 
 /** RCTV (owner, the DVR): the channel's recordings are asked for once the controls stayed this long. */
 private const val CATCH_UP_AFTER_CONTROLS_MS = 2_000L
+
+/** RCTV: going back on the timeline, a game's name still shows from this long before its start (its pregame). */
+private const val GAME_TITLE_EARLY_MS = 30L * 60 * 1000

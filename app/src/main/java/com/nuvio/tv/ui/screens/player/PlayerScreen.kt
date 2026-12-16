@@ -292,7 +292,10 @@ fun PlayerScreen(
         // go on by itself: ended, an error, nothing playing yet, or the MPV engine (its picture
         // lives in its own view).
         if (canMinimizePlayback(viewModel, uiState, postPlayRecommendationState.isVisible)) {
-            val nowPlaying = nowPlayingOf(uiState, liveTvViewModel.program.value.program?.title, sessionContext)
+            // RCTV (owner): a game shows as the game ("Saints at Panthers"), as in the player.
+            val playingGameTitle = gameCenterViewModel.state.value.event
+                ?.takeIf { uiState.contentType.equals("live", ignoreCase = true) }?.let(LiveGameTitle::of)
+            val nowPlaying = nowPlayingOf(uiState, playingGameTitle ?: liveTvViewModel.program.value.program?.title, sessionContext)
             if (com.nuvio.tv.core.playback.PlaybackSession.minimize(store = null, nowPlaying = nowPlaying)) {
                 minimizedOnExit[0] = true
                 onBackPress(
@@ -654,10 +657,22 @@ fun PlayerScreen(
                 ?.let { listOfNotNull(it.title, it.description).joinToString(" ") }
         }
     }
-    LaunchedEffect(isLiveTvChannel, gameMatchup?.eventId, liveProgramText) {
-        gameCenterViewModel.bindSportsGame(gameMatchup?.eventId.takeIf { isLiveTvChannel })
-        gameCenterViewModel.bindProgram(liveProgramText.takeIf { gameMatchup?.eventId == null })
+    // RCTV (owner: "no importa dónde lo cojas… toda la aplicación va a saber que estoy viendo este
+    // juego"): the game it was opened for, else the one the channel shows, wherever it was opened.
+    val liveNowProgram = remember(isLiveTvChannel, playingLiveChannel, liveGuide, liveMinute) {
+        playingLiveChannel?.takeIf { isLiveTvChannel }?.let { liveGuide.programAt(it, System.currentTimeMillis()) }
     }
+    LaunchedEffect(isLiveTvChannel, gameMatchup?.eventId, playingLiveChannel?.id, liveNowProgram?.startMs) {
+        gameCenterViewModel.bindSportsGame(gameMatchup?.event.takeIf { isLiveTvChannel })
+        gameCenterViewModel.bindChannel(
+            playingLiveChannel.takeIf { isLiveTvChannel && gameMatchup?.event == null },
+            liveNowProgram,
+            liveGuide.epgByChannel
+        )
+    }
+    // RCTV (owner: "como el título del juego… como YouTube TV"): the game playing, the same on
+    // every channel and version showing it.
+    val watchingGame = gameCenterState.event.takeIf { isLiveTvChannel }
     LaunchedEffect(showGameCenter) {
         gameCenterViewModel.setOpen(showGameCenter)
         if (showGameCenter && uiState.showControls) viewModel.hideControls()
@@ -2128,6 +2143,7 @@ fun PlayerScreen(
                     onOpenTitle = openLiveTitle,
                     onOpenEpisode = openLiveEpisode,
                     onOpenGameCenter = openGameCenter.takeIf { gameCenterAvailable },
+                    game = watchingGame,
                     gameLanguage = languageGame
                         ?.takeIf { gameSpanish || spanishBroadcast != null }
                         ?.let { LiveGameLanguage(spanish = gameSpanish, onChoose = chooseGameLanguage) },
@@ -2282,7 +2298,8 @@ fun PlayerScreen(
             val promptProgram = dvrNowProgram
             if (dvrPromptVisible && promptProgram != null && !uiState.showControls) {
                 LiveDvrStartPrompt(
-                    programTitle = com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(promptProgram.title),
+                    programTitle = watchingGame?.let(LiveGameTitle::of)
+                        ?: com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(promptProgram.title),
                     startedMinutesAgo = ((System.currentTimeMillis() - promptProgram.startMs) / 60_000L).toInt().coerceAtLeast(1),
                     onFromBeginning = {
                         dvrPromptVisible = false

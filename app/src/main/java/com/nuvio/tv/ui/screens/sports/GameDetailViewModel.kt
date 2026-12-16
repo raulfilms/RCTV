@@ -81,6 +81,8 @@ class GameDetailViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     /** RCTV Cloud DVR: the Guide's channels (a game still being recorded plays on its channel, live player). */
     private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader,
+    /** RCTV (owner: VPN): ESPN's summary through the website when ESPN refuses this TV. */
+    private val access: com.nuvio.tv.core.rctvcontrol.RctvAccessManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -202,7 +204,7 @@ class GameDetailViewModel @Inject constructor(
         // while the game is on).
         viewModelScope.launch {
             while (true) {
-                val center = withContext(Dispatchers.IO) { runCatching { client.fetchGameCenter(event.id) }.getOrNull() }
+                val center = withContext(Dispatchers.IO) { runCatching { client.fetchGameCenter(event.id, access::espnGameSummary) }.getOrNull() }
                 center?.boxScores?.takeIf { it.isNotEmpty() }?.let { boxes -> _uiState.update { it.copy(boxScores = boxes) } }
                 if (event.status != SportsEventStatus.LIVE) break
                 kotlinx.coroutines.delay(BOX_SCORE_REFRESH_MS)

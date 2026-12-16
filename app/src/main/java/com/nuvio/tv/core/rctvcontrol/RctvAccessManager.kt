@@ -433,6 +433,36 @@ class RctvAccessManager @Inject constructor(
      */
     suspend fun dvr(body: JSONObject): Pair<Int, String?>? = post("dvr", body)
 
+    /**
+     * RCTV (owner: "si yo activo VPN, todo sigue igual… que los datos de ESPN no se vayan"): a game's
+     * whole ESPN summary (its players included), read by the website from a US server, for when this
+     * TV can't read it from ESPN itself (ESPN refuses some VPNs). Blocking: call it off the main
+     * thread. Null when it can't be had; never disconnects the TV.
+     */
+    fun espnGameSummary(sport: String, league: String, event: String): String? {
+        val url = baseUrl ?: return null
+        val token = readToken() ?: return null
+        val body = JSONObject().put("sport", sport).put("league", league).put("event", event)
+        val request = Request.Builder()
+            .url("$url/espn-game")
+            .header("Authorization", "Bearer $token")
+            // The website's own region (in the US), wherever the TV's VPN says it is.
+            .header("x-region", ESPN_RELAY_REGION)
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val source = response.body?.source() ?: return@use null
+                if (source.request(ESPN_RELAY_MAX_BYTES + 1)) return@use null
+                source.buffer.readUtf8()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "ESPN through the website failed: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
     /** The website's functions address (a recording's playlist comes only from there). */
     val functionsAddress: String? get() = baseUrl
 
@@ -578,6 +608,9 @@ class RctvAccessManager @Inject constructor(
         const val KEY_LABEL_DEVICE_NAME = "report_device_name"
         const val TOKEN_AAD = "rctv-control:device-token"
         const val RETRY_SECONDS = 60L
+        /** RCTV: where the website's functions run (its database's region). */
+        const val ESPN_RELAY_REGION = "us-west-2"
+        const val ESPN_RELAY_MAX_BYTES = 8_000_000L
         val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }

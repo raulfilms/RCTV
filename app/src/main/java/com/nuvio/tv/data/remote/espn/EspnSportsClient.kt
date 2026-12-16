@@ -374,7 +374,11 @@ class EspnSportsClient @Inject constructor(
          * league. Nothing said about the sport: the big leagues. [text] is plain lowercase words
          * (accents and symbols taken out).
          */
-        fun feedsForProgram(text: String): List<Feed> {
+        fun feedsForProgram(
+            text: String,
+            /** RCTV: when it names no league nor sport, the big leagues (false: none). */
+            orBigLeagues: Boolean = true
+        ): List<Feed> {
             val words = " ${text.trim()} "
             fun has(vararg terms: String) = terms.any { words.contains(" $it ") }
             val paths = LinkedHashSet<String>()
@@ -430,7 +434,7 @@ class EspnSportsClient @Inject constructor(
                 if (has("racing", "motorsports", "auto racing", "carreras")) paths += listOf("nascar-premier", "f1", "irl", MotoGpSource.LEAGUE_PATH)
             }
             // Nothing said at all: the big leagues.
-            if (paths.isEmpty()) paths += HEADLINE_LEAGUE_PATHS + listOf("college-football", "usa.1", "mex.1")
+            if (paths.isEmpty() && orBigLeagues) paths += HEADLINE_LEAGUE_PATHS + listOf("college-football", "usa.1", "mex.1")
             return FEEDS.filter { it.leaguePath in paths }
         }
 
@@ -1925,7 +1929,15 @@ class EspnSportsClient @Inject constructor(
      * key plays, from ESPN's game summary. Null for what has no such summary (golf, races, tennis,
      * fights, the leagues read from other sources) or a game ESPN doesn't give.
      */
-    fun fetchGameCenter(eventId: String): com.nuvio.tv.domain.model.GameCenter? {
+    fun fetchGameCenter(
+        eventId: String,
+        /**
+         * RCTV (owner: "si yo activo VPN, todo sigue igual"): the website's copy of ESPN's summary
+         * (sport, league, ESPN's event id → its text), for when ESPN itself can't be read from this
+         * TV (ESPN refuses some VPNs); null: none.
+         */
+        relay: ((String, String, String) -> String?)? = null
+    ): com.nuvio.tv.domain.model.GameCenter? {
         val parsed = parseEventId(eventId) ?: return null
         val sport = parsed.sportPath
         val league = parsed.leaguePath
@@ -1939,14 +1951,24 @@ class EspnSportsClient @Inject constructor(
             return null
         }
         val url = "$BASE_URL/$sport/$league/summary?event=${parsed.rawEventId}"
+        val fromRelay: () -> com.nuvio.tv.domain.model.GameCenter? = {
+            relay?.invoke(sport, league, parsed.rawEventId)?.let { text ->
+                runCatching { EspnGameCenterParser.parse(JSONObject(text), eventId, sport, league) }.getOrNull()
+            }
+        }
         // RCTV: the data server's trimmed summary left out the players (each team's box score and the
         // game's leaders): once seen, ESPN's own summary is read instead.
         val withPlayers = sport in BOX_SCORE_SPORTS
         if (withPlayers && summariesLackPlayers) {
-            runCatching { EspnGameCenterParser.parse(JSONObject(getDirect(url)), eventId, sport, league) }
-                .getOrNull()?.let { return it }
+            wholeSummary(url, eventId, sport, league, fromRelay, relayWhenEmpty = false, canRelay = relay != null)?.let { return it }
         }
-        val json = JSONObject(get(url))
+        // The data server (ESPN itself when it's down); ESPN refusing this TV too (a VPN): the website's copy.
+        val json = try {
+            JSONObject(get(url))
+        } catch (e: Exception) {
+            if (e is java.util.concurrent.CancellationException || openCalls.get()?.isCancelled == true) throw e
+            return fromRelay() ?: throw e
+        }
         val center = EspnGameCenterParser.parse(json, eventId, sport, league)
         // RCTV (owner): a game under way whose players didn't come (left out, or cut down to nothing
         // the tables can read): ESPN's own summary, at most once a minute for a game ESPN has none for.
@@ -1954,7 +1976,7 @@ class EspnSportsClient @Inject constructor(
         if (withPlayers && center != null && center.status != com.nuvio.tv.domain.model.SportsEventStatus.UPCOMING &&
             center.boxScores.isEmpty() && now - (directMissAt[eventId] ?: 0L) >= DIRECT_RETRY_MS
         ) {
-            val direct = runCatching { EspnGameCenterParser.parse(JSONObject(getDirect(url)), eventId, sport, league) }.getOrNull()
+            val direct = wholeSummary(url, eventId, sport, league, fromRelay, relayWhenEmpty = true, canRelay = relay != null)
             if (direct != null && direct.boxScores.isNotEmpty()) {
                 summariesLackPlayers = true
                 directMissAt.remove(eventId)
@@ -1964,6 +1986,40 @@ class EspnSportsClient @Inject constructor(
         }
         return center
     }
+
+    /**
+     * RCTV: a game's whole summary (its players included): ESPN's own, unless ESPN refused this TV a
+     * moment ago (a VPN: then the website's copy at once). ESPN refusing it, or ([relayWhenEmpty])
+     * leaving the players out, the website's copy is read instead. Null when neither can be had.
+     */
+    private fun wholeSummary(
+        url: String,
+        eventId: String,
+        sport: String,
+        league: String,
+        fromRelay: () -> com.nuvio.tv.domain.model.GameCenter?,
+        relayWhenEmpty: Boolean,
+        canRelay: Boolean
+    ): com.nuvio.tv.domain.model.GameCenter? {
+        val now = System.currentTimeMillis()
+        var direct: com.nuvio.tv.domain.model.GameCenter? = null
+        if (now - directRefusedAt >= DIRECT_REFUSED_REST_MS) {
+            try {
+                direct = EspnGameCenterParser.parse(JSONObject(getDirect(url)), eventId, sport, league)
+            } catch (e: Exception) {
+                if (e is java.util.concurrent.CancellationException || openCalls.get()?.isCancelled == true) throw e
+                // Refused or unreachable (not ESPN saying it has no such game), with the website to ask instead.
+                if (canRelay && (e !is ServerAnswer || e.code != 404)) directRefusedAt = now
+            }
+            if (direct != null && (direct.boxScores.isNotEmpty() || !relayWhenEmpty)) return direct
+        }
+        val relayed = fromRelay()
+        return if (relayed != null && (relayed.boxScores.isNotEmpty() || direct == null)) relayed else direct
+    }
+
+    /** RCTV: when ESPN itself last refused this TV (a VPN): the website's copy is read meanwhile. */
+    @Volatile private var directRefusedAt = 0L
+    private val DIRECT_REFUSED_REST_MS = 5L * 60 * 1000
 
     /** RCTV: the data server's game summaries come without their players (see [fetchGameCenter]). */
     @Volatile private var summariesLackPlayers = false
@@ -2014,6 +2070,30 @@ class EspnSportsClient @Inject constructor(
         }
         return null
     }
+
+    /**
+     * RCTV (owner: "no importa dónde lo cojas… me va a salir todo lo del juego"): today's games of
+     * the leagues a channel's program and name point to (the big leagues when they name none), for
+     * the player to find which one the channel is showing.
+     */
+    fun gamesForProgram(programText: String): List<SportsEvent> {
+        val text = programWords(programText)
+        if (text.isBlank()) return emptyList()
+        val games = ArrayList<SportsEvent>()
+        for (feed in feedsForProgram(text).take(PROGRAM_GAME_FEEDS)) {
+            games += try {
+                fetchFeed(feed).events
+            } catch (e: Exception) {
+                if (e is java.util.concurrent.CancellationException) throw e
+                continue
+            }
+        }
+        return games
+    }
+
+    /** RCTV: a channel's program or name says a league or a sport ("NFL", "NBA Basketball", "soccer"). */
+    fun namesSport(programText: String): Boolean =
+        feedsForProgram(programWords(programText), orBigLeagues = false).isNotEmpty()
 
     /** Plain lowercase words: accents and symbols taken out ("Vikings @ Saints" → "vikings saints"). */
     private fun programWords(text: String): String =

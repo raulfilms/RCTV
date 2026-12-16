@@ -338,6 +338,33 @@
 - Pruebas: `DvrResumeTest` (6) pasa con `DvrShowsTest` y `DvrRulesTest`: 24 en el arnés aparte,
   que no es el build de Android. Falta build y probarlo en la TV.
 
+### Juegos: VPN, nombre del juego y stats desde cualquier lugar
+
+- **VPN:** con VPN, ESPN no le contesta a la TV y por eso no salían los jugadores.
+  - Ahora, si ESPN no contesta, la app pide el resumen completo del juego a la función nueva del
+    website, `espn-game`. Esa función lo lee de ESPN desde un servidor en EE. UU.
+  - Sin VPN todo sigue igual que antes: la función solo se usa cuando ESPN falla.
+  - Si ESPN rechazó la TV, la app pregunta directo al website por 5 minutos.
+  - Aplica en el panel de stats del player y en la página del juego.
+  - `espn-game` está publicada (v1) y verificada igual al archivo. No se pudo probar en vivo desde
+    aquí.
+- **Nombre del juego en el player, como YouTube TV:**
+  - NFL, NBA, MLB, NHL y college: "Visitante at Local". Fútbol: "Local vs Visitante". Una pelea o
+    una carrera: su propio nombre.
+  - Debajo salen la liga y el canal.
+  - Sale igual en todas las versiones y canales del juego, en Now Playing y en el aviso de "Watch
+    From Beginning".
+- **Stats desde cualquier lugar:**
+  - Desde Sports, Home, Library y Scores el juego ya venía dicho.
+  - Desde la guía, los canales de Home, la página del canal o una grabación, el player ahora busca
+    el juego del canal con la misma búsqueda que usa Sports: el programa de la guía, el canal del
+    equipo, el canal con el nombre del juego, o la cadena que dice ESPN si hay un solo juego en ella.
+  - En un canal de deportes lo busca a los 3 segundos. En los demás, cuando salen los controles.
+  - Al cambiar a otro canal del mismo juego, el nombre y los stats se quedan.
+- No se tocó cómo cargan ni cómo cambian los canales.
+- Pruebas: `LiveGameTitleTest` (3) pasa en el arnés aparte, que no es el build de Android. La
+  búsqueda del juego no se pudo probar en el arnés. Falta build y probarlo en la TV, con y sin VPN.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
