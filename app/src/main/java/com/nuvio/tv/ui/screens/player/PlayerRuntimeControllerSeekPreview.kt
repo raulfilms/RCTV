@@ -14,6 +14,12 @@ internal const val PREVIEW_SEEK_COMMIT_PAUSE_MS = 1_000L
 internal fun PlayerRuntimeController.requestSeekPreviewPicture(positionMs: Long) {
     val url = currentStreamUrl
     if (url.isBlank()) return
+    // RCTV Cloud DVR (owner: "el thumbnail como el Seekr"): a finished recording's pictures, made by
+    // the account's recorder as it recorded.
+    dvrRecordingId()?.takeIf { isDvrPlayback }?.let { recordingId ->
+        seekPreviewFrames.showRecording(recordingId, url, positionMs)
+        return
+    }
     val format = runCatching { _exoPlayer?.videoFormat }.getOrNull()
     val eligible = SeekPreviewSources.canPreview(
         url = url,

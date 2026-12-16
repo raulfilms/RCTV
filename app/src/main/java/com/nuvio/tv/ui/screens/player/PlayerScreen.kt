@@ -2183,13 +2183,25 @@ fun PlayerScreen(
                                 kotlinx.coroutines.delay(if (dvrTicking) 1_000L else 15_000L)
                             }
                         }
+                        // RCTV Cloud DVR (owner: "el thumbnail como el Seekr"): the timeline moved through
+                        // the account's recording: the picture of that moment (the last one stays while
+                        // the next comes; none where there's no recording).
+                        val dvrPictureAt = dvrPreviewMs
+                        val dvrPicture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+                            null,
+                            dvrPictureAt?.let { it / DVR_PICTURE_STEP_MS },
+                            dvrChannel.id
+                        ) {
+                            value = if (dvrPictureAt == null) null else liveTvViewModel.cloudPictureAt(dvrChannel, dvrPictureAt)
+                        }
                         LiveDvrUi(
                             positionMs = if (dvrRecording) dvrState.segmentStartMs + dvrTimeline.currentPosition else dvrClock,
                             previewMs = dvrPreviewMs,
                             nowMs = dvrClock,
                             onScrub = dvrScrub,
                             onCommit = { dvrPreviewMs?.let(dvrPlayAt) },
-                            onGoLive = dvrGoLive
+                            onGoLive = dvrGoLive,
+                            picture = dvrPicture
                         )
                     } else {
                         null

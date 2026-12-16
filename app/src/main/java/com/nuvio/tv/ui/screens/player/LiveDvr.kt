@@ -78,6 +78,9 @@ internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L
 /** A moved timeline plays from there this long after the last press. */
 internal const val DVR_SCRUB_COMMIT_MS = 900L
 
+/** RCTV Cloud DVR: a moved timeline asks for the recording's picture each time it moves this much. */
+internal const val DVR_PICTURE_STEP_MS = 5_000L
+
 /** RCTV (owner: "Resume from last watch"): how often where a recording is watched up to is kept. */
 internal const val DVR_WATCHED_TICK_MS = 10_000L
 
@@ -96,10 +99,19 @@ internal class LiveDvrUi(
     val nowMs: Long,
     val onScrub: (deltaMs: Long) -> Unit,
     val onCommit: () -> Unit,
-    val onGoLive: () -> Unit
+    val onGoLive: () -> Unit,
+    /**
+     * RCTV Cloud DVR (owner: "el thumbnail como el Seekr que tenemos en las películas"): while the
+     * timeline is moved through the account's recording, the picture of that moment (null: none).
+     */
+    val picture: androidx.compose.ui.graphics.ImageBitmap? = null
 ) {
     fun isBehind(atMs: Long): Boolean = atMs < nowMs - DVR_LIVE_EDGE_MS
 }
+
+/** "9:14 PM" (the clock time over the timeline's picture). */
+internal fun dvrClockLabel(atMs: Long): String =
+    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(atMs))
 
 /** "−12:30" (how far behind live), or "−1:05:20". */
 internal fun dvrBehindLabel(atMs: Long, nowMs: Long): String {

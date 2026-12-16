@@ -389,6 +389,37 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Fotos de la barra en las grabaciones (16 de diciembre)
+
+- Pedido del dueño: "si hay un programa que está grabado, me vas a poner el thumbnail como el Seekr
+  que tenemos en las películas". Escogió que salga **también mientras graba** y que vaya en la 1.17.
+- **Grabador 1.10.0 (rctv-control, `recorder/rctv_recorder/pictures.py`):**
+  - Mientras graba, saca una foto de 320x180 cada 10 segundos de la grabación (de cada pedazo que
+    sube), en un hilo aparte y con prioridad baja. El ciclo de la grabación nunca espera por las fotos.
+  - Las guarda en R2 al lado de la grabación: hojas de 30 fotos (`pics/0000.jpg`…, 5 minutos cada
+    una) y `pics/index.json`. La hoja que se está llenando sube como mucho una vez por minuto. Se
+    borran con la grabación.
+  - Primera versión: hacía las fotos dentro del ciclo de la grabación y la prueba completa falló en
+    ★ PRIORITY (el cambio al respaldo se atrasaba). Se pasó a un hilo aparte y la prueba completa
+    pasa entera (3 veces). Pruebas nuevas: 5 de reglas y 2 en la prueba completa.
+- **`dvr-play` (publicada, versión 4):** con `&pictures=1` y el mismo permiso de la grabación,
+  contesta la lista con la dirección firmada de cada hoja. Lo publicado es igual a lo de aquí.
+- **App:**
+  - Player de TV en vivo: al mover la barra por una grabación de la cuenta (grabando o terminada),
+    sale la foto de ese momento sobre el punto, con la hora (como en las películas).
+  - Player de grabaciones (lo terminado): la ventana que antes salía solo con el tiempo ahora trae la
+    foto.
+  - Solo se lee el pedazo de la hoja que hace falta; se guardan pocas hojas y fotos (unos 4 MB como
+    mucho) y se sueltan al cerrar el player.
+  - Archivos: `data/dvr/DvrPictures.kt` (reglas), `core/player/DvrPictureLoader.kt`,
+    `SeekPreviewFrames.showRecording`, `LiveTvPlayerViewModel.cloudPictureAt`, la barra de
+    `LiveTvPlayerOverlay`.
+- Las grabaciones hechas antes del grabador 1.10.0 no tienen fotos (sale solo la hora). Cerca de lo
+  en vivo puede no haber foto todavía (hasta un minuto o dos).
+- Pruebas: `DvrPicturesTest` (5 pruebas, 21 revisiones) pasa en el arnés aparte, que no es el build de Android. El cargador
+  compila contra piezas de mentira de Android. Falta build, instalar el grabador 1.10.0 y verlo en
+  la TV.
+
 ### Tennis 2 Channel y logos de Tele 11 y WAPA (16 de diciembre)
 
 - El segundo Tennis Channel del IPTV ("USA: Tennis Channel 2") ahora se llama **Tennis 2 Channel**

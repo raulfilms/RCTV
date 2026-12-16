@@ -16,6 +16,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.nuvio.tv.core.player.DvrPictureEntryPoint
+import com.nuvio.tv.core.player.DvrPictureLoader
 import com.nuvio.tv.core.player.SeekPreviewService
 import com.nuvio.tv.core.player.SeekrEntryPoint
 import com.nuvio.tv.core.player.SeekrPreviews
@@ -39,7 +41,9 @@ data class SeekPreviewUi(
     /** The picture there (or the nearest one read so far); null until one comes. */
     val image: ImageBitmap?,
     /** This movie gives pictures: false shows only the time (its file can't be read for them). */
-    val showsPictures: Boolean
+    val showsPictures: Boolean,
+    /** RCTV: the time shown over the picture, when it isn't [positionMs] (a live channel's clock time). */
+    val label: String? = null
 )
 
 /**
@@ -89,6 +93,13 @@ internal class SeekPreviewFrames(context: Context, private val scope: CoroutineS
     private var seekrWanted: Long? = null
     private var seekrReading = false
 
+    /** RCTV Cloud DVR (owner: "el thumbnail como el Seekr"): the account's recordings' pictures. */
+    private val recordingPictures: DvrPictureLoader? = runCatching {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(app, DvrPictureEntryPoint::class.java).dvrPictureLoader()
+    }.getOrNull()
+    private var recordingWanted: Long? = null
+    private var recordingReading = false
+
     private val replies = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == SeekPreviewService.MSG_RESULT) onResult(message.data)
         true
@@ -128,6 +139,43 @@ internal class SeekPreviewFrames(context: Context, private val scope: CoroutineS
         if (inFlight == null) ask(bucket)
     }
 
+    /**
+     * RCTV Cloud DVR (owner: "el thumbnail como el Seekr que tenemos en las películas"): the timeline of
+     * the account's recording [recordingId] (played from [playUrl], its `dvr-play` address) was moved
+     * to [positionMs]: the picture the recorder made of that moment. A recording made before the
+     * recorder made pictures shows only the time.
+     */
+    fun showRecording(recordingId: String, playUrl: String, positionMs: Long) {
+        val loader = recordingPictures
+        if (playUrl != streamUrl) reset(playUrl, emptyMap())
+        if (loader == null || loader.isNone(recordingId)) {
+            _showsPictures.value = false
+            return
+        }
+        _showsPictures.value = true
+        recordingWanted = positionMs
+        if (recordingReading) return
+        recordingReading = true
+        scope.launch(Dispatchers.Main.immediate) {
+            try {
+                while (true) {
+                    val position = recordingWanted ?: break
+                    recordingWanted = null
+                    val answer = loader.pictureAt(recordingId, playUrl, position)
+                    if (streamUrl != playUrl) break
+                    if (!answer.available) {
+                        _showsPictures.value = false
+                        break
+                    }
+                    // None made yet for that moment (still being recorded): the last picture stays.
+                    answer.image?.let { _image.value = it }
+                }
+            } finally {
+                recordingReading = false
+            }
+        }
+    }
+
     /** The player had a decoding error: if a picture was just being read, previews may be the cause. */
     fun notePlaybackDecoderError() {
         val askedAt = lastAskedAtMs
@@ -145,6 +193,7 @@ internal class SeekPreviewFrames(context: Context, private val scope: CoroutineS
     /** The player closed: everything is let go. */
     fun close() {
         reset(null, emptyMap())
+        recordingPictures?.trim()
         idleJob?.cancel()
         idleJob = null
         unbind()
@@ -157,6 +206,7 @@ internal class SeekPreviewFrames(context: Context, private val scope: CoroutineS
         seekrAsked = false
         seekrRetryAtMs = 0L
         seekrWanted = null
+        recordingWanted = null
         streamUrl = url
         streamHeaders = headers
         unsupported = false

@@ -48,7 +48,7 @@ internal fun SeekPreviewWindow(
         content = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = SeekPreviewSources.timeLabel(preview.positionMs),
+                    text = preview.label ?: SeekPreviewSources.timeLabel(preview.positionMs),
                     style = TextStyle(
                         color = Color.White,
                         fontSize = 20.sp,

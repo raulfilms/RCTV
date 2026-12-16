@@ -121,7 +121,9 @@ class LiveTvPlayerViewModel @Inject constructor(
     /** RCTV Cloud DVR: the account's recordings (going back on a channel whose show is being recorded). */
     private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
     /** RCTV Cloud DVR (owner): a TV show added to the Library is recorded (the Library's Events). */
-    private val liveEventLibrary: com.nuvio.tv.ui.screens.livetv.LiveEventLibrary
+    private val liveEventLibrary: com.nuvio.tv.ui.screens.livetv.LiveEventLibrary,
+    /** RCTV Cloud DVR (owner: "el thumbnail como el Seekr"): the recordings' timeline pictures. */
+    private val dvrPictures: com.nuvio.tv.core.player.DvrPictureLoader
 ) : ViewModel() {
 
     val guide: StateFlow<LiveTvPlayerSession.Guide> = session.guide
@@ -484,18 +486,37 @@ class LiveTvPlayerViewModel @Inject constructor(
     // The recordings' playlists asked for (a few hours' permission each): kept an hour.
     private val cloudPlayUrls = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
 
-    private suspend fun cloudDvrStart(channel: LiveTvChannel, targetMs: Long): LiveDvrStart? {
-        val now = System.currentTimeMillis()
-        val recording = cloudRecordingAt(channel, targetMs.coerceAtMost(now)) ?: return null
+    /** The recording's playlist address (kept an hour), or null when it couldn't be had. */
+    private suspend fun cloudPlayUrl(recording: com.nuvio.tv.data.dvr.DvrRecording, now: Long): String? {
         val cached = cloudPlayUrls[recording.id]?.takeIf { now - it.second < CLOUD_PLAY_URL_KEEP_MS }?.first
-        val url = cached ?: try {
+        return cached ?: try {
             cloudDvr.playUrl(recording)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("LiveTvPlayerVM", "Cloud DVR playlist failed: ${e.javaClass.simpleName}")
             null
-        }?.also { cloudPlayUrls[recording.id] = it to now } ?: return null
+        }?.also { cloudPlayUrls[recording.id] = it to now }
+    }
+
+    /**
+     * RCTV Cloud DVR (owner: "si hay un programa que está grabado, me vas a poner el thumbnail como el
+     * Seekr que tenemos en las películas"): the timeline moved to the real time [atMs] on [channel]:
+     * the picture the recorder made of that moment of the account's recording (being recorded or
+     * recorded), or null (no recording there, or no picture of it yet).
+     */
+    suspend fun cloudPictureAt(channel: LiveTvChannel, atMs: Long): androidx.compose.ui.graphics.ImageBitmap? {
+        val now = System.currentTimeMillis()
+        val recording = cloudRecordingAt(channel, atMs.coerceAtMost(now)) ?: return null
+        if (dvrPictures.isNone(recording.id)) return null
+        val url = cloudPlayUrl(recording, now) ?: return null
+        return dvrPictures.pictureAt(recording.id, url, recording.positionAt(atMs)).image
+    }
+
+    private suspend fun cloudDvrStart(channel: LiveTvChannel, targetMs: Long): LiveDvrStart? {
+        val now = System.currentTimeMillis()
+        val recording = cloudRecordingAt(channel, targetMs.coerceAtMost(now)) ?: return null
+        val url = cloudPlayUrl(recording, now) ?: return null
         val stillRecording = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
         return LiveDvrStart(
             url = url,
@@ -723,6 +744,12 @@ class LiveTvPlayerViewModel @Inject constructor(
     /** The address to play a channel at (the sample guide's channels open the player's design view). */
     suspend fun playableUrl(channel: LiveTvChannel): String =
         if (session.guide.value.isPreview) PlayerDesignPreview.URL else session.playableUrl(channel)
+
+    override fun onCleared() {
+        // RCTV Cloud DVR: the recordings' timeline pictures read here are let go with the player.
+        dvrPictures.trim()
+        super.onCleared()
+    }
 
     private companion object {
         /** How long the player waits before asking TMDB again for what's on (it didn't answer). */

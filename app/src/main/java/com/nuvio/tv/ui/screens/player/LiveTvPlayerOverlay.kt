@@ -899,6 +899,22 @@ private fun LiveTimeline(
                         .background(Color.White)
                 )
             }
+            // RCTV Cloud DVR (owner: "el thumbnail como el Seekr que tenemos en las películas"): moving
+            // the timeline through the account's recording: the picture of that moment over the dot,
+            // with its clock time, as the movies' timeline.
+            val picture = dvr?.picture
+            if (dvr?.previewMs != null && picture != null) {
+                SeekPreviewWindow(
+                    preview = SeekPreviewUi(
+                        positionMs = 0L,
+                        image = picture,
+                        showsPictures = true,
+                        label = dvrClockLabel(atMs)
+                    ),
+                    fraction = progress,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
         }
         if (dvr != null && (dvr.previewMs != null || dvr.isBehind(atMs))) {
             // RCTV (owner, the DVR): the time there and how far behind live ("9:14 PM · −12:30").
