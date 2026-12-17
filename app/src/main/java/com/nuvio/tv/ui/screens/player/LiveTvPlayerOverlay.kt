@@ -307,7 +307,10 @@ internal fun LiveTvPlayerOverlay(
                         text = if (showGame && game != null) LiveGameTitle.of(game)
                         else program?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: uiState.title,
                         color = Color.White,
-                        fontSize = 22.sp,
+                        // RCTV (owner, 16 Dec: "que se vea grande el título… como YouTube TV"): the
+                        // program's name, large (never a logo on live TV or a recording).
+                        fontSize = LIVE_TITLE_SIZE,
+                        lineHeight = LIVE_TITLE_LINE_HEIGHT,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1896,3 +1899,7 @@ private const val CATCH_UP_AFTER_CONTROLS_MS = 2_000L
 
 /** RCTV: going back on the timeline, a game's name still shows from this long before its start (its pregame). */
 private const val GAME_TITLE_EARLY_MS = 30L * 60 * 1000
+
+/** RCTV (owner, as YouTube TV): the name of what plays on live TV and on a recording, large. */
+internal val LIVE_TITLE_SIZE = 40.sp
+internal val LIVE_TITLE_LINE_HEIGHT = 46.sp

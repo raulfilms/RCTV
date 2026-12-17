@@ -416,6 +416,15 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### El nombre del programa grande en Live TV y en las grabaciones (16 de diciembre)
+
+- El dueño (foto de YouTube TV, "The Five"): en Live TV y en las grabaciones sale el nombre en letras,
+  grande, nunca un logo. Las películas y las series siguen con su logo.
+- Live TV (`LiveTvPlayerOverlay`, también un juego y lo que se graba): de 22 a 40 (`LIVE_TITLE_SIZE`).
+- Grabaciones terminadas de Cloud DVR y Catch Up (`PlayerControlsOverlay`): de 24 a 40, igual que
+  Live TV. Lo demás que usa ese player no cambia.
+- Sin compilar ni probar en TV.
+
 ### La barra Now Playing salía negra en la Mi Box y el Shield (16 de diciembre)
 
 - El dueño: desde hace poco, al salir de un programa con Back, la barra de arriba ya no se ve ni se
