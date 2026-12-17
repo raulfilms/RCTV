@@ -416,6 +416,19 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### Los mensajes del website salen en cualquier pantalla (16 de diciembre, para la 1.18)
+
+- El dueño: "quiero que salga en medio de todos sin tener que irse de la app… no importa si están
+  viendo cualquier cosa". Antes, un anuncio de RCTV Control solo se buscaba al abrir o volver a la
+  app, y solo salía en el Home.
+- `MainActivity.watchForAnnouncements`: mientras la app está en pantalla, busca mensajes nuevos cada
+  2 minutos (`ANNOUNCEMENTS_CHECK_MS`; `RctvPublicFiles.refresh` no pide más de una vez por minuto).
+- El mensaje sale en el medio de cualquier pantalla, también encima de una película o un canal
+  (es una ventana aparte, por encima del video). No sale sobre "Creating Your Experience".
+- Sigue saliendo una vez por TV (OK lo cierra). Uno con fecha de inicio se mira otra vez en cada
+  cambio de pantalla y cada vez que llega el archivo.
+- Sin compilar ni probar en TV. No va en la 1.17 (ya publicada a las 9:12 PM desde 005e4c08c).
+
 ### Todas las grabaciones en el mismo player de Live TV (16 de diciembre)
 
 - El dueño: "quiero que todo sea el mismo player… como YouTube TV". Antes, una grabación terminada

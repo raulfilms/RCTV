@@ -237,6 +237,8 @@ private const val SIDEBAR_AUTO_COLLAPSE_DELAY_MS = 3_000L
 
 private const val MAX_SUPPORTED_FONT_SCALE = 1.15f
 private const val STILL_WATCHING_AFTER_MS = 4L * 60 * 60 * 1000
+/** RCTV: how often the website's messages are looked for while the app is on screen. */
+private const val ANNOUNCEMENTS_CHECK_MS = 2L * 60 * 1000
 
 data class DrawerItem(
     val route: String,
@@ -380,6 +382,22 @@ open class MainActivity : ComponentActivity() {
         com.nuvio.tv.ui.components.StillWatching.answered()
     }
 
+    /**
+     * RCTV (owner, 16 Dec: "que salga en medio de todos sin tener que irse de la app"): a message
+     * published on the website reaches a TV that's already on within a couple of minutes, whatever
+     * it's showing.
+     */
+    private fun watchForAnnouncements() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    kotlinx.coroutines.delay(ANNOUNCEMENTS_CHECK_MS)
+                    rctvPublicFiles.refresh()
+                }
+            }
+        }
+    }
+
     private fun watchForNobodyThere() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -499,6 +517,7 @@ open class MainActivity : ComponentActivity() {
             )
         }
         watchForNobodyThere()
+        watchForAnnouncements()
 
         // The Live TV guide loads in the background, so the Guide and the channels' pages (from
         // Home's Top Channels) open at once.
@@ -1570,11 +1589,15 @@ open class MainActivity : ComponentActivity() {
                             }
                             }
 
-                            // RCTV Control: a message the owner published on the website, shown once on Home.
+                            // RCTV Control: a message the owner published on the website, shown once.
+                            // RCTV (owner, 16 Dec: "no importa si están viendo cualquier cosa"): in the
+                            // middle of whatever screen is on, a movie or a channel playing too (only not
+                            // over "Creating Your Experience").
                             val rctvAnnouncements by rctvPublicFiles.announcements.collectAsState()
                             val rctvDismissed by rctvPublicFiles.dismissed.collectAsState()
-                            val rctvAnnouncement = remember(rctvAnnouncements, rctvDismissed, currentRoute) {
-                                if (currentRoute != Screen.Home.route) {
+                            // (Looked at again on each screen change too: a message with a start time.)
+                            val rctvAnnouncement = remember(rctvAnnouncements, rctvDismissed, startupCovering, currentRoute) {
+                                if (startupCovering) {
                                     null
                                 } else {
                                     rctvAnnouncements.firstOrNull {
