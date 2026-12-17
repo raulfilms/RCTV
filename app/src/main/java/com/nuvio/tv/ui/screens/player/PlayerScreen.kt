@@ -3240,21 +3240,9 @@ private fun PlayerControlsOverlay(
                         uiState.title
                     }
 
-                    // RCTV (owner, 16 Dec: "si estoy viendo una grabación, sale el nombre", large, as
-                    // YouTube TV): a Cloud DVR or Catch Up recording's name as live TV's.
-                    val isRecording = uiState.contentType.equals(com.nuvio.tv.data.dvr.CloudDvr.PLAYER_CONTENT_TYPE, ignoreCase = true) ||
-                        uiState.contentType.equals("catchup", ignoreCase = true)
                     Text(
                         text = displayName,
-                        style = if (isRecording) {
-                            MaterialTheme.typography.headlineMedium.copy(
-                                fontSize = LIVE_TITLE_SIZE,
-                                lineHeight = LIVE_TITLE_LINE_HEIGHT,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        } else {
-                            MaterialTheme.typography.headlineMedium
-                        },
+                        style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

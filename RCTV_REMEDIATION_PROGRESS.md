@@ -470,6 +470,10 @@
 
 ### El nombre del programa grande en Live TV y en las grabaciones (16 de diciembre)
 
+- **Deshecho el 17 de diciembre (para la 1.18).** El dueño, con la 1.17 en el TV: "No me gusta…
+  se nota raro… como estaba antes el nombre… no ponerlo tan grande". El nombre vuelve a 22 en Live
+  TV y al tamaño de antes en las grabaciones terminadas. Lo de abajo queda solo como historia.
+
 - El dueño (foto de YouTube TV, "The Five"): en Live TV y en las grabaciones sale el nombre en letras,
   grande, nunca un logo. Las películas y las series siguen con su logo.
 - Live TV (`LiveTvPlayerOverlay`, también un juego y lo que se graba): de 22 a 40 (`LIVE_TITLE_SIZE`).
