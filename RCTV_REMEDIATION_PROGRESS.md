@@ -416,6 +416,19 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### La barra Now Playing salía negra en la Mi Box y el Shield (16 de diciembre)
+
+- El dueño: desde hace poco, al salir de un programa con Back, la barra de arriba ya no se ve ni se
+  oye (negra) en la Mi Box, su cajita y el Shield Pro.
+- Causa (1.16, el cambio "que no consuma la conexión"): al salir de la pantalla del player, Android
+  le avisa "ON_STOP" a esa pantalla, y el player soltaba el canal de IPTV aunque se había dejado
+  tocando en la barra. Ya lo hacía bien con la pausa ("ON_PAUSE"), no con este.
+- Arreglo (`PlayerScreen`): no lo suelta si se dejó tocando con Back. Si la app se va al fondo
+  (botón Home, TV apagado), `MainActivity.onStop` sigue soltando lo que toca detrás, así que la
+  conexión se sigue cerrando igual.
+- En los TV con el chip Realtek la barra sigue sin video (sonido, logo y título), como se decidió.
+- Sin compilar ni probar en la cajita.
+
 ### Fotos en las tarjetas de canales del player en vivo (16 de diciembre)
 
 - El dueño (foto del Shield): las tarjetas de Networks solo enseñaban el logo del canal. Ahora

@@ -981,7 +981,11 @@ fun PlayerScreen(
                 Lifecycle.Event.ON_STOP -> {
                     wentToBackground[0] = true
                     // RCTV (owner: "que no consuma la conexión"): the IPTV stream goes now, not paused.
-                    viewModel.releaseIptvForBackground()
+                    // RCTV (owner, 16 Dec: since 1.16 the Now Playing bar was black on the Mi Box and
+                    // the Shield): not when it was left playing with Back. Leaving the player screen
+                    // stops it too, and that stopped the channel the bar shows; the app going to the
+                    // background still lets it go (MainActivity.onStop stops what plays behind).
+                    if (!minimizedOnExit[0]) viewModel.releaseIptvForBackground()
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     // Re-create the MediaSession so media controls work in foreground.
