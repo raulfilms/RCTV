@@ -407,8 +407,13 @@
   - `LiveTvGuideWindow`: en un TV (no cajita) con unos 3 GB o menos, la guía guarda 12 horas
     adelante en vez de 36 (`LiveTvGuideLoader` y `AccountGuide`, y lo que se guarda en el TV).
     Mi Box, Shield, onn, Chromecast y Fire TV siguen igual.
-- Pendiente de preguntar: los trailers dentro de las páginas también usan TextureView y en esos TV
-  pueden salir negros o cerrar la app.
+- Trailers en esos TV (el dueño dijo que sí): en los TV con el chip Realtek, las páginas se quedan
+  con la foto en vez del trailer: Home (el banner grande, el video de colección y las tarjetas),
+  la página de detalles (el trailer solo después de unos segundos) y la recomendación al final de
+  una película (como con trailers apagados). El botón **Trailer** de detalles sigue poniendo el
+  trailer en pantalla completa, ahora directo a la pantalla (SurfaceView), como los recaps de
+  Sports (que ya iban así). `TrailerPlayer` no dibuja un trailer dentro de una página en esos TV.
+  Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
 ### Cada error de la pantalla va a Sentry y al email del dueño (16 de diciembre)

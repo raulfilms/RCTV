@@ -558,19 +558,27 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun requestTrailerPreview(item: MetaPreview) = requestTrailerPreviewPipeline(item)
+    // RCTV (owner, 16 Dec): on a TV whose video chip can't draw a playing video inside a page
+    // (Arleen's TCL), Home keeps each title's picture: no trailer is looked for, as a title with none.
+    fun requestTrailerPreview(item: MetaPreview) {
+        if (!com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()) return
+        requestTrailerPreviewPipeline(item)
+    }
 
     fun requestTrailerPreview(
         itemId: String,
         title: String,
         releaseInfo: String?,
         apiType: String
-    ) = requestTrailerPreviewPipeline(
-        itemId = itemId,
-        title = title,
-        releaseInfo = releaseInfo,
-        apiType = apiType
-    )
+    ) {
+        if (!com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()) return
+        requestTrailerPreviewPipeline(
+            itemId = itemId,
+            title = title,
+            releaseInfo = releaseInfo,
+            apiType = apiType
+        )
+    }
 
     fun onItemFocus(item: MetaPreview) = onItemFocusPipeline(item)
 

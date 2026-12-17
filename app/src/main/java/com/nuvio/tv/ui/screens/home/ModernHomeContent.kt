@@ -795,6 +795,8 @@ fun ModernHomeContent(
                 isSidebarExpanded
             ) {
                 derivedStateOf {
+                    // RCTV (owner, 16 Dec): the picture stays on TVs that can't draw video in a page.
+                    com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages() &&
                     isScrollStoppedState.value &&
                         !isSidebarExpanded.value &&
                         !collectionHeroVideoUrl.isNullOrBlank() &&

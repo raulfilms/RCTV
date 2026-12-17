@@ -1223,7 +1223,9 @@ private fun ModernCarouselCard(
         }
     }
     var landscapeLogoLoadFailed by remember(effectiveLogoUrl) { mutableStateOf(false) }
-    val shouldPlayTrailerInCard = playTrailerInExpandedCard && !trailerPreviewUrl.isNullOrBlank()
+    // RCTV (owner, 16 Dec): the card keeps its picture on TVs that can't draw video in a page.
+    val shouldPlayTrailerInCard = playTrailerInExpandedCard && !trailerPreviewUrl.isNullOrBlank() &&
+        com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()
 
     // Use the image model directly — Coil's memory cache handles repeated
     // requests efficiently without needing scroll-aware request swapping.

@@ -2907,7 +2907,10 @@ private fun BackdropLayer(
             // RCTV Smart Player: the page's menus fade while the trailer plays, so YouTube's
             // official player has nothing over it. A video its owner keeps off other sites just
             // ends (the owner's rule: never out to the YouTube app).
-            youTubeAllowed = true
+            youTubeAllowed = true,
+            // RCTV (owner, 16 Dec): on a TV that can't draw video in a page, only the Trailer
+            // button plays here (it fills the screen), so it goes straight to the screen.
+            fullScreen = !com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()
         )
         Box(
             modifier = Modifier

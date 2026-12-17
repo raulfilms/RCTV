@@ -3034,6 +3034,9 @@ class MetaDetailsViewModel @Inject constructor(
         val state = _uiState.value
         if (state.trailerUrl == null || state.isTrailerPlaying) return
         if (!trailerAutoplayEnabled) return
+        // RCTV (owner, 16 Dec): on a TV that can't draw video in a page (Arleen's TCL) the page
+        // keeps its picture; the Trailer button still plays it, straight to the screen.
+        if (!com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()) return
         if (trailerHasPlayed) return
         if (!isPlayButtonFocused) return
 

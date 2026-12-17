@@ -415,7 +415,9 @@ fun ContentCard(
                     MonochromePosterPlaceholder()
                 }
 
+                // RCTV (owner, 16 Dec): the card keeps its picture on TVs that can't draw video in a page.
                 val shouldPlayTrailerPreview = isBackdropExpanded &&
+                    com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages() &&
                     focusedPosterBackdropTrailerEnabled &&
                     isFocused &&
                     trailerPreviewUrl != null

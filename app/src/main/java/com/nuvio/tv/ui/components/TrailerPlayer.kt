@@ -74,6 +74,9 @@ fun TrailerPlayer(
      */
     fullScreen: Boolean = false
 ) {
+    // RCTV (owner, 16 Dec): a TV whose video chip can't draw a playing video inside a page
+    // (Arleen's TCL closed the app): only a video that fills the screen plays there.
+    if (!fullScreen && !com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages()) return
     // RCTV (owner's choice): a YouTube video plays in the app's own player again, from the
     // addresses RCTV reads off YouTube: YouTube's official player gave sound and no picture on the
     // Mi Box. A video that can't be read here is told to [onYouTubeError] (else it just ends).
