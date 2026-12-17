@@ -1269,7 +1269,9 @@ private fun LiveChannelCard(
     val next = remember(item.id, guide.epgByChannel, onNow?.endMs ?: (nowMs / 60_000L)) {
         guide.programsOf(item).firstOrNull { it.startMs >= (onNow?.endMs ?: nowMs) }
     }
-    val art = onNow?.imageUrl?.takeIf { it.isNotBlank() }
+    // RCTV (owner, 16 Dec: "los backdrops aquí… como YouTube TV"): the program's picture, as on
+    // Home's live cards: TMDB's (with the show's title) first, else the guide's own picture.
+    val art = com.nuvio.tv.ui.components.rememberProgramPicture(onNow)
     Column(modifier = Modifier.width(176.dp)) {
         Card(
             onClick = { onChoose(item) },

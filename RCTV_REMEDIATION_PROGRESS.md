@@ -416,6 +416,14 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### Fotos en las tarjetas de canales del player en vivo (16 de diciembre)
+
+- El dueño (foto del Shield): las tarjetas de Networks solo enseñaban el logo del canal. Ahora
+  enseñan la foto del programa que está en vivo, como YouTube TV y como las tarjetas en vivo de
+  Home (`rememberProgramPicture`: la de TMDB con el título del show primero; si no, la de la guía),
+  oscurecida, con el logo chiquito arriba, LIVE y la barra de progreso. Si no hay foto, sigue el
+  logo grande. Lo mismo en los canales de More to Watch (la misma tarjeta).
+
 ### Cada error de la pantalla va a Sentry y al email del dueño (16 de diciembre)
 
 - Pedido del dueño: "cuando salga un error en la pantalla, ese mismo error me lo manden ... yo no voy
