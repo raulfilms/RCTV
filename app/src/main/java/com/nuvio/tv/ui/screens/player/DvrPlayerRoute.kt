@@ -24,17 +24,18 @@ fun dvrPlayerRoute(recording: DvrRecording, playlistUrl: String, fromBeginning: 
 
 /**
  * RCTV Cloud DVR (owner: "no quiero el player de las películas… el mismo player que tenga el canal en
- * vivo; para atrás o para adelante hasta llegar live"): a recording still being recorded plays on its
- * channel in the live TV player, from [fromMs] (its start when not given): back and forward through
- * the recording, and forward (or Go Live) to the channel live. Null when it isn't being recorded or
- * its channel isn't in the Guide: then the recordings' player plays it.
+ * vivo; para atrás o para adelante hasta llegar live"): a recording plays on its channel in the live
+ * TV player, from [fromMs] (its start when not given): back and forward through the recording, and
+ * forward (or Go Live) to the channel live. RCTV (owner, 16 Dec: "quiero que todo sea el mismo
+ * player… como YouTube TV"): a finished recording too, not only one still being recorded. Null when
+ * it can't be watched yet or its channel isn't in the Guide: then the recordings' player plays it.
  */
 fun dvrLiveRoute(
     recording: DvrRecording,
     guide: com.nuvio.tv.ui.screens.livetv.LiveGuideSnapshot?,
     fromMs: Long? = null
 ): String? {
-    if (recording.status != com.nuvio.tv.data.dvr.DvrStatus.RECORDING || !recording.playable) return null
+    if (!recording.playable) return null
     val snapshot = guide?.takeUnless { it.isPreview } ?: return null
     val channel = com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, snapshot.channels, snapshot.allChannels) ?: return null
     val start = (fromMs ?: recording.startMs).coerceAtLeast(recording.recordedFromMs)

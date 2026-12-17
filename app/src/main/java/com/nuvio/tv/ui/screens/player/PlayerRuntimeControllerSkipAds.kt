@@ -6,14 +6,26 @@ import com.nuvio.tv.data.repository.SkipInterval
 import kotlinx.coroutines.flow.update
 
 /**
- * RCTV Skip Ads (see [SkipAdsRules]): only in the recordings' player (a finished recording), never
- * live nor in a recording still being recorded (its breaks aren't found until it's finished).
+ * RCTV Skip Ads (see [SkipAdsRules]): a finished recording, in the recordings' player or (RCTV,
+ * owner, 16 Dec: "todo el mismo player") in the live TV player; never live nor in a recording still
+ * being recorded (its breaks aren't found until it's finished).
  */
 internal fun PlayerRuntimeController.syncDvrAdIntervals() {
-    if (!isDvrPlayback) return
-    val id = dvrRecordingId() ?: return
+    val id = adRecordingId()
+    if (id == null) {
+        // Live again after the account's recording: its breaks go with it.
+        if (isLiveTvPlayback && skipIntervals.isNotEmpty()) skipIntervals = emptyList()
+        return
+    }
     val wanted = SkipAdsRules.withGoBack(DvrAdBreaks.of(id), adGoBack)
     if (skipIntervals != wanted) skipIntervals = wanted
+}
+
+/** The account's recording playing, whose ad breaks Skip Ads uses (null: none plays). */
+internal fun PlayerRuntimeController.adRecordingId(): String? = when {
+    isDvrPlayback -> dvrRecordingId()
+    isLiveTvPlayback && liveCloudRecordingPlayback -> liveCloudRecordingId
+    else -> null
 }
 
 /** Automatic: [ad] skipped as it starts, then "Ad skipped · Go back" for a few seconds. */

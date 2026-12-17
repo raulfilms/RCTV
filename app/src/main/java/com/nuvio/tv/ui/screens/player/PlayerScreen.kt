@@ -546,7 +546,8 @@ fun PlayerScreen(
                 logo = channel.logoUrl,
                 recording = true,
                 startPositionMs = start.startPositionMs,
-                cloud = start.cloud
+                cloud = start.cloud,
+                recordingId = start.recordingId
             )
         }
     }
@@ -2171,6 +2172,11 @@ fun PlayerScreen(
                         if (dvrChannel != null && channel.id == dvrChannel.id) {
                             viewModel.hideControls()
                             dvrPlayAt(program.startMs)
+                        } else if (channel.id == playingLiveChannel?.id) {
+                            // RCTV (owner, 16 Dec: "todo el mismo player"): the Guide still loading:
+                            // it plays here as soon as the channel can go back (LiveDvrHandoff).
+                            LiveDvrHandoff.set(channel.id, program.startMs)
+                            viewModel.hideControls()
                         } else {
                             playCatchUp(channel, program)
                         }

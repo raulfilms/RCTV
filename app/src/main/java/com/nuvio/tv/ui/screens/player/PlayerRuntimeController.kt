@@ -704,6 +704,8 @@ class PlayerRuntimeController(
     internal var liveRecordingPlayback: Boolean = false
     // RCTV Cloud DVR: that recording is the account's own (an HLS playlist, played in ExoPlayer).
     internal var liveCloudRecordingPlayback: Boolean = false
+    // RCTV Skip Ads: which of the account's recordings that is (its ad breaks).
+    internal var liveCloudRecordingId: String? = null
     // RCTV Cloud DVR: ExoPlayer was put in for it (live goes back to the channel's own player).
     internal var liveEngineForcedForCloud: Boolean = false
     // RCTV: the Networks row's in-place channel switch (PlayerRuntimeControllerLiveChannels.kt).

@@ -1702,6 +1702,17 @@ class LibraryViewModel @Inject constructor(
     fun playRecording(entry: LibraryEntry, onRoute: (String) -> Unit) {
         val recording = playableRecordingOf(entry) ?: return
         val dvr = cloudDvr ?: return
+        // RCTV (owner, 16 Dec: "todo el mismo player"): on its channel in the live TV player, where
+        // this profile left it; the recordings' player only when its channel isn't in the Guide.
+        val resumeMs = dvr.resumeMs(recording)
+        com.nuvio.tv.ui.screens.player.dvrLiveRoute(
+            recording,
+            guideLoader?.guide?.value,
+            resumeMs?.let { recording.recordedFromMs + it }
+        )?.let { route ->
+            onRoute(route)
+            return
+        }
         viewModelScope.launch {
             val url = dvr.playUrl(recording)
             if (url == null) {

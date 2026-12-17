@@ -88,7 +88,9 @@ data class LiveDvrStart(
     val startPositionMs: Long,
     val segmentStartMs: Long,
     val segmentEndMs: Long,
-    val cloud: Boolean = false
+    val cloud: Boolean = false,
+    /** RCTV Skip Ads: the account's recording (its ad breaks), when [cloud]. */
+    val recordingId: String? = null
 )
 
 data class LivePlayerMoreState(
@@ -523,7 +525,8 @@ class LiveTvPlayerViewModel @Inject constructor(
             startPositionMs = recording.positionAt(targetMs),
             segmentStartMs = recording.recordedFromMs,
             segmentEndMs = if (stillRecording) Long.MAX_VALUE else cloudRecordedUntil(recording, now),
-            cloud = true
+            cloud = true,
+            recordingId = recording.id
         )
     }
 
@@ -538,6 +541,17 @@ class LiveTvPlayerViewModel @Inject constructor(
      */
     fun programAt(channel: LiveTvChannel, atMs: Long): EpgProgram? {
         session.guide.value.programAt(channel, atMs)?.let { return it }
+        // RCTV (owner, 16 Dec): a finished recording from days ago: its own name and times.
+        cloudRecordingAt(channel, atMs)?.let { recording ->
+            return EpgProgram(
+                channelId = channel.epgChannelId ?: channel.id,
+                title = recording.title,
+                startMs = recording.startMs,
+                endMs = recording.endMs,
+                subtitle = recording.subtitle.takeIf { it.isNotBlank() },
+                imageUrl = recording.imageUrl
+            )
+        }
         val recorded = _catchUp.value.takeIf { it.channelId == channel.id }?.programs
             ?.firstOrNull { atMs >= it.startMs && atMs < it.endMs }
             ?: return null

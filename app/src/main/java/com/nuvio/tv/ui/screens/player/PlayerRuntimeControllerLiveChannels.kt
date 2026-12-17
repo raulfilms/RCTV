@@ -26,7 +26,9 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     recording: Boolean = false,
     startPositionMs: Long = 0L,
     /** RCTV Cloud DVR: that recording is the account's own (its HLS playlist). */
-    cloudRecording: Boolean = false
+    cloudRecording: Boolean = false,
+    /** RCTV Skip Ads: which recording it is (its ad breaks). */
+    cloudRecordingId: String? = null
 ) {
     liveChannelSwitchJob?.cancel()
     // RCTV ("Cambio sin pausa"): another channel: nothing of the last one's handover kept.
@@ -36,6 +38,7 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     // Live again after the account's recording: the channel's own player, when ExoPlayer was put in for it.
     val leavingCloud = !cloud && liveEngineForcedForCloud
     liveCloudRecordingPlayback = cloud
+    liveCloudRecordingId = if (cloud) cloudRecordingId else null
     val startAtMs = if (recording) startPositionMs.coerceAtLeast(0L) else 0L
     liveChannelSwitchJob = null
     if (url.isBlank()) {

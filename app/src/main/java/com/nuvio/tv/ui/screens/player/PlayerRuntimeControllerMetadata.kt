@@ -540,7 +540,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
             autoSkippedIntervalKeys.add(activeKey)
             skipInterval(active)
         } else if (
-            isDvrPlayback &&
+            adRecordingId() != null &&
             SkipAdsRules.skipsByItself(active, SkipAdsSetting.isAutomatic(context), activeKey in autoSkippedIntervalKeys, positionMs)
         ) {
             // RCTV Skip Ads, Automatic: skipped as it starts, once (going back to it leaves it alone).

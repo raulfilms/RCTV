@@ -233,7 +233,9 @@ class PlayerViewModel @Inject constructor(
         logo: String?,
         recording: Boolean,
         startPositionMs: Long = 0L,
-        cloud: Boolean = false
+        cloud: Boolean = false,
+        /** RCTV Skip Ads: the account's recording playing (its ad breaks). */
+        recordingId: String? = null
     ) {
         controller.switchToLiveChannel(
             url,
@@ -241,7 +243,8 @@ class PlayerViewModel @Inject constructor(
             logo,
             recording = recording,
             startPositionMs = startPositionMs,
-            cloudRecording = cloud
+            cloudRecording = cloud,
+            cloudRecordingId = recordingId
         )
     }
 

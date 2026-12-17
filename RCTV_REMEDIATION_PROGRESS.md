@@ -416,6 +416,28 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### Todas las grabaciones en el mismo player de Live TV (16 de diciembre)
+
+- El dueño: "quiero que todo sea el mismo player… como YouTube TV". Antes, una grabación terminada
+  (DVR, Library, Recently Recorded, Sports, el Guide) abría el player de las grabaciones; solo la que
+  se estaba grabando abría en el player de Live TV.
+- Ahora `dvrLiveRoute` acepta cualquier grabación que se pueda ver (grabándose o terminada): abre su
+  canal en el player de Live TV, en el minuto donde el perfil la dejó (o desde el principio), con
+  Networks, More to Watch, la línea de tiempo y Go Live. La línea de tiempo es la del programa.
+- Al terminar una grabación vieja sigue a la próxima grabación de ese canal si hay, si no, al canal
+  en vivo (lo que ya hacía con las que se estaban grabando).
+- El nombre de una grabación de hace días sale de la grabación misma (la guía solo guarda 2 horas
+  de lo que ya pasó): `LiveTvPlayerViewModel.programAt`.
+- Skip Ad también en el player de Live TV: el player sabe qué grabación de la cuenta toca
+  (`LiveDvrStart.recordingId` → `liveCloudRecordingId`) y usa sus anuncios; al volver a vivo se quitan.
+- Library (eventos): también abre en el player de Live TV.
+- Catch Up del proveedor: ya tocaba en el mismo player; si la guía todavía está cargando, ahora espera
+  y toca ahí mismo en vez de abrir el otro player.
+- El otro player queda solo si el canal de la grabación no está en el Guide.
+- Igual que con las que se estaban grabando: el player abre el canal y enseguida pasa a la grabación,
+  y para la cuenta cuenta como Live TV (una conexión IPTV) mientras está abierto.
+- Sin compilar ni probar en TV.
+
 ### El nombre del programa grande en Live TV y en las grabaciones (16 de diciembre)
 
 - El dueño (foto de YouTube TV, "The Five"): en Live TV y en las grabaciones sale el nombre en letras,
