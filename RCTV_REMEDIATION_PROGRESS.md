@@ -416,6 +416,23 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### 1.17: las grabaciones terminadas abrían el canal en vivo; fotos en el DVR (17 de diciembre, para la 1.18)
+
+- El dueño (fotos, TV con la 1.17): al escoger *Special Report* en Recently Recorded sale el logo de
+  FOX News y después FOX News en vivo, no la grabación. Pasa con todas las grabaciones terminadas.
+- Causa (error mío en la 1.17): el player solo deja ir atrás a un canal que el proveedor graba o
+  cuyo programa de ahora la cuenta está grabando (`dvrChannel`). Una grabación terminada no está en
+  el aire ahora, así que el canal no la tomaba (`LiveDvrHandoff.take` nunca corría) y se quedaba en vivo.
+- Arreglo: `LiveDvrHandoff.hasPendingRecording(channelId)`: mientras hay una grabación escogida
+  esperando para ese canal, el canal puede ir atrás y la toma. Lo demás del player no cambia.
+- Lo que sigue igual: el player abre el canal y enseguida pasa a la grabación, así que mientras
+  carga sale el logo del canal (la pantalla de carga de Live TV).
+- DVR (Library › DVR): cada grabación y cada show tienen su foto (la misma de Recently Recorded:
+  TMDB primero, si no la de la grabación) con el logo del canal arriba, el nombre y debajo la fecha
+  ("Wed, Dec 16, 7:00 PM") o "2 recorded", más grande (14 en vez de 12). "Recorded" (o "● REC")
+  arriba a la derecha. Sin foto, el logo del canal en el medio. Los juegos siguen con los escudos.
+- Sin compilar ni probar en TV.
+
 ### Los mensajes del website salen en cualquier pantalla (16 de diciembre, para la 1.18)
 
 - El dueño: "quiero que salga en medio de todos sin tener que irse de la app… no importa si están

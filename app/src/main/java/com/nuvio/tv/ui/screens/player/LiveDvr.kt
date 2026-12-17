@@ -337,6 +337,16 @@ object LiveDvrHandoff {
         return chosen.startMs
     }
 
+    /**
+     * RCTV (owner, 17 Dec: "sale el canal en vivo, no sale la grabación"): a recording chosen for
+     * [channelId] is waiting to be taken. A finished recording isn't on now, so this is what lets
+     * its channel go back to it.
+     */
+    fun hasPendingRecording(channelId: String): Boolean {
+        val chosen = fresh() ?: return false
+        return chosen.recordingId != null && (chosen.channelId == null || chosen.channelId == channelId)
+    }
+
     /** The account's recording chosen for [channelId] (about to be taken, or taken), if any. */
     fun pinnedRecording(channelId: String): String? {
         fresh()?.let { chosen ->

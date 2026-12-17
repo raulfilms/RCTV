@@ -3,7 +3,10 @@ package com.nuvio.tv.ui.screens.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -155,6 +159,23 @@ private fun DvrCard(
     onCardClick: (LibraryDvrCard) -> Unit,
     focusRequester: FocusRequester? = null
 ) {
+    // RCTV (owner, 17 Dec: "todo lo que yo grabe tiene que haber foto aquí"): the show's picture, as
+    // Home's Recently Recorded. A game keeps its teams' badges.
+    if (card.logos.size < 2) {
+        DvrPictureCard(
+            recording = card.recording,
+            title = card.entry.name,
+            badge = dvrPictureBadge(card.recording.status),
+            badgeRed = card.recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING,
+            caption = dvrAiredLabel(card.recording.startMs),
+            width = width,
+            height = height,
+            cornerRadius = cornerRadius,
+            focusRequester = focusRequester,
+            onClick = { onCardClick(card) }
+        )
+        return
+    }
     LibraryExtraCard(
         entry = card.entry,
         logos = card.logos,
@@ -186,6 +207,24 @@ private fun DvrShowCard(
     focusRequester: FocusRequester?
 ) {
     val newest = show.cards.first()
+    // RCTV (owner, 17 Dec): a show's tile with its picture, its name and "2 recorded". A team keeps
+    // its badge.
+    if (newest.logos.size < 2) {
+        DvrPictureCard(
+            recording = newest.recording,
+            title = show.show.title,
+            badge = null,
+            badgeRed = false,
+            caption = recordedCount(show.cards.size),
+            width = width,
+            height = height,
+            cornerRadius = cornerRadius,
+            focusRequester = focusRequester,
+            onClick = { onShowClick(show) },
+            pictureUrl = show.show.imageUrl
+        )
+        return
+    }
     LibraryExtraCard(
         entry = newest.entry.copy(name = show.show.title),
         logos = listOfNotNull(show.show.imageUrl).ifEmpty { newest.logos },
@@ -201,3 +240,144 @@ private fun DvrShowCard(
 }
 
 private val DvrLiveRed = Color(0xFFFF453A)
+
+/**
+ * RCTV Cloud DVR (owner, 17 Dec): a recording or a show in the DVR with its picture (TMDB's first,
+ * else the recording's own, on the Master Schedules Direct's with the show's title), its channel's
+ * logo on it, and its name and when it aired (or how many) under it, a little larger. Without a
+ * picture, the channel's logo in the middle.
+ */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@Composable
+private fun DvrPictureCard(
+    recording: com.nuvio.tv.data.dvr.DvrRecording,
+    title: String,
+    badge: String?,
+    badgeRed: Boolean,
+    caption: String,
+    width: Dp,
+    height: Dp,
+    cornerRadius: Dp,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    pictureUrl: String? = null
+) {
+    val program = androidx.compose.runtime.remember(recording.id) {
+        com.nuvio.tv.domain.model.EpgProgram(
+            channelId = recording.channelName,
+            title = recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+            startMs = recording.startMs,
+            endMs = recording.endMs,
+            imageUrl = pictureUrl ?: recording.imageUrl ?: recording.ruleImage
+        )
+    }
+    val picture = com.nuvio.tv.ui.components.rememberProgramPicture(program)
+    val shape = androidx.compose.runtime.remember(cornerRadius) {
+        androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius)
+    }
+    androidx.tv.material3.Card(
+        onClick = onClick,
+        onLongClick = onClick,
+        modifier = Modifier
+            .size(width = width, height = height)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+        shape = androidx.tv.material3.CardDefaults.shape(shape = shape),
+        colors = androidx.tv.material3.CardDefaults.colors(
+            containerColor = com.nuvio.tv.ui.components.AppleTvColors.Contrast,
+            focusedContainerColor = com.nuvio.tv.ui.components.AppleTvColors.ContrastHigh
+        ),
+        border = com.nuvio.tv.ui.components.tileCardBorder(shape),
+        scale = androidx.tv.material3.CardDefaults.scale(focusedScale = com.nuvio.tv.ui.components.AppleTvFocusScale),
+        glow = androidx.tv.material3.CardDefaults.glow(focusedGlow = com.nuvio.tv.ui.components.AppleTvFocusGlow)
+    ) {
+        androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize().clip(shape)) {
+            if (picture != null) {
+                coil3.compose.AsyncImage(
+                    model = picture,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (recording.channelLogo != null) {
+                    coil3.compose.AsyncImage(
+                        model = recording.channelLogo,
+                        contentDescription = recording.channelName,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp).width(48.dp).height(24.dp)
+                    )
+                }
+            } else if (recording.channelLogo != null) {
+                coil3.compose.AsyncImage(
+                    model = recording.channelLogo,
+                    contentDescription = recording.channelName,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.45f).height(52.dp).padding(bottom = 30.dp)
+                )
+            }
+            // The words stay readable on any picture.
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.62f)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Transparent, Color(0xE6000000))
+                        )
+                    )
+            )
+            if (badge != null) {
+                Text(
+                    text = badge,
+                    color = if (badgeRed) DvrLiveRed else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .background(Color(0xCC000000), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    text = caption,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** "Recorded", or "● REC" while it's still being recorded. */
+@Composable
+private fun dvrPictureBadge(status: com.nuvio.tv.data.dvr.DvrStatus): String? = when (status) {
+    com.nuvio.tv.data.dvr.DvrStatus.RECORDING -> "● " + stringResource(R.string.dvr_badge_recording)
+    com.nuvio.tv.data.dvr.DvrStatus.RECORDED -> stringResource(R.string.dvr_badge_recorded)
+    else -> null
+}
+
+/** "Wed, Dec 16, 7:00 PM". */
+private fun dvrAiredLabel(startMs: Long): String {
+    val day = java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(java.util.Date(startMs))
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(startMs))
+    return "$day, $time"
+}

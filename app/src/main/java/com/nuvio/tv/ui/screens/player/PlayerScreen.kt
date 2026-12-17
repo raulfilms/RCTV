@@ -459,7 +459,9 @@ fun PlayerScreen(
     }
     val dvrChannel = playingLiveChannel?.takeIf {
         !liveGuide.isPreview && (it.archiveDays > 0 || dvrCloudNow != null ||
-            (dvrState.cloud && dvrState.recording && dvrState.channelId == it.id))
+            (dvrState.cloud && dvrState.recording && dvrState.channelId == it.id) ||
+            // RCTV (owner, 17 Dec): a finished recording chosen anywhere: its channel plays it.
+            LiveDvrHandoff.hasPendingRecording(it.id))
     }
     val dvrRecording = dvrChannel != null && dvrState.recording && dvrState.channelId == dvrChannel.id
     // Where the timeline was moved to (it plays there a moment after letting go).
