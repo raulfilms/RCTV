@@ -495,7 +495,17 @@ fun MainHomeScreen(
                                     onClick = {
                                         // Still on: Join live or Start from beginning (as YouTube TV); over: from its start.
                                         if (card.program.isAiringAt(System.currentTimeMillis())) {
-                                            beginChoice = BeginChoice(card.channel, card.program.startMs, null, LIVE_OR_START_OVER, program = card.program)
+                                            beginChoice = BeginChoice(
+                                                card.channel, card.program.startMs, null, LIVE_OR_START_OVER,
+                                                // The provider's catch-up program as a show for the panel.
+                                                program = com.nuvio.tv.domain.model.EpgProgram(
+                                                    channelId = card.channel.epgChannelId ?: card.channel.id,
+                                                    title = card.program.title,
+                                                    description = card.program.description,
+                                                    startMs = card.program.startMs,
+                                                    endMs = card.program.endMs
+                                                )
+                                            )
                                         } else {
                                             scope.launch {
                                                 com.nuvio.tv.ui.screens.player.LiveDvrHandoff.set(card.channel.id, card.program.startMs)
