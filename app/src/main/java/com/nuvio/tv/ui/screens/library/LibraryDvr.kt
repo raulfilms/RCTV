@@ -263,6 +263,20 @@ internal fun dvrProgramOf(
         imageUrl = pictureUrl ?: recording.imageUrl ?: recording.ruleImage
     )
 
+/**
+ * RCTV (owner, 17 Dec: "coje los backdrops de Schedules Direct"): a recording's picture: its own (the
+ * show's, then the airing's; on the Master Schedules Direct's with the show's title) first, never
+ * its channel's logo; without one, TMDB's.
+ */
+@Composable
+internal fun rememberDvrPicture(recording: com.nuvio.tv.data.dvr.DvrRecording, pictureUrl: String? = null): String? {
+    val own = listOf(pictureUrl, recording.ruleImage, recording.imageUrl)
+        .firstOrNull { !it.isNullOrBlank() && it.startsWith("https://") && it != recording.channelLogo }
+    if (own != null) return own
+    val program = androidx.compose.runtime.remember(recording.id) { dvrProgramOf(recording).copy(imageUrl = null) }
+    return com.nuvio.tv.ui.components.rememberProgramPicture(program)
+}
+
 /** When it finished being recorded (its scheduled end while it's still recording). */
 internal fun dvrFinishedAt(recording: com.nuvio.tv.data.dvr.DvrRecording): Long = recording.endedAtMs ?: recording.endMs
 
@@ -274,15 +288,18 @@ internal fun dvrAgo(timeMs: Long): String =
         android.text.format.DateUtils.MINUTE_IN_MILLIS
     ).toString()
 
-/** The show's picture (TMDB's first, else the recording's own), its channel's logo without one. */
+/**
+ * The show's picture, its channel's logo without one. RCTV (owner, 17 Dec: "coje los backdrops de
+ * Schedules Direct"): the recording's own first (on the Master, Schedules Direct's with the show's
+ * title, as YouTube TV), else TMDB's.
+ */
 @Composable
 private fun DvrPicture(
     recording: com.nuvio.tv.data.dvr.DvrRecording,
     pictureUrl: String?,
     showLogo: Boolean = true
 ) {
-    val program = androidx.compose.runtime.remember(recording.id, pictureUrl) { dvrProgramOf(recording, pictureUrl) }
-    val picture = com.nuvio.tv.ui.components.rememberProgramPicture(program)
+    val picture = rememberDvrPicture(recording, pictureUrl)
     androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
         if (picture != null) {
             coil3.compose.AsyncImage(

@@ -865,16 +865,9 @@ private const val RECENTLY_RECORDED_MAX = 20
 /** RCTV Cloud DVR: a recording on Home: its picture (else its channel's logo), "Recorded", its name and when it aired. */
 @Composable
 private fun RecordedTile(recording: com.nuvio.tv.data.dvr.DvrRecording, modifier: Modifier, onClick: () -> Unit) {
-    // TMDB's picture first; else the recording's (on the Master: Schedules Direct's, with the show's title).
-    val picture = com.nuvio.tv.ui.components.rememberProgramPicture(
-        com.nuvio.tv.domain.model.EpgProgram(
-            channelId = recording.channelName,
-            title = recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
-            startMs = recording.startMs,
-            endMs = recording.endMs,
-            imageUrl = recording.imageUrl ?: recording.ruleImage
-        )
-    )
+    // RCTV (owner, 17 Dec: "coje los backdrops de Schedules Direct"): as the DVR, the recording's own
+    // picture first (on the Master: Schedules Direct's, with the show's title), else TMDB's.
+    val picture = com.nuvio.tv.ui.screens.library.rememberDvrPicture(recording)
     FocusCard(onClick = onClick, onLongClick = onClick, modifier = modifier.width(LiveWidth).height(LiveHeight)) {
         val art = picture
         if (art != null) {

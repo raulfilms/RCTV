@@ -436,6 +436,9 @@
   rctv-control `supabase-dvr-rule-origin.sql`).
 - Campana (`DvrShowBells`, por perfil en esa TV): el próximo episodio nuevo se avisa arriba a los 10, 5
   y 2 minutos, como los juegos (`GameReminders`, "dvrshow:"); Watch abre su canal en vivo.
+- Fotos (el dueño: "coje los backdrops de Schedules Direct"): en el DVR, la página del show y Recently
+  Recorded va primero la foto de la grabación (en el Master, la de Schedules Direct con el título del
+  show, como YouTube TV; nunca el logo del canal), y si no tiene, la de TMDB (`rememberDvrPicture`).
 - Sin compilar ni probar en TV (revisado que no hay errores de sintaxis).
 
 ### Escoger cómo empezar un show o una grabación: el panel del Guide (17 de diciembre, para la 1.18)
