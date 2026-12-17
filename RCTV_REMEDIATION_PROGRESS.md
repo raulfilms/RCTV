@@ -416,6 +416,23 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### Escoger cómo empezar un show o una grabación: el panel del Guide (17 de diciembre, para la 1.18)
+
+- El dueño (foto del panel del Guide con *Red One*): "en cada grabación que haya sea lo mismo que en
+  cualquier canal del guide… que salga la foto de arriba tranquila, bien bonita, con el nombre, resume
+  from last watch o start from beginning… en grabación, en shows… en el home. Las películas se quedan
+  como están". No le gustó el panel chiquito de la derecha ("se vio mal").
+- Nuevo `ShowChoicePanel` (en `LiveTvProgramDetailsPanel.kt`): el mismo panel del Guide (40% a la
+  derecha, lo de atrás oscurecido): la foto arriba (TMDB primero, si no la de la guía, con el nombre),
+  la línea de episodio/categoría, "canal · Today, 7:00 PM", la descripción de la guía, y los botones
+  con el mismo estilo: Watch Live, Resume from last watch, Start from beginning.
+- Dónde: Home (un canal en vivo que se está grabando o que el proveedor graba, Recently Recorded con
+  "Resume", Catch Up que sigue en el aire) y Library › DVR (grabándose o ya vista).
+- Decisiones del dueño: en Home, un canal sin nada que escoger toca directo (como ahora); en el player,
+  Networks cambia de canal directo. Lo que no se ha visto y ya terminó sigue tocando directo.
+- No cambian: las películas y episodios (Continue Watching), las páginas de Sports y el player.
+- Sin compilar ni probar en TV.
+
 ### 1.17: las grabaciones terminadas abrían el canal en vivo; fotos en el DVR (17 de diciembre, para la 1.18)
 
 - El dueño (fotos, TV con la 1.17): al escoger *Special Report* en Recently Recorded sale el logo de

@@ -57,6 +57,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.data.livetv.LiveProgramMatch
@@ -364,6 +365,178 @@ private fun ProgramDetailsOverlayContent(
                                 if (index == actions.lastIndex) down = FocusRequester.Cancel
                             }
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * RCTV (owner, 17 Dec: "en cada grabación que haya sea lo mismo que en cualquier canal del guide…
+ * que salga la foto de arriba tranquila, bien bonita, con el nombre, resume from last watch o start
+ * from beginning"): how to begin a show or a recording (Watch Live, Resume from last watch, Start
+ * from beginning), in the Guide's details panel: its picture on top (TMDB's first, else the guide's
+ * own, with its name), what the guide says about it, then the choices. Movies keep their own.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ShowChoicePanel(
+    channelName: String,
+    channelLogo: String?,
+    program: EpgProgram,
+    options: List<com.nuvio.tv.data.dvr.BeginOption>,
+    onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val provider = remember(context) {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, com.nuvio.tv.ui.components.ProgramArtEntryPoint::class.java)
+            .programArt()
+    }
+    val key = program.title + "|" + program.startMs
+    var art by remember(key) { mutableStateOf(provider.cached(program)) }
+    LaunchedEffect(key) {
+        if (art == null) {
+            art = try {
+                provider.programArt(program)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                GuideProgramArt.NONE
+            }
+        }
+    }
+    val tmdb = ProgramDetailsTmdb(isLoading = art == null, art = art)
+    val channel = remember(channelName, channelLogo) {
+        LiveTvChannel(id = "", name = channelName, streamUrl = "", logoUrl = channelLogo)
+    }
+    // The OK that opened it is let go here: it must not choose for the person.
+    var ready by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        androidx.compose.runtime.SideEffect { window?.setDimAmount(0f) }
+        Box(modifier = Modifier.fillMaxSize()) {
+            // What's behind, dimmed, on the left; choosing it closes the panel (as in the Guide).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .fillMaxWidth(PANEL_WIDTH_FRACTION)
+                    .background(AppleTvColors.Contrast)
+            ) {
+                ProgramDetailsArt(channel = channel, program = program, tmdb = tmdb)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val details = listOfNotNull(
+                        program.subtitle?.takeIf { it.isNotBlank() },
+                        program.category?.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                    if (details.isNotBlank()) {
+                        Text(
+                            text = details,
+                            color = AppleTvColors.Label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = listOf(channelName, airingLabel(program)).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = AppleTvColors.LabelOnContrast,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 1.dp)
+                    )
+                    val description = program.description?.takeIf { it.isNotBlank() }
+                    if (description != null) {
+                        Text(
+                            text = description,
+                            color = AppleTvColors.Label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                val actions = options.map { option ->
+                    when (option) {
+                        com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> DetailsAction(
+                            Icons.Default.PlayArrow, stringResource(R.string.livetv_watch_live_btn), { onChoose(option) }
+                        )
+                        com.nuvio.tv.data.dvr.BeginOption.RESUME -> DetailsAction(
+                            Icons.Default.History, stringResource(R.string.begin_watching_resume), { onChoose(option) }
+                        )
+                        com.nuvio.tv.data.dvr.BeginOption.START_OVER -> DetailsAction(
+                            Icons.Default.Replay, stringResource(R.string.dvr_start_from_beginning), { onChoose(option) }
+                        )
+                    }
+                }
+                val firstAction = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    repeat(12) {
+                        withFrameNanos { }
+                        if (runCatching { firstAction.requestFocus(); true }.getOrDefault(false)) return@LaunchedEffect
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .onPreviewKeyEvent { event ->
+                            val native = event.nativeKeyEvent
+                            val select = native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                                native.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                                native.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                            if (select) {
+                                if (native.action == android.view.KeyEvent.ACTION_DOWN && native.repeatCount == 0) ready = true
+                                if (!ready) return@onPreviewKeyEvent true
+                            }
+                            false
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    actions.forEachIndexed { index, action ->
+                        DetailsActionButton(
+                            action = action,
+                            modifier = Modifier
+                                .then(if (index == 0) Modifier.focusRequester(firstAction) else Modifier)
+                                .focusProperties {
+                                    left = FocusRequester.Cancel
+                                    right = FocusRequester.Cancel
+                                    if (index == 0) up = FocusRequester.Cancel
+                                    if (index == actions.lastIndex) down = FocusRequester.Cancel
+                                }
+                        )
+                    }
                 }
             }
         }

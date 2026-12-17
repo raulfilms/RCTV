@@ -338,31 +338,32 @@ fun LibraryScreen(
         val recording = card.recording
         val onNow = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
         val canResume = dvrResumeMs != null
-        val resumeLabel = stringResource(R.string.begin_watching_resume)
-        com.nuvio.tv.ui.components.DvrChoiceDialog(
-            title = recording.title,
-            subtitle = listOfNotNull(
-                stringResource(if (onNow) R.string.library_dvr_recording_now else R.string.dvr_badge_recorded),
-                recording.channelName.takeIf { it.isNotBlank() }
-            ).joinToString(" · "),
-            firstLabel = if (onNow) stringResource(R.string.livetv_watch_live_btn) else resumeLabel,
-            onFirst = {
+        // RCTV (owner, 17 Dec: "lo mismo que en cualquier canal del guide… la foto de arriba… con el
+        // nombre, resume from last watch o start from beginning"): in the Guide's details panel.
+        // On now: Watch Live, Resume from last watch (watched), Start from beginning. Recorded:
+        // Resume from last watch, Start from beginning.
+        val program = remember(recording.id) {
+            com.nuvio.tv.domain.model.EpgProgram(
+                channelId = recording.channelName,
+                title = recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+                startMs = recording.startMs,
+                endMs = recording.endMs,
+                subtitle = recording.subtitle.takeIf { it.isNotBlank() },
+                imageUrl = recording.imageUrl ?: recording.ruleImage
+            )
+        }
+        com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+            channelName = recording.channelName,
+            channelLogo = recording.channelLogo,
+            program = program,
+            options = com.nuvio.tv.data.dvr.DvrResume.options(live = onNow, resume = canResume, startOver = true),
+            onChoose = { option ->
                 dvrChoice = null
-                if (onNow) {
-                    viewModel.watchDvrLive(card, onOpenRoute, onPlayLiveGame)
-                } else {
-                    viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
+                when (option) {
+                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> viewModel.watchDvrLive(card, onOpenRoute, onPlayLiveGame)
+                    com.nuvio.tv.data.dvr.BeginOption.RESUME -> viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
+                    com.nuvio.tv.data.dvr.BeginOption.START_OVER -> viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
                 }
-            },
-            middleLabel = resumeLabel.takeIf { onNow && canResume },
-            onMiddle = {
-                dvrChoice = null
-                viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
-            },
-            secondLabel = stringResource(R.string.dvr_start_from_beginning),
-            onSecond = {
-                dvrChoice = null
-                viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
             },
             onDismiss = { dvrChoice = null }
         )

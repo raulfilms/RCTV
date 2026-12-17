@@ -230,9 +230,9 @@ fun MainHomeScreen(
         }
     }
     beginChoice?.let { choice ->
-        com.nuvio.tv.ui.components.BeginWatchingPanel(
-            options = choice.options,
-            onChoose = { option ->
+        // RCTV (owner, 17 Dec): in the Guide's details panel, its picture on top (the old panel
+        // only when the show isn't known).
+        val onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit = { option ->
                 beginChoice = null
                 val recording = choice.recording
                 when (option) {
@@ -252,9 +252,24 @@ fun MainHomeScreen(
                         else -> Unit
                     }
                 }
-            },
-            onDismiss = { beginChoice = null }
-        )
+            }
+        val program = choice.program
+        if (program != null) {
+            com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+                channelName = choice.channel?.name ?: choice.recording?.channelName.orEmpty(),
+                channelLogo = choice.channel?.logoUrl ?: choice.recording?.channelLogo,
+                program = program,
+                options = choice.options,
+                onChoose = onChoose,
+                onDismiss = { beginChoice = null }
+            )
+        } else {
+            com.nuvio.tv.ui.components.BeginWatchingPanel(
+                options = choice.options,
+                onChoose = onChoose,
+                onDismiss = { beginChoice = null }
+            )
+        }
     }
 
     /**
@@ -277,9 +292,10 @@ fun MainHomeScreen(
             recording != null -> beginChoice = BeginChoice(
                 channel, program!!.startMs, recording,
                 com.nuvio.tv.data.dvr.DvrResume.options(live = true, resume = resumeMs != null, startOver = true),
-                resumeMs
+                resumeMs,
+                program = program
             )
-            catchUp -> beginChoice = BeginChoice(channel, program!!.startMs, null, LIVE_OR_START_OVER)
+            catchUp -> beginChoice = BeginChoice(channel, program!!.startMs, null, LIVE_OR_START_OVER, program = program)
             else -> scope.launch { onPlayChannel(viewModel.playable(channel)) }
         }
     }
@@ -459,7 +475,7 @@ fun MainHomeScreen(
                                         if (resumeMs == null) {
                                             playRecording(recording, null)
                                         } else {
-                                            beginChoice = BeginChoice(null, recording.startMs, recording, RESUME_OR_START_OVER, resumeMs)
+                                            beginChoice = BeginChoice(null, recording.startMs, recording, RESUME_OR_START_OVER, resumeMs, program = recordingProgram(recording))
                                         }
                                     }
                                 )
@@ -479,7 +495,7 @@ fun MainHomeScreen(
                                     onClick = {
                                         // Still on: Join live or Start from beginning (as YouTube TV); over: from its start.
                                         if (card.program.isAiringAt(System.currentTimeMillis())) {
-                                            beginChoice = BeginChoice(card.channel, card.program.startMs, null, LIVE_OR_START_OVER)
+                                            beginChoice = BeginChoice(card.channel, card.program.startMs, null, LIVE_OR_START_OVER, program = card.program)
                                         } else {
                                             scope.launch {
                                                 com.nuvio.tv.ui.screens.player.LiveDvrHandoff.set(card.channel.id, card.program.startMs)
@@ -1040,6 +1056,17 @@ private const val HOME_READY_MAX_MS = 20_000L
 /** At most this many cards in a row (as the other rows). */
 private const val ROW_SIZE = 20
 
+/** RCTV (owner, 17 Dec): a recording as a show for the Guide's details panel (its name, times and picture). */
+private fun recordingProgram(recording: com.nuvio.tv.data.dvr.DvrRecording): com.nuvio.tv.domain.model.EpgProgram =
+    com.nuvio.tv.domain.model.EpgProgram(
+        channelId = recording.channelName,
+        title = recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+        startMs = recording.startMs,
+        endMs = recording.endMs,
+        subtitle = recording.subtitle.takeIf { it.isNotBlank() },
+        imageUrl = recording.imageUrl ?: recording.ruleImage
+    )
+
 /** RCTV: what Home's "How would you like to begin watching?" panel is for. */
 private data class BeginChoice(
     /** Its channel (Watch Live); none for a recording that's over. */
@@ -1051,7 +1078,9 @@ private data class BeginChoice(
     /** RCTV (owner: "Resume from last watch"): the choices, in order. */
     val options: List<com.nuvio.tv.data.dvr.BeginOption>,
     /** Where this profile left the recording (ms into it), when it watched it. */
-    val resumeMs: Long? = null
+    val resumeMs: Long? = null,
+    /** RCTV (owner, 17 Dec): the show, for the Guide's details panel (its picture, name and times). */
+    val program: com.nuvio.tv.domain.model.EpgProgram? = null
 )
 
 private val LIVE_OR_START_OVER = listOf(
