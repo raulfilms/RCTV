@@ -1618,6 +1618,41 @@ class LibraryViewModel @Inject constructor(
     /** RCTV (owner: "Resume from last watch"): where this profile left [recording], when it watched it. */
     fun dvrResumeMs(recording: com.nuvio.tv.data.dvr.DvrRecording): Long? = cloudDvr?.resumeMs(recording)
 
+    /** RCTV (owner, 17 Dec): how much of [recording] this profile watched (0..1); null: not watched. */
+    fun dvrWatched(recording: com.nuvio.tv.data.dvr.DvrRecording): Float? = cloudDvr?.watchedFraction(recording)
+
+    /** RCTV (owner, 17 Dec): the show's next new episode to be recorded (its page says when). */
+    fun dvrNextEpisode(show: LibraryDvrShow): com.nuvio.tv.data.dvr.DvrRecording? {
+        if (!show.show.isGroup) return null
+        val now = System.currentTimeMillis()
+        return cloudDvr?.recordings?.value
+            ?.filter { rec ->
+                com.nuvio.tv.data.dvr.DvrShows.keyOf(rec) == show.show.key &&
+                    rec.status == com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED && rec.startMs > now
+            }
+            ?.minByOrNull { it.startMs }
+    }
+
+    /**
+     * RCTV (owner, 17 Dec): the Library item this profile added the show with (its page's check
+     * stops it); null when another profile added it.
+     */
+    fun dvrShowOrigin(show: LibraryDvrShow): String? {
+        show.cards.firstNotNullOfOrNull { it.recording.ruleOrigin }?.let { return it }
+        return cloudDvr?.recordings?.value
+            ?.firstOrNull { com.nuvio.tv.data.dvr.DvrShows.keyOf(it) == show.show.key && it.ruleOrigin != null }
+            ?.ruleOrigin
+    }
+
+    /** RCTV (owner, 17 Dec): the show leaves this profile's Library: its next episodes aren't recorded. */
+    fun stopDvrShow(origin: String) {
+        viewModelScope.launch {
+            // As the Library's own removal of an event (its details go too).
+            libraryPreferences.removeItem(itemId = origin, itemType = LIBRARY_TYPE_EVENT)
+            sportsLibraryStore.forgetEvent(origin)
+        }
+    }
+
     /**
      * RCTV Cloud DVR (owner): ON NOW's "Watch Live": its channel live, as the Guide plays it. A game
      * this profile saved plays the way a live game from the Library does ([onPlayLiveGame]); the

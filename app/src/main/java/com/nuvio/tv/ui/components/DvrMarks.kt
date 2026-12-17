@@ -45,6 +45,16 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface DvrEntryPoint {
     fun cloudDvr(): CloudDvr
+    fun showBells(): com.nuvio.tv.data.dvr.DvrShowBells
+}
+
+/** RCTV (owner, 17 Dec): the DVR show pages' bells. */
+@Composable
+fun rememberDvrShowBells(): com.nuvio.tv.data.dvr.DvrShowBells {
+    val context = LocalContext.current
+    return remember(context) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DvrEntryPoint::class.java).showBells()
+    }
 }
 
 @Composable

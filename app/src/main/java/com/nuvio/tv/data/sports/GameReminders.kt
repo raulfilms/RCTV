@@ -5,6 +5,7 @@ import com.nuvio.tv.data.local.SportsLibraryStore
 import com.nuvio.tv.data.local.SportsPreferencesDataStore
 import com.nuvio.tv.data.remote.espn.EspnSportsClient
 import com.nuvio.tv.domain.model.SportsEvent
+import com.nuvio.tv.domain.model.SportsEventStatus
 import com.nuvio.tv.domain.model.SportsTeam
 import com.nuvio.tv.domain.model.hasTeam
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +38,10 @@ class GameReminders @Inject constructor(
     private val espn: EspnSportsClient,
     private val sportsLibraryStore: SportsLibraryStore,
     private val sportsPreferences: SportsPreferencesDataStore,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    // RCTV (owner, 17 Dec): a DVR show's bell: its next new episode reminded too.
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
+    private val showBells: com.nuvio.tv.data.dvr.DvrShowBells
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val started = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -122,10 +126,64 @@ class GameReminders @Inject constructor(
             .filter { GameReminderRules.remindable(it, now) }
     }
 
+    /** The shows' next new episodes reminded now (by their recording). */
+    private val showKeys = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * RCTV (owner, 17 Dec): the next recording of each show whose bell is on, reminded like a game
+     * (its channel's logo, the show's name, its channel; Watch opens its channel).
+     */
+    private fun syncShows(now: Long) {
+        val bells = showBells.rules()
+        val wanted = if (bells.isEmpty()) {
+            emptyMap()
+        } else {
+            cloudDvr.recordings.value
+                .filter { rec ->
+                    rec.status == com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED && rec.ruleId in bells &&
+                        rec.startMs - now in 0..GameReminderRules.HORIZON_MS
+                }
+                .associate { rec -> rec.id to showEvent(rec) }
+        }
+        showKeys.filterNot { it in wanted.keys }.forEach { key ->
+            games.remove(key)
+            showKeys.remove(key)
+        }
+        wanted.forEach { (key, event) ->
+            games[key] = event
+            showKeys += key
+        }
+    }
+
+    private fun showEvent(rec: com.nuvio.tv.data.dvr.DvrRecording): SportsEvent {
+        val title = rec.ruleTitle.takeIf { it.isNotBlank() && rec.ruleId != null } ?: rec.title
+        return SportsEvent(
+            id = SHOW_PREFIX + rec.id,
+            name = title,
+            sportName = null,
+            leagueId = null,
+            leagueName = rec.channelName,
+            homeTeamId = null,
+            homeTeamName = title,
+            homeTeamBadgeUrl = rec.channelLogo,
+            awayTeamId = null,
+            awayTeamName = "",
+            awayTeamBadgeUrl = null,
+            homeScore = null,
+            awayScore = null,
+            startTimeMs = rec.startMs,
+            venue = null,
+            status = SportsEventStatus.UPCOMING,
+            broadcast = rec.channelName
+        )
+    }
+
     private suspend fun tick() {
         val now = System.currentTimeMillis()
-        // 20 minutes before: its time checked again (once).
+        syncShows(now)
+        // 20 minutes before: its time checked again (once). Not a show: its time is the recording's.
         games.values.filter { game ->
+            if (game.id.startsWith(SHOW_PREFIX)) return@filter false
             val start = game.startTimeMs ?: return@filter false
             start - now in 0..GameReminderRules.VERIFY_BEFORE_MS && GameReminderRules.gameNumber(game.id) !in verified
         }.forEach { game ->
@@ -175,7 +233,10 @@ class GameReminders @Inject constructor(
         }
     }
 
-    private companion object {
+    companion object {
+        /** RCTV: a DVR show's reminder (its recording's id after it). */
+        const val SHOW_PREFIX = "dvrshow:"
+
         const val TICK_MS = 15_000L
         const val SCHEDULES_EVERY_MS = 60L * 60 * 1000
     }

@@ -2228,6 +2228,16 @@
     <string name="library_dvr_completed_empty">Recordings show here once they finish. They\'re kept 4 days.</string>
     <string name="library_dvr_empty_title">Nothing recorded yet</string>
     <string name="library_dvr_empty_subtitle">Add a game, the news or a show to your Library and it\'s recorded here. Recordings are kept 4 days.</string>
+    <string name="library_dvr_new_ago">New %1$s</string>
+    <string name="library_dvr_recorded_ago">Recorded %1$s</string>
+    <string name="library_dvr_new_episode">New episode</string>
+    <string name="library_dvr_watched">WATCHED</string>
+    <string name="library_dvr_not_yours">Only the profile that added this show can stop recording it.</string>
+    <string name="library_dvr_bell_on">You\'ll be reminded before new episodes.</string>
+    <string name="library_dvr_bell_off">Reminders for this show are off.</string>
+    <string name="library_dvr_stop_title">Stop recording %1$s?</string>
+    <string name="library_dvr_stop_body">New episodes won\'t be recorded. What\'s already recorded stays for 4 days.</string>
+    <string name="library_dvr_stop_confirm">Stop recording</string>
     <string name="library_dvr_recording_now">Recording now</string>
     <string name="library_dvr_channel_not_found">Couldn\'t find this channel in your Guide right now</string>
     <string name="library_empty_imdb_tv_rated_title">No series rated on IMDb</string>

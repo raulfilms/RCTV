@@ -270,8 +270,26 @@ fun NuvioNavHost(
         // 2 minutos… y ahí tú le das y te lleva el juego"): the Library's games, over everything;
         // Watch opens the game as Sports does, on the channel showing it (its pregame now).
         val openGame = rememberGameOpener(navController, withRecordings = false)
+        val reminderContext = LocalContext.current
         com.nuvio.tv.ui.components.GameReminderHost(
-            onWatch = { event -> openGame(event.copy(status = com.nuvio.tv.domain.model.SportsEventStatus.LIVE)) }
+            onWatch = { event ->
+                if (event.id.startsWith(com.nuvio.tv.data.sports.GameReminders.SHOW_PREFIX)) {
+                    // RCTV (owner, 17 Dec): a DVR show's reminder: its channel, live.
+                    com.nuvio.tv.ui.components.showReminderChannel(reminderContext, event)?.let { channel ->
+                        navController.navigate(
+                            Screen.Player.createRoute(
+                                streamUrl = channel.streamUrl,
+                                title = channel.name,
+                                contentType = "live",
+                                contentName = channel.name,
+                                logo = channel.logoUrl
+                            )
+                        )
+                    }
+                } else {
+                    openGame(event.copy(status = com.nuvio.tv.domain.model.SportsEventStatus.LIVE))
+                }
+            }
         )
     }
 }

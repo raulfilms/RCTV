@@ -68,6 +68,21 @@ import kotlinx.coroutines.delay
 @InstallIn(SingletonComponent::class)
 interface GameRemindersEntryPoint {
     fun gameReminders(): GameReminders
+    // RCTV (owner, 17 Dec): a DVR show's reminder: Watch opens its channel.
+    fun cloudDvr(): com.nuvio.tv.data.dvr.CloudDvr
+    fun guideLoader(): com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
+}
+
+/**
+ * RCTV (owner, 17 Dec): a DVR show's reminder ([GameReminders.SHOW_PREFIX]): the channel its next
+ * new episode airs on, live (null: not a show's, or its channel isn't in the Guide).
+ */
+fun showReminderChannel(context: android.content.Context, event: com.nuvio.tv.domain.model.SportsEvent): com.nuvio.tv.domain.model.LiveTvChannel? {
+    if (!event.id.startsWith(GameReminders.SHOW_PREFIX)) return null
+    val points = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, GameRemindersEntryPoint::class.java)
+    val recording = points.cloudDvr().recordings.value.firstOrNull { it.id == event.id.removePrefix(GameReminders.SHOW_PREFIX) } ?: return null
+    val guide = points.guideLoader().guide.value?.takeUnless { it.isPreview } ?: return null
+    return com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, guide.channels, guide.allChannels)
 }
 
 /**
@@ -223,7 +238,8 @@ private fun ReminderCard(reminder: GameReminder, actions: (@Composable () -> Uni
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.widthIn(max = 420.dp)) {
             Text(
-                text = LiveGameTitle.of(game),
+                // RCTV (owner, 17 Dec): a DVR show's reminder says the show's name.
+                text = if (game.id.startsWith(com.nuvio.tv.data.sports.GameReminders.SHOW_PREFIX)) game.name else LiveGameTitle.of(game),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 maxLines = 1,

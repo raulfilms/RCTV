@@ -76,7 +76,12 @@ data class DvrRecording(
     val ruleId: String? = null,
     val ruleKind: String = "",
     val ruleTitle: String = "",
-    val ruleImage: String? = null
+    val ruleImage: String? = null,
+    /**
+     * RCTV (owner, 17 Dec): the Library item the profile on now added its show with (the DVR show
+     * page's check stops the show from there); null when another profile added it.
+     */
+    val ruleOrigin: String? = null
 ) {
     /**
      * It can be watched: recorded, or being recorded with something in it already (RCTV, owner: a
@@ -424,7 +429,8 @@ object DvrRules {
                 ruleId = o.optString("rule_id").takeIf { it.isNotBlank() && it != "null" },
                 ruleKind = o.optString("rule_kind"),
                 ruleTitle = o.optString("rule_title"),
-                ruleImage = o.optString("rule_image").takeIf { it.startsWith("https://") }
+                ruleImage = o.optString("rule_image").takeIf { it.startsWith("https://") },
+                ruleOrigin = o.optString("rule_origin").takeIf { it.isNotBlank() && it != "null" }
             )
         }
         return limit to out

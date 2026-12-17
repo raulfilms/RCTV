@@ -284,6 +284,14 @@ class CloudDvr @Inject constructor(
     fun resumeMs(recording: DvrRecording, nowMs: Long = System.currentTimeMillis()): Long? =
         DvrResume.resumeMs(progress.load(profileManager.activeProfileId.value, recording.id), recording, nowMs)
 
+    /** RCTV (owner, 17 Dec): how much of [recording] this profile watched (0..1); null: not watched. */
+    fun watchedFraction(recording: DvrRecording): Float? {
+        val saved = progress.load(profileManager.activeProfileId.value, recording.id) ?: return null
+        if (saved.first < DvrResume.MIN_WATCHED_MS) return null
+        val length = DvrResume.lengthOf(recording, saved.second).takeIf { it > 0L } ?: return null
+        return (saved.first.toFloat() / length).coerceIn(0f, 1f)
+    }
+
     /**
      * RCTV (owner: "Resume from last watch"): this profile watched [recording] up to [positionMs]
      * (live or going back in the live TV player). [lengthMs]: 0 while it's still recording.

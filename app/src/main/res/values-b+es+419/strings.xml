@@ -2221,6 +2221,16 @@
     <string name="library_dvr_completed_empty">Las grabaciones aparecen aquí cuando terminan. Se guardan 4 días.</string>
     <string name="library_dvr_empty_title">Todavía no hay nada grabado</string>
     <string name="library_dvr_empty_subtitle">Agrega un juego, las noticias o un programa a tu biblioteca y se graba aquí. Las grabaciones se guardan 4 días.</string>
+    <string name="library_dvr_new_ago">Nuevo %1$s</string>
+    <string name="library_dvr_recorded_ago">Grabado %1$s</string>
+    <string name="library_dvr_new_episode">Nuevo episodio</string>
+    <string name="library_dvr_watched">VISTO</string>
+    <string name="library_dvr_not_yours">Solo el perfil que agregó este show puede dejar de grabarlo.</string>
+    <string name="library_dvr_bell_on">Te avisaremos antes de los episodios nuevos.</string>
+    <string name="library_dvr_bell_off">Los avisos de este show están apagados.</string>
+    <string name="library_dvr_stop_title">¿Dejar de grabar %1$s?</string>
+    <string name="library_dvr_stop_body">Los episodios nuevos no se van a grabar. Lo que ya se grabó se queda 4 días.</string>
+    <string name="library_dvr_stop_confirm">Dejar de grabar</string>
     <string name="library_dvr_recording_now">Grabando ahora</string>
     <string name="library_dvr_channel_not_found">No se encontró este canal en tu Guía en este momento</string>
     <string name="library_empty_imdb_tv_rated_title">No hay series calificadas en IMDb</string>

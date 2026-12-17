@@ -416,6 +416,28 @@
   Las cajitas y los otros TV no cambian.
 - Pruebas: `DeviceClassTest` (2) pasa en el arnés aparte, que no es el build de Android.
 
+### El DVR como YouTube TV: tarjetas y página de cada show (17 de diciembre, para la 1.18)
+
+- El dueño (fotos de YouTube TV): las tarjetas del DVR con la foto y debajo una línea y el nombre
+  grande; al entrar a un show, su página: el canal y cuántos hay, el nombre (o el logo del show si TMDB
+  lo tiene), "New episode / Thu, Dec 17 · 7:00 PM" a la derecha, ✓ y la campana, y la fila de episodios
+  grabados. Sus respuestas: foto del show por ahora (la del episodio después), ✓ y campana, sin meses.
+- Library › DVR (`LibraryDvr.kt`): `DvrYtvCard`: la foto (TMDB primero, si no la de la grabación; sin
+  foto, el logo del canal), el logo del canal pequeño abajo a la izquierda, "● REC" si se está grabando;
+  debajo "Recorded 3 hours ago" (o "New 3 hours ago · 2 recorded" en un show) y el nombre en 19.
+  Los juegos siguen con los escudos. Arreglado: la foto de un show ya no usa el logo del canal como foto.
+- `DvrShowPage` (pantalla completa, Back vuelve al DVR en su tarjeta): episodios con la foto del show,
+  cuánto dura ("1:01:00"), "VISTO"/barra roja de lo visto, "FOX News Channel · Recorded 3 hours ago" y
+  "Dec 16 · Jesse Watters Primetime". Un episodio se escoge como antes: sin ver, toca directo; visto o
+  grabándose, el panel del Guide.
+- ✓: está en la Library del perfil que lo agregó; oprimirlo pregunta y deja de grabar los próximos
+  (lo grabado se queda sus 4 días), como quitarlo de la Library. Otro perfil: avisa que solo el que lo
+  agregó puede. Para eso Supabase `dvr_list` dice ahora `rule_origin` (publicado por mí;
+  rctv-control `supabase-dvr-rule-origin.sql`).
+- Campana (`DvrShowBells`, por perfil en esa TV): el próximo episodio nuevo se avisa arriba a los 10, 5
+  y 2 minutos, como los juegos (`GameReminders`, "dvrshow:"); Watch abre su canal en vivo.
+- Sin compilar ni probar en TV (revisado que no hay errores de sintaxis).
+
 ### Escoger cómo empezar un show o una grabación: el panel del Guide (17 de diciembre, para la 1.18)
 
 - El dueño (foto del panel del Guide con *Red One*): "en cada grabación que haya sea lo mismo que en

@@ -334,6 +334,67 @@ fun LibraryScreen(
             dvrChoice = card
         }
     }
+    // RCTV (owner, 17 Dec, YouTube TV's show page): a show's tile opens its page over the DVR.
+    openedDvrShow?.let { show ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val bells = com.nuvio.tv.ui.components.rememberDvrShowBells()
+        val bellChanges by bells.changes.collectAsState()
+        val ruleId = show.cards.firstNotNullOfOrNull { it.recording.ruleId }
+        val bellOn = remember(ruleId, bellChanges) { ruleId != null && bells.isOn(ruleId) }
+        val origin = remember(show) { viewModel.dvrShowOrigin(show) }
+        var askStop by remember(show.show.key) { mutableStateOf(false) }
+        val closeShow = {
+            lastDvrShowKey = openedDvrShowKey
+            openedDvrShowKey = null
+        }
+        DvrShowPage(
+            show = show,
+            nextEpisode = remember(show) { viewModel.dvrNextEpisode(show) },
+            inLibrary = origin != null,
+            bellOn = bellOn,
+            watched = { viewModel.dvrWatched(it) },
+            onCheck = {
+                if (origin != null) {
+                    askStop = true
+                } else {
+                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                        context, context.getString(R.string.library_dvr_not_yours), android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onBell = {
+                if (ruleId != null) {
+                    bells.toggle(ruleId)
+                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                        context,
+                        context.getString(if (bells.isOn(ruleId)) R.string.library_dvr_bell_on else R.string.library_dvr_bell_off),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onEpisodeClick = { card -> openDvr(card) },
+            onDismiss = closeShow
+        )
+        if (askStop && origin != null) {
+            com.nuvio.tv.ui.components.NuvioDialog(
+                onDismiss = { askStop = false },
+                title = stringResource(R.string.library_dvr_stop_title, show.show.title),
+                subtitle = stringResource(R.string.library_dvr_stop_body)
+            ) {
+                androidx.tv.material3.Button(onClick = {
+                    askStop = false
+                    viewModel.stopDvrShow(origin)
+                    closeShow()
+                }) {
+                    androidx.tv.material3.Text(stringResource(R.string.library_dvr_stop_confirm))
+                }
+                androidx.tv.material3.Button(onClick = { askStop = false }) {
+                    androidx.tv.material3.Text(stringResource(R.string.action_cancel))
+                }
+            }
+        }
+    }
+
     dvrChoice?.let { card ->
         val recording = card.recording
         val onNow = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
@@ -546,7 +607,8 @@ fun LibraryScreen(
                 libraryDvrItems(
                     onNow = uiState.dvrOnNow,
                     shows = uiState.dvrShows,
-                    openedShow = openedDvrShow,
+                    // RCTV (owner, 17 Dec): an opened show is its own page now (over the DVR).
+                    openedShow = null,
                     cardWidth = if (verticalGrid) posterCardStyle.width else com.nuvio.tv.ui.components.AppleLandscapeCardWidth,
                     cardHeight = if (verticalGrid) posterCardStyle.height else com.nuvio.tv.ui.components.AppleLandscapeCardHeight,
                     cornerRadius = posterCardStyle.cornerRadius,
