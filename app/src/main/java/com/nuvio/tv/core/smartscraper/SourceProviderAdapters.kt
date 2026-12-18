@@ -231,10 +231,12 @@ internal object LatinoDebridAdapter : BaseStreamAdapter() {
 
 /**
  * RCTV: Addon LATAM (its name says "LATAM"): Spanish audio, and the Mexican and Colombian telenovelas
- * the other servers often don't have.
+ * the other servers often don't have. Multi Bridge too (owner, Dec 17 2026: like the other Latino
+ * ones; only its Latino links reach here, [MultiBridge]).
  */
 internal object LatamAdapter : BaseStreamAdapter() {
-    override fun handles(stream: Stream): Boolean = LATAM.containsMatchIn(stream.addonName)
+    override fun handles(stream: Stream): Boolean =
+        LATAM.containsMatchIn(stream.addonName) || MultiBridge.isName(stream.addonName)
 
     override fun identify(stream: Stream): ProviderIdentity =
         ProviderIdentity(key = stream.addonName, family = ProviderFamily.LATAM, debrid = spanishAddonDebrid(stream))

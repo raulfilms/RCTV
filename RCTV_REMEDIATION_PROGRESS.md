@@ -407,6 +407,18 @@
   debrid): por la regla del dueño la app nunca pone sola un link de una página, solo se escoge a mano
   en Sources. Por eso no fue él el que puso el episodio equivocado (además sus links no traen tamaño).
   No se pudo probar qué trae cada addon: sus links llevan las llaves de la cuenta y no se usan.
+- Después el dueño pidió: "ese nuevo de Multi Bridge que sea solo español y LATAM como los otros de
+  latino", y que sus links se puedan poner solos.
+  - `MultiBridge` (nuevo): reconoce el addon por su id (`org.multibridge.stremio.cf`) o su nombre, y
+    deja solo los links que dicen Latino ("Latino", "LAT", "LATAM", "es-419" o la bandera de México).
+    Castellano, VOSE y los que no dicen el idioma no se quedan. Se aplica al pedir los links
+    (`StreamRepositoryImpl.getStreamsFromAddon` y los links dentro de la ficha).
+  - `LatamAdapter` también lee Multi Bridge: es uno de los servidores en español (como Addon LATAM),
+    así que sus links se pueden poner solos y van en el mismo lugar que Addon LATAM.
+  - No se vio cómo escribe Multi Bridge sus links (su link está en Vault). Si después de la
+    actualización no sale nada de Multi Bridge, es que escribe el idioma de otra forma: hace falta
+    una foto de sus links.
+  - Pruebas: `MultiBridgeTest` (3); sin compilar.
 
 ### Revisión de Sentry del 17 y 18 de diciembre (para la próxima Beta)
 

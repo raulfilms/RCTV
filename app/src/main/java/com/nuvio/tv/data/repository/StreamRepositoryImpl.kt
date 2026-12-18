@@ -827,9 +827,11 @@ class StreamRepositoryImpl @Inject constructor(
 
         return when (val result = safeApiCall(context) { api.getStreams(streamUrl) }) {
             is NetworkResult.Success -> {
-                val streams = result.data.streams?.map { 
-                    it.toDomain(addonName, addonLogo) 
-                } ?: emptyList()
+                val streams = (result.data.streams?.map {
+                    it.toDomain(addonName, addonLogo)
+                } ?: emptyList())
+                    // RCTV (owner): Multi Bridge, only its Latino links.
+                    .let { com.nuvio.tv.core.smartscraper.MultiBridge.latinoOnly(addon.id, addonName, it) }
                 Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=${streamUrl.forLog()}")
                 NetworkResult.Success(streams)
             }
@@ -892,9 +894,10 @@ class StreamRepositoryImpl @Inject constructor(
                 is NetworkResult.Success -> {
                     val metaDto = result.data.meta ?: return emptyList()
                     val matchingVideo = metaDto.videos?.firstOrNull { it.id == videoId }
-                    val streams = matchingVideo?.streams
+                    val streams = (matchingVideo?.streams
                         ?.mapNotNull { it.toDomain(addon.displayName, addon.logo) }
-                        ?: emptyList()
+                        ?: emptyList())
+                        .let { com.nuvio.tv.core.smartscraper.MultiBridge.latinoOnly(addon.id, addon.displayName, it) }
                     Log.d(TAG, "Inline streams from meta: addon=${addon.displayName} videoId=$videoId found=${streams.size}")
                     streams
                 }
