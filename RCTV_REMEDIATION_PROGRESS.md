@@ -389,6 +389,25 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### El Señor de los Cielos puso "El Genio de los Deseos" (17 de diciembre, cuenta ADMIN, para la próxima Beta)
+
+- El dueño (fotos): S1 E1 de El Señor de los Cielos puso un archivo "El Genio De Los Deseos · S1 E1"
+  (984 MB, Multi); en la lista también "El Senor De La Casa · S1 E1". Otro show con el mismo número
+  de episodio.
+- Causa en la app: en una serie, un título que no es el del show pasaba si la temporada y el
+  episodio eran los pedidos (solo se rechazaba si el episodio no estaba claro). Las películas ya
+  tenían la regla "solo su título".
+- Arreglo: `TitleMatcher.anotherSpanishShow` + `SmartScoreEngine`: si el show tiene nombre en
+  español (dos o más palabritas españolas: "el", "de", "los"...) y el archivo trae otro nombre en
+  español, es otro show: se queda en la lista para escoger a mano, nunca se pone solo. Un nombre en
+  otro idioma ("Lord of the Skies") sigue valiendo, y un show con nombre en inglés no cambia.
+- Pruebas nuevas en `AutoStreamSeriesIdentityTest` (2); sin compilar (no hay compilador aquí).
+- Addons de ADMIN (del panel, sin links): AIOStreams x4, Torrentio RD/PM/TB, Latinobrid TB y PM,
+  Addon Latam y Multi Bridge (nuevo, solo en ADMIN). Multi Bridge saca links de 9 páginas web (sin
+  debrid): por la regla del dueño la app nunca pone sola un link de una página, solo se escoge a mano
+  en Sources. Por eso no fue él el que puso el episodio equivocado (además sus links no traen tamaño).
+  No se pudo probar qué trae cada addon: sus links llevan las llaves de la cuenta y no se usan.
+
 ### Revisión de Sentry del 17 y 18 de diciembre (para la próxima Beta)
 
 - Cuenta de Julio ("Living Room TV", Mi Box): solo cortes de canal (RCTV-TV-4), 6 desde el 17:

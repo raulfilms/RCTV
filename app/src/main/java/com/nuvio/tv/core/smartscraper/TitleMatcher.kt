@@ -95,6 +95,22 @@ object TitleMatcher {
         return (listOfNotNull(request.title) + request.alternateTitles).any { name -> keyWords(name).any { it in found } }
     }
 
+    /**
+     * RCTV (owner, Dec 17 2026: "El Señor de los Cielos" played "El Genio de los Deseos"): the show
+     * has a Spanish name and the release's title is another Spanish name, so another show. A
+     * Spanish server calls a show by its Spanish name, and this one already is. A release named in
+     * another language ("Lord of the Skies") isn't caught here.
+     */
+    fun anotherSpanishShow(releaseTitle: String?, request: SmartSourceRequest): Boolean {
+        val found = releaseTitle?.takeIf { it.isNotBlank() } ?: return false
+        if (!isSpanishName(found)) return false
+        return (listOfNotNull(request.title) + request.alternateTitles).any(::isSpanishName)
+    }
+
+    /** Two or more different little Spanish words ("El Señor de los Cielos"); "La La Land" or "El Camino" isn't. */
+    private fun isSpanishName(text: String): Boolean =
+        normalize(text).split(' ').filter { it in SPANISH_WORDS }.toSet().size >= 2
+
     /** The movie's names ([SmartSourceRequest.title] and its others) as [movieWords]. */
     private fun movieNames(request: SmartSourceRequest): List<List<String>> =
         (listOfNotNull(request.title) + request.alternateTitles).map(::movieWords).filter { it.isNotEmpty() }

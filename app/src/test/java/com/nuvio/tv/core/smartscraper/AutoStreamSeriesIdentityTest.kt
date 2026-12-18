@@ -117,6 +117,43 @@ class AutoStreamSeriesIdentityTest {
         assertTrue(result.candidates.single().scored.source.isSpanishServer)
     }
 
+    @Test
+    fun `a Spanish show never plays another Spanish show's episode of the same number`() {
+        // Owner, Dec 17 2026: El Señor de los Cielos S1 E1 played "El Genio de los Deseos" S1 E1.
+        val novela = SmartSourceRequest(
+            title = "El Señor de los Cielos", year = 2013, isSeries = true, season = 1, episode = 1,
+            runtimeMinutes = 45, originalLanguage = AudioLanguage.SPANISH
+        )
+        val result = rank(
+            novela,
+            latam("genio", "El Genio De Los Deseos S01E01 1080p"),
+            latam("casa", "El Senor De La Casa S01E01 1080p"),
+            latam("ok", "El Señor de los Cielos S01E01 1080p")
+        )
+        assertEquals(listOf("https://example.com/ok"), result.candidates.map { it.stream.url })
+        listOf("genio", "casa").forEach { id ->
+            assertEquals(
+                AutoStreamReject.WRONG_CONTENT,
+                result.rejected.first { it.first.stream.url == "https://example.com/$id" }.second
+            )
+        }
+    }
+
+    @Test
+    fun `another language's name of a Spanish show still plays`() {
+        val novela = SmartSourceRequest(
+            title = "El Señor de los Cielos", year = 2013, isSeries = true, season = 1, episode = 1,
+            runtimeMinutes = 45, originalLanguage = AudioLanguage.SPANISH
+        )
+        assertFalse(TitleMatcher.anotherSpanishShow("Lord of the Skies", novela))
+        assertTrue(TitleMatcher.anotherSpanishShow("El Genio De Los Deseos", novela))
+        // A show whose name isn't Spanish: a Spanish server's Spanish name can still be it.
+        val dragon = SmartSourceRequest(title = "House of the Dragon", year = 2022, isSeries = true, season = 1, episode = 1)
+        assertFalse(TitleMatcher.anotherSpanishShow("La Casa del Dragón", dragon))
+        val laLaLand = SmartSourceRequest(title = "La La Land", year = 2016, isSeries = false)
+        assertFalse(TitleMatcher.anotherSpanishShow("El Genio De Los Deseos", laLaLand))
+    }
+
     private fun latam(id: String, title: String) = Stream(
         name = "LATAM\n1080p",
         title = title,

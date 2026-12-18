@@ -242,7 +242,13 @@ object SmartScoreEngine {
             else -> 0.5f
         }
         val score = 0.35f * title + 0.15f * year + 0.5f * episodeScore
-        if (titleMatch == TitleMatch.MISMATCH && episodeScore < 0.75f) {
+        // RCTV (owner, Dec 17 2026: "El Señor de los Cielos" S1 E1 played "El Genio de los Deseos"
+        // S1 E1): another title is only this show when it can be another language's name of it. A
+        // Spanish name for a show whose own name is Spanish is another show, whatever its episode:
+        // kept in the list to choose by hand, never played on its own.
+        if (titleMatch == TitleMatch.MISMATCH &&
+            (episodeScore < 0.75f || TitleMatcher.anotherSpanishShow(release.title, request))
+        ) {
             return MetadataCheck(score, RejectReason.WRONG_TITLE)
         }
         return MetadataCheck(score, null)
