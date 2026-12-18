@@ -16,8 +16,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
@@ -36,6 +39,12 @@ import javax.inject.Singleton
  * series (NCIS, a reality show) and a movie aren't recorded: they stay in the Library as always.
  * A show not in the Guide yet is looked for again when the Guide changes. Each show once per profile
  * (taking it out of the Library and adding it again does it again).
+ *
+ * RCTV (owner, 18 Dec: "un botón al lado de Add to Library que ponga DVR, y si le doy ahí, pues esa
+ * serie se graba"): a series' DVR button ([toggleDvr]) records any series, whatever its genres, the
+ * same way: its next airing in the Guide (a new one first) goes to the Library's Events, and the show
+ * is followed on that channel (new episodes only, never repeats). Not in the Guide yet: looked for
+ * again each time the Guide changes. Off: that Library event (and so its recording rule) goes.
  */
 @Singleton
 class DvrLibraryShows @Inject constructor(
@@ -44,8 +53,10 @@ class DvrLibraryShows @Inject constructor(
     private val guideLoader: LiveTvGuideLoader,
     private val liveEventLibrary: LiveEventLibrary,
     private val cloudDvr: CloudDvr,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences
 ) {
+    private val dvrChanges = MutableStateFlow(0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     @Volatile private var started = false
@@ -59,8 +70,9 @@ class DvrLibraryShows @Inject constructor(
                 libraryRepository.libraryItems,
                 guideLoader.guide,
                 cloudDvr.enabled,
-                profileManager.activeProfileId
-            ) { items, guide, enabled, profile -> Quad(items, guide, enabled, profile) }
+                profileManager.activeProfileId,
+                dvrChanges
+            ) { items, guide, enabled, profile, _ -> Quad(items, guide, enabled, profile) }
                 .debounce(DEBOUNCE_MS)
                 .collect { (items, guide, enabled, profile) ->
                     try {
@@ -88,8 +100,24 @@ class DvrLibraryShows @Inject constructor(
             it.id !in kept && keyOf(it.name).length >= 3 &&
                 (it.genres.isEmpty() || DvrRules.isTvShow(it.name, it.genres, it.genres))
         }
-        if (pending.isEmpty()) return
-        val airings = nextAirings(snapshot, pending.map { keyOf(it.name) }.toSet(), System.currentTimeMillis())
+        // RCTV (owner, 18 Dec): the series whose DVR button is on and isn't recorded yet.
+        val dvrPending = dvrSeries(profile).filter { (id, name) ->
+            prefs.getString(eventKey(profile, id), null) == null && keyOf(name).length >= 2
+        }
+        if (pending.isEmpty() && dvrPending.isEmpty()) return
+        val airings = nextAirings(
+            snapshot,
+            (pending.map { keyOf(it.name) } + dvrPending.values.map { keyOf(it) }).toSet(),
+            System.currentTimeMillis()
+        )
+        for ((id, name) in dvrPending) {
+            val (channel, program) = airings[keyOf(name)] ?: continue
+            val result = liveEventLibrary.addProgram(channel, program)
+            if (result != com.nuvio.tv.ui.screens.livetv.LiveEventResult.FAILED) {
+                prefs.edit().putString(eventKey(profile, id), LiveEventLibrary.programEventId(channel, program)).apply()
+                android.util.Log.i(TAG, "Series DVR from the Guide: ${program.title}")
+            }
+        }
         for (entry in pending) {
             val (channel, program) = airings[keyOf(entry.name)] ?: continue
             val categories = program.categories + listOfNotNull(program.category)
@@ -107,6 +135,51 @@ class DvrLibraryShows @Inject constructor(
             }
         }
     }
+
+    /** RCTV (owner, 18 Dec): the series' DVR button is on (for the profile on now). */
+    fun isDvr(seriesId: String): Flow<Boolean> =
+        combine(dvrChanges, profileManager.activeProfileId) { _, profile -> seriesId in dvrSeries(profile) }
+            .distinctUntilChanged()
+
+    /**
+     * The series' DVR button: on, its new episodes are recorded; off, no longer (its Library event,
+     * and so its recording rule, goes). True when it's on now.
+     */
+    suspend fun toggleDvr(seriesId: String, name: String): Boolean {
+        val profile = profileManager.activeProfileId.value
+        val key = KEY_DVR + profile
+        val saved = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
+        val existing = saved.firstOrNull { it.substringBefore(SEP) == seriesId }
+        val on = if (existing != null) {
+            saved.remove(existing)
+            val eventId = prefs.getString(eventKey(profile, seriesId), null)
+            prefs.edit().putStringSet(key, saved).remove(eventKey(profile, seriesId)).apply()
+            if (eventId != null) {
+                try {
+                    libraryPreferences.removeItem(eventId, CloudDvr.LIBRARY_EVENT_TYPE, profile)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w(TAG, "Series DVR off: ${e.javaClass.simpleName}")
+                }
+            }
+            false
+        } else {
+            saved += seriesId + SEP + name
+            prefs.edit().putStringSet(key, saved).apply()
+            true
+        }
+        dvrChanges.value = dvrChanges.value + 1
+        return on
+    }
+
+    /** The series whose DVR button is on for [profile]: id → name. */
+    private fun dvrSeries(profile: Int): Map<String, String> =
+        prefs.getStringSet(KEY_DVR + profile, emptySet()).orEmpty().associate {
+            it.substringBefore(SEP) to it.substringAfter(SEP, "")
+        }
+
+    private fun eventKey(profile: Int, seriesId: String) = "$KEY_DVR_EVENT$profile:$seriesId"
 
     /**
      * Each wanted show's next airing in the Guide (a new one first), on a channel the Guide shows. The
@@ -138,6 +211,9 @@ class DvrLibraryShows @Inject constructor(
         const val TAG = "DvrLibraryShows"
         const val PREFS = "rctv_dvr_library_shows"
         const val KEY_DONE = "done_"
+        const val KEY_DVR = "dvr_"
+        const val KEY_DVR_EVENT = "dvr_event_"
+        const val SEP = "\u0001"
         const val DEBOUNCE_MS = 5_000L
     }
 }

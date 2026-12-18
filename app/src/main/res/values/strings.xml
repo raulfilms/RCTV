@@ -4774,6 +4774,10 @@
     <string name="dvr_badge_scheduled">Will record</string>
     <string name="dvr_badge_failed">Not recorded</string>
     <string name="dvr_start_from_beginning">Start from beginning</string>
+    <string name="detail_dvr_record">DVR: record new episodes</string>
+    <string name="detail_dvr_stop">Stop recording this series</string>
+    <string name="detail_dvr_on">%1$s: its new episodes will be recorded</string>
+    <string name="detail_dvr_off">%1$s: no longer recorded</string>
     <string name="dvr_play_failed">The recording couldn\'t be opened. Try again in a moment.</string>
     <string name="player_mpv_unavailable">The second player can\'t start on this TV right now. Closing and opening the app again usually fixes it.</string>
     <!-- RCTV Cloud DVR: ★ PRIORITY (a backup version records beside the main one) -->

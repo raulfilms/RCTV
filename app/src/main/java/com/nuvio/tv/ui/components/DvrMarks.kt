@@ -48,6 +48,8 @@ interface DvrEntryPoint {
     fun showBells(): com.nuvio.tv.data.dvr.DvrShowBells
     /** RCTV (owner, 17 Dec): the Guide (its Schedules Direct pictures for the DVR). */
     fun guideLoader(): com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
+    /** RCTV (owner, 18 Dec): a series' DVR button. */
+    fun libraryShows(): com.nuvio.tv.data.dvr.DvrLibraryShows
 }
 
 /** RCTV (owner, 17 Dec): the DVR show pages' bells. */

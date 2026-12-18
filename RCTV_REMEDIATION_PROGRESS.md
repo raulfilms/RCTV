@@ -773,6 +773,23 @@
 - No se tocó cómo cargan los canales ni el IPTV.
 - Solo se revisó la sintaxis con kotlinc; no compilado ni probado en un TV.
 
+### Botón DVR en las series (18 de diciembre)
+
+- Pedido del dueño: "un botón al lado de Add to Library que ponga DVR, y si le doy ahí, pues esa
+  serie se graba". Las series de TMDB (dramas, comedias) no se grababan al añadirlas a la librería.
+- En la página de una serie, al lado de Add to Library: botón DVR (icono "DVR"; rojo cuando está
+  puesto). Solo en series y solo en cuentas con DVR.
+- Al ponerlo: `DvrLibraryShows.toggleDvr` guarda la serie (por perfil). Se busca en la guía por su
+  nombre; la próxima vez que sale (una nueva primero) va a los Eventos de la librería como desde la
+  Guía (`LiveEventLibrary.addProgram`): se graba y se sigue el show en ese canal, solo episodios
+  nuevos, nunca repeticiones. Si no está en la guía todavía, se vuelve a buscar cada vez que la guía
+  cambia.
+- Al quitarlo: se borra ese evento de la librería y con él su regla de grabación.
+- Sin cambios en Supabase ni en el grabador.
+- Límite: se busca por el nombre de la serie en la app; si la guía la llama distinto, no la
+  encuentra.
+- Solo se revisó la sintaxis con kotlinc; no compilado ni probado en un TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

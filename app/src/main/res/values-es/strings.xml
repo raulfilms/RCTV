@@ -2071,6 +2071,10 @@
     <string name="dvr_badge_scheduled">Se grabará</string>
     <string name="dvr_badge_failed">No se grabó</string>
     <string name="dvr_start_from_beginning">Ver desde el principio</string>
+    <string name="detail_dvr_record">DVR: grabar los episodios nuevos</string>
+    <string name="detail_dvr_stop">Dejar de grabar esta serie</string>
+    <string name="detail_dvr_on">%1$s: se grabarán sus episodios nuevos</string>
+    <string name="detail_dvr_off">%1$s: ya no se graba</string>
     <string name="dvr_play_failed">No se pudo abrir la grabación. Inténtalo de nuevo en un momento.</string>
     <string name="player_mpv_unavailable">El segundo reproductor no puede abrir ahora en este TV. Cerrar y volver a abrir la app suele arreglarlo.</string>
     <string name="licenses_attributions_theintrodb_title">TheIntroDB</string>

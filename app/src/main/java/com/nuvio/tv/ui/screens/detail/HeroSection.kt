@@ -76,6 +76,7 @@ import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FiberDvr
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +117,9 @@ fun HeroContentSection(
     restorePlayFocusToken: Int = 0,
     onHeroActionFocused: () -> Unit = {},
     onPlayFocusRestored: () -> Unit = {},
-    onShowFullDescription: () -> Unit = {}
+    onShowFullDescription: () -> Unit = {},
+    /** RCTV (owner, 18 Dec): a series' DVR button next to Add to Library (null: none). */
+    seriesDvr: SeriesDvrState? = null
 ) {
     val context = LocalContext.current
     val isSeriesApi = remember(meta.apiType) {
@@ -323,6 +326,25 @@ fun HeroContentSection(
                             upFocusRequester = buttonsUpTarget,
                             onFocused = onHeroActionFocused
                         )
+
+                        // RCTV (owner, 18 Dec: "un botón al lado de Add to Library que ponga DVR"): on
+                        // (red), the series' new episodes are recorded.
+                        if (seriesDvr != null) {
+                            ActionIconButton(
+                                icon = Icons.Default.FiberDvr,
+                                contentDescription = if (seriesDvr.isOn) {
+                                    stringResource(R.string.detail_dvr_stop)
+                                } else {
+                                    stringResource(R.string.detail_dvr_record)
+                                },
+                                onClick = seriesDvr.toggle,
+                                selected = seriesDvr.isOn,
+                                selectedContainerColor = Color(0xFFE50914),
+                                selectedContentColor = Color.White,
+                                upFocusRequester = buttonsUpTarget,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
 
                         if (meta.apiType == "movie") {
                             ActionIconButton(
