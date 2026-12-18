@@ -105,3 +105,30 @@ private fun String.safeStartupHost(): String {
         android.net.Uri.parse(this).host ?: substringBefore("://").takeIf { it.isNotBlank() } ?: "unknown"
     }.getOrDefault("unknown")
 }
+
+/**
+ * RCTV (owner, 17 Dec 2026: "no me pongas el canal… que salga rápido, ya está grabado"): a recording
+ * opened from the DVR ([LiveDvrHandoff.Opening]) starts as the player's first playback: its playlist
+ * as the account's recording, from where it's to be watched, in the live TV player. Nothing else is
+ * played first (the route's address is that same playlist).
+ */
+internal fun PlayerRuntimeController.startWithCloudRecording(
+    url: String,
+    name: String,
+    logo: String?,
+    startPositionMs: Long,
+    recordingId: String?
+) {
+    if (initialPlaybackStarted) return
+    initialPlaybackStarted = true
+    startVideoFreezeGuard()
+    switchToLiveChannel(
+        url,
+        name,
+        logo,
+        recording = true,
+        startPositionMs = startPositionMs,
+        cloudRecording = true,
+        cloudRecordingId = recordingId
+    )
+}

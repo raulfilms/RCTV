@@ -881,7 +881,13 @@ private fun RecordedTile(recording: com.nuvio.tv.data.dvr.DvrRecording, modifier
     FocusCard(onClick = onClick, onLongClick = onClick, modifier = modifier.width(LiveWidth).height(LiveHeight)) {
         val art = picture
         if (art != null) {
-            AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = art,
+                onError = { com.nuvio.tv.ui.screens.library.DvrPictureFailures.failed(art) },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
             if (recording.channelLogo != null) {
                 AsyncImage(
                     model = recording.channelLogo,

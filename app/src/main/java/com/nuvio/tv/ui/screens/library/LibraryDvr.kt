@@ -264,17 +264,75 @@ internal fun dvrProgramOf(
     )
 
 /**
- * RCTV (owner, 17 Dec: "coje los backdrops de Schedules Direct"): a recording's picture: its own (the
- * show's, then the airing's; on the Master Schedules Direct's with the show's title) first, never
- * its channel's logo; without one, TMDB's.
+ * RCTV (owner, 17 Dec: "coje los backdrops de Schedules Direct"; "hay programas que no tienen
+ * thumbnail… en Schedule Direct hay thumbnails para esos programas"): a recording's picture, never its
+ * channel's logo: its own (the show's, then the airing's), then Schedules Direct's with the show's
+ * title (on the Master: the Guide's picture for a show of that name, then its series' picture), then
+ * TMDB's. A picture that doesn't load ([DvrPictureFailures]) gives way to the next one.
  */
 @Composable
 internal fun rememberDvrPicture(recording: com.nuvio.tv.data.dvr.DvrRecording, pictureUrl: String? = null): String? {
     val own = listOf(pictureUrl, recording.ruleImage, recording.imageUrl)
-        .firstOrNull { !it.isNullOrBlank() && it.startsWith("https://") && it != recording.channelLogo }
-    if (own != null) return own
+        .filter { !it.isNullOrBlank() && it.startsWith("https://") && it != recording.channelLogo }
+        .filterNotNull()
+    val context = LocalContext.current
+    val guideLoader = androidx.compose.runtime.remember(context) {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, com.nuvio.tv.ui.components.DvrEntryPoint::class.java)
+            .guideLoader()
+    }
+    val guideSd by androidx.compose.runtime.produceState<String?>(null, recording.title) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DvrGuidePictures.of(guideLoader.guide.value, recording.title)
+        }
+    }
     val program = androidx.compose.runtime.remember(recording.id) { dvrProgramOf(recording).copy(imageUrl = null) }
-    return com.nuvio.tv.ui.components.rememberProgramPicture(program)
+    val tmdb = com.nuvio.tv.ui.components.rememberProgramPicture(program)
+    return (own + listOfNotNull(guideSd, recording.sdImage, tmdb)).firstOrNull { DvrPictureFailures.ok(it) }
+}
+
+/** RCTV: the DVR's pictures that didn't load this session (one the VPS doesn't have yet): the next one is shown. */
+internal object DvrPictureFailures {
+    private val failed = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    fun failed(url: String?) {
+        if (url != null) failed[url] = true
+    }
+
+    fun ok(url: String?): Boolean = url != null && failed[url] != true
+}
+
+/**
+ * RCTV (owner, 17 Dec): the Master's Guide pictures from Schedules Direct, by the show's name: a
+ * recording of a show the Guide has (it airs again) gets that picture, which the VPS already has.
+ * Read once for each Guide (off the main thread).
+ */
+internal object DvrGuidePictures {
+    @Volatile private var source: Map<String, List<com.nuvio.tv.domain.model.EpgProgram>>? = null
+    @Volatile private var byTitle: Map<String, String> = emptyMap()
+
+    fun of(guide: com.nuvio.tv.ui.screens.livetv.LiveGuideSnapshot?, title: String): String? {
+        val epg = guide?.takeUnless { it.isPreview }?.epgByChannel?.takeIf { it.isNotEmpty() } ?: return null
+        if (source !== epg) {
+            synchronized(this) {
+                if (source !== epg) {
+                    val out = HashMap<String, String>()
+                    for (programs in epg.values) {
+                        for (program in programs) {
+                            val url = com.nuvio.tv.data.livetv.ProgramArtProvider.scheduleDirectOf(program) ?: continue
+                            out.putIfAbsent(keyOf(program.title), url)
+                        }
+                    }
+                    byTitle = out
+                    source = epg
+                }
+            }
+        }
+        return byTitle[keyOf(title)]
+    }
+
+    private fun keyOf(title: String): String =
+        com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(title).lowercase(java.util.Locale.ROOT)
 }
 
 /** When it finished being recorded (its scheduled end while it's still recording). */
@@ -304,6 +362,7 @@ private fun DvrPicture(
         if (picture != null) {
             coil3.compose.AsyncImage(
                 model = picture,
+                onError = { DvrPictureFailures.failed(picture) },
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

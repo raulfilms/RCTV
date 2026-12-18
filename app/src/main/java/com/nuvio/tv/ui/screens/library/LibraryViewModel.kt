@@ -1739,22 +1739,15 @@ class LibraryViewModel @Inject constructor(
         val dvr = cloudDvr ?: return
         // RCTV (owner, 16 Dec: "todo el mismo player"): on its channel in the live TV player, where
         // this profile left it; the recordings' player only when its channel isn't in the Guide.
+        // RCTV (owner, 17 Dec): the recording itself at once, never the channel live first.
         val resumeMs = dvr.resumeMs(recording)
-        com.nuvio.tv.ui.screens.player.dvrLiveRoute(
-            recording,
-            guideLoader?.guide?.value,
-            resumeMs?.let { recording.recordedFromMs + it }
-        )?.let { route ->
-            onRoute(route)
-            return
-        }
         viewModelScope.launch {
-            val url = dvr.playUrl(recording)
-            if (url == null) {
+            val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader?.guide?.value) { dvr.playUrl(it) }
+            if (route == null) {
                 com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
-            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = false))
+            onRoute(route)
         }
     }
 

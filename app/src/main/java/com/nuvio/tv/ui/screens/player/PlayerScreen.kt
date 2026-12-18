@@ -1032,7 +1032,16 @@ fun PlayerScreen(
     val activity = LocalContext.current as? android.app.Activity
     LaunchedEffect(activity) {
         viewModel.attachHostActivity(activity)
-        viewModel.startInitialPlaybackIfNeeded()
+        // RCTV (owner, 17 Dec: "no me pongas el canal, yo quiero ver lo que está grabado… rápido"): a
+        // recording opened from the DVR, Home, Sports or the Guide plays at once, as a recording, on
+        // its channel in this live TV player (the Guide isn't waited for).
+        val opening = if (isLiveTvChannel) LiveDvrHandoff.takeOpening(viewModel.initialStreamUrl) else null
+        if (opening != null) {
+            liveTvViewModel.dvrPlayingRecording(opening.channel, opening.start)
+            viewModel.startWithCloudRecording(opening.start, opening.channel.name, opening.channel.logoUrl)
+        } else {
+            viewModel.startInitialPlaybackIfNeeded()
+        }
     }
     DisposableEffect(activity) {
         onDispose {

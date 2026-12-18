@@ -389,6 +389,37 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### DVR: grabaciones directo, equipos y fotos (17 de diciembre, noche, para la próxima Beta)
+
+- El dueño (1.18 Beta, fotos): en Library › DVR › Special Report, la grabación a veces abría Fox News
+  en vivo. Quiere que toda grabación abra la grabación, rápido, en el mismo player de Live TV; que los
+  equipos de My Teams graben sus juegos (76ers no grababa); y fotos de Schedules Direct en el DVR.
+- Grabaciones (app): antes la ruta abría el canal en vivo y el player cambiaba a la grabación cuando
+  la Guía tenía el canal, dentro de un minuto (`LiveDvrHandoff`, 60 s). Con la Guía tardando (la app
+  cerrada por memoria en la Mi Box), se quedaba en vivo.
+  - Nuevo `dvrOpenRoute`: pide la lista de la grabación antes de abrir, y el player arranca con ella
+    como grabación (`LiveDvrHandoff.open`/`takeOpening`, `startWithCloudRecording`), en su canal en el
+    player de Live TV, desde donde se quedó. No abre el canal en vivo antes ni espera la Guía.
+  - Lo usan Library (DVR y eventos), Home (Catch Up y seguir viendo), Live TV y Sports. Si el canal no
+    está en la Guía, sigue el player de grabaciones como antes.
+- Equipos (Supabase, ya publicado): ESPN no le contesta al VPS ni a las funciones de Supabase; a la
+  base de datos sí. `supabase-dvr-teams.sql`: cada 5 minutos (pg_cron + pg_net) la base de datos pide
+  el calendario de 3 equipos (cada equipo cada 6 horas) y programa los juegos de los próximos 8 días con
+  `dvr_schedule_game` (la misma del VPS: un juego es una sola grabación). Probado: 18 juegos nuevos
+  (76ers: 21 y 23 de diciembre; Lakers, Heat, Pelicans, Alabama, Texas). MLB no tiene juegos ahora.
+  - Primero se probó con una función (`dvr-teams`); ESPN no le contesta. Quedó publicada sin uso (sin
+    llave, contesta 401): se puede borrar.
+- Fotos: en R2 no hay ninguna foto de Schedules Direct de esos shows (dvr-art da NoSuchKey para FOX and
+  Friends, Faulkner Focus, Special Report, Outnumbered, America's Newsroom, Bloomberg y Última
+  palabra). El trabajo del VPS que las baja (`rctv-artwork.timer`) no las ha bajado: hay que correrlo
+  en el VPS y ver qué dice.
+  - `dvr_list` dice además `sd_image` (Master: el link dvr-art de la serie de la regla).
+    `supabase-dvr-pictures.sql`, ya publicado.
+  - App: la foto de una grabación: la suya, la de Schedules Direct de la Guía por el nombre del show,
+    la de su serie (`sd_image`), y TMDB. La que no carga pasa a la siguiente (`DvrPictureFailures`).
+    Antes TMDB ponía la foto de otra serie con el mismo nombre (Outnumbered, la comedia inglesa).
+- Sin compilar ni probar en TV (revisión de sintaxis con kotlinc: sin errores).
+
 ### El Señor de los Cielos puso "El Genio de los Deseos" (17 de diciembre, cuenta ADMIN, para la próxima Beta)
 
 - El dueño (fotos): S1 E1 de El Señor de los Cielos puso un archivo "El Genio De Los Deseos · S1 E1"

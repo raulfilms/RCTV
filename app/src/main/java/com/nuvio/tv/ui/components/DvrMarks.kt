@@ -46,6 +46,8 @@ import dagger.hilt.components.SingletonComponent
 interface DvrEntryPoint {
     fun cloudDvr(): CloudDvr
     fun showBells(): com.nuvio.tv.data.dvr.DvrShowBells
+    /** RCTV (owner, 17 Dec): the Guide (its Schedules Direct pictures for the DVR). */
+    fun guideLoader(): com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
 }
 
 /** RCTV (owner, 17 Dec): the DVR show pages' bells. */

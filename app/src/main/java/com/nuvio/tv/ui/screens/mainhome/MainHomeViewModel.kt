@@ -289,7 +289,7 @@ class MainHomeViewModel @Inject constructor(
         if (leftAtMs < recording.recordedFromMs) return null
         val position = recording.positionAt(leftAtMs - RESUME_RECORDING_BACK_MS)
         // Still being recorded: back on its channel in the live TV player, where it was left.
-        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guide, recording.recordedFromMs + position)
+        com.nuvio.tv.ui.screens.player.dvrOpenRoute(recording, guide, recording.recordedFromMs + position) { cloudDvr.playUrl(it) }
             ?.let { return HomeResume.Recording(it) }
         val url = cloudDvr.playUrl(recording) ?: return null
         if (position >= 1_000L) {

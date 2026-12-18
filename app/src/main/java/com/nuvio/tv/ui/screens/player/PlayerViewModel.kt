@@ -371,6 +371,14 @@ class PlayerViewModel @Inject constructor(
         controller.startInitialPlaybackIfNeeded()
     }
 
+    /** RCTV: the route's address, as it was opened. */
+    val initialStreamUrl: String get() = controller.initialStreamUrl
+
+    /** RCTV (owner, 17 Dec): a recording opened from the DVR is the first thing played ([LiveDvrHandoff.Opening]). */
+    fun startWithCloudRecording(start: LiveDvrStart, name: String, logo: String?) {
+        controller.startWithCloudRecording(start.url, name, logo, start.startPositionMs, start.recordingId)
+    }
+
     fun onEvent(event: PlayerEvent) {
         controller.onEvent(event)
     }

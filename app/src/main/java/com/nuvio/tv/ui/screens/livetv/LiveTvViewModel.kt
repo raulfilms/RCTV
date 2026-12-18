@@ -363,19 +363,15 @@ class LiveTvViewModel @Inject constructor(
      * (to live from there); recorded: the recordings' player. From the cloud: no IPTV connection.
      */
     fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?, onRoute: (String) -> Unit) {
-        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value, resumeMs?.let { recording.recordedFromMs + it })?.let { route ->
-            dismissProgramDetails()
-            onRoute(route)
-            return
-        }
+        // RCTV (owner, 17 Dec): the recording itself at once, on its channel in the live TV player.
         viewModelScope.launch {
-            val url = cloudDvr.playUrl(recording)
-            if (url == null) {
+            val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader.guide.value) { cloudDvr.playUrl(it) }
+            if (route == null) {
                 com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, appContext.getString(R.string.dvr_play_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             dismissProgramDetails()
-            onRoute(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = resumeMs == null))
+            onRoute(route)
         }
     }
 

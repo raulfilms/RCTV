@@ -358,5 +358,36 @@ object LiveDvrHandoff {
     private fun fresh(): Pending? =
         pending?.takeIf { android.os.SystemClock.elapsedRealtime() - it.atMs < HANDOFF_MAX_AGE_MS }
 
+    /**
+     * RCTV (owner, 17 Dec: "no me pongas el canal… quiero ver lo que está grabado… que sea rápido, ya
+     * está grabado"): a recording opened from the DVR, Home, Sports or the Guide. The player starts on
+     * its own playlist ([Opening.start]) at once, on its channel in the live TV player: never the
+     * channel live first, and without waiting for the Guide to load (it used to wait for it, and a
+     * Guide slower than a minute left the channel live).
+     */
+    class Opening(
+        val channel: com.nuvio.tv.domain.model.LiveTvChannel,
+        val start: LiveDvrStart,
+        val atMs: Long
+    )
+
+    @Volatile private var opening: Opening? = null
+
+    fun open(channel: com.nuvio.tv.domain.model.LiveTvChannel, start: LiveDvrStart) {
+        pending = null
+        opening = Opening(channel, start, android.os.SystemClock.elapsedRealtime())
+        start.recordingId?.let { pinned = channel.id to it }
+    }
+
+    /** The recording opened for the player whose address is [url] (taken once, within two minutes). */
+    fun takeOpening(url: String): Opening? {
+        val chosen = opening?.takeIf {
+            it.start.url == url && android.os.SystemClock.elapsedRealtime() - it.atMs < OPENING_MAX_AGE_MS
+        } ?: return null
+        opening = null
+        return chosen
+    }
+
     private const val HANDOFF_MAX_AGE_MS = 60_000L
+    private const val OPENING_MAX_AGE_MS = 120_000L
 }

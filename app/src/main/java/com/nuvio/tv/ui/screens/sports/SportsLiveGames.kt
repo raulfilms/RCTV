@@ -889,8 +889,13 @@ class SportsWatchViewModel @Inject constructor(
      * RCTV Cloud DVR (owner): a game still being recorded, from its start, on the channel it's recorded
      * from in the live TV player (back and forward through it, forward to live); null: not there.
      */
-    fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording, fromMs: Long? = null): String? {
-        val route = com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value, fromMs) ?: return null
+    suspend fun dvrLiveRoute(
+        recording: com.nuvio.tv.data.dvr.DvrRecording,
+        fromMs: Long?,
+        playUrl: suspend (com.nuvio.tv.data.dvr.DvrRecording) -> String?
+    ): String? {
+        // RCTV (owner, 17 Dec): the recording itself at once, never the channel live first.
+        val route = com.nuvio.tv.ui.screens.player.dvrOpenRoute(recording, guideLoader.guide.value, fromMs, playUrl) ?: return null
         // The player's Networks row has the Guide's channels (it was empty when a game came first).
         guideLoader.guide.value?.takeIf { !it.isPreview && it.channels.isNotEmpty() }?.let { guide ->
             if (playerSession.guide.value.channels.isEmpty()) {
@@ -1271,9 +1276,13 @@ fun rememberSportsGameOpener(
     // RCTV (owner: "Resume from last watch"): from where this profile left it ([resumeMs]), or from its start.
     fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?) {
         // Still being recorded: its channel in the live TV player.
-        val liveRoute = viewModel.dvrLiveRoute(recording, resumeMs?.let { recording.recordedFromMs + it })
-        val opener = openRoute
-        if (liveRoute != null && opener != null) opener(liveRoute) else scope.launch {
+        scope.launch {
+            val liveRoute = viewModel.dvrLiveRoute(recording, resumeMs?.let { recording.recordedFromMs + it }) { dvr.playUrl(it) }
+            val opener = openRoute
+            if (liveRoute != null && opener != null) {
+                opener(liveRoute)
+                return@launch
+            }
             val url = dvr.playUrl(recording)
             val route = openRoute
             if (url == null || route == null) {
