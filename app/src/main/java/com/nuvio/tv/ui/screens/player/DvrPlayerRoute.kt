@@ -82,7 +82,8 @@ suspend fun dvrOpenRoute(
             segmentEndMs = until,
             cloud = true,
             recordingId = recording.id
-        )
+        ),
+        recording
     )
     return Screen.Player.createRoute(
         streamUrl = url,

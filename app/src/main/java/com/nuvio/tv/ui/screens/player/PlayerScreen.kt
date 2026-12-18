@@ -464,6 +464,40 @@ fun PlayerScreen(
             LiveDvrHandoff.hasPendingRecording(it.id))
     }
     val dvrRecording = dvrChannel != null && dvrState.recording && dvrState.channelId == dvrChannel.id
+    // RCTV (owner, 18 Dec: "tiene que ponerlo inmediatamente… yo no quiero el nombre [del canal]"):
+    // the recorded show playing (or about to): its name, episode and picture from the first moment,
+    // without waiting for the Guide, never the channel's name. Only while that same recording plays
+    // (live, or another recording on the timeline, is the Guide's again).
+    val recordedShow = LiveDvrHandoff.showing?.takeIf { show ->
+        isLiveTvChannel && if (dvrState.recording) {
+            dvrState.cloud && dvrState.segmentStartMs == show.recordedFromMs
+        } else {
+            LiveDvrHandoff.isOpening(viewModel.initialStreamUrl)
+        }
+    }
+    val recordedShowProgram = remember(recordedShow?.id) {
+        recordedShow?.let { show ->
+            com.nuvio.tv.domain.model.EpgProgram(
+                channelId = "",
+                title = show.title,
+                subtitle = show.subtitle.takeIf { it.isNotBlank() },
+                startMs = show.startMs,
+                endMs = show.endMs,
+                imageUrl = show.imageUrl
+            )
+        }
+    }
+    val recordedShowContext = LocalContext.current
+    val recordedShowArt by androidx.compose.runtime.produceState<com.nuvio.tv.ui.screens.livetv.GuideProgramArt?>(null, recordedShowProgram) {
+        value = recordedShowProgram?.let { program ->
+            runCatching {
+                dagger.hilt.android.EntryPointAccessors
+                    .fromApplication(recordedShowContext.applicationContext, com.nuvio.tv.ui.components.ProgramArtEntryPoint::class.java)
+                    .programArt()
+                    .programArt(program)
+            }.getOrNull()
+        }
+    }
     // Where the timeline was moved to (it plays there a moment after letting go).
     var dvrPreviewMs by remember { mutableStateOf<Long?>(null) }
     // [0]: the wait before a moved timeline plays; [1]: the recording (or live) being opened.
@@ -590,6 +624,9 @@ fun PlayerScreen(
         dvrJobs[0]?.cancel()
         dvrPreviewMs = null
         dvrPausedLiveAt[0] = 0L
+        // RCTV (owner, 18 Dec): a recording playing stays a recording while its channel is looked up
+        // again (the Guide reloading): only another channel starts live.
+        if (playingLiveChannel == null && liveTvViewModel.dvr.value.recording) return@LaunchedEffect
         if (liveTvViewModel.dvr.value.channelId != playingLiveChannel?.id) liveTvViewModel.dvrPlayingLive(playingLiveChannel)
     }
     // A recorded show chosen on Home's Catch Up: the channel opens on it, from its start.
@@ -1863,8 +1900,9 @@ fun PlayerScreen(
             visible = uiState.showLoadingOverlay && uiState.error == null && !postPlayRecommendationState.isVisible &&
                 liveSwitchFrame == null,
             backdropUrl = uiState.backdrop,
-            logoUrl = uiState.logo,
-            title = uiState.title,
+            logoUrl = if (recordedShow != null) recordedShowArt?.logo else uiState.logo,
+            title = recordedShow?.let { com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
+                ?: uiState.title,
             message = uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream },
             progress = uiState.loadingProgress,
             modifier = Modifier
@@ -1896,13 +1934,14 @@ fun PlayerScreen(
         // RCTV (owner, 17 Dec: "si estoy viendo un programa grabado… quiero que salga el logo del
         // programa", not the channel's): a recording paused shows its show (TMDB's logo, else its
         // name) and what it's about.
-        val pausedProgram = remember(uiState.showPauseOverlay, dvrRecording, playingLiveChannel?.id) {
+        val pausedProgram = remember(uiState.showPauseOverlay, dvrRecording, playingLiveChannel?.id, recordedShowProgram) {
             val channel = playingLiveChannel
-            if (uiState.showPauseOverlay && dvrRecording && channel != null) {
+            val fromGuide = if (uiState.showPauseOverlay && dvrRecording && channel != null) {
                 liveTvViewModel.programAt(channel, dvrPositionNow())
             } else {
                 null
             }
+            fromGuide ?: recordedShowProgram?.takeIf { uiState.showPauseOverlay }
         }
         val pausedArtContext = LocalContext.current
         val pausedArt by androidx.compose.runtime.produceState<com.nuvio.tv.ui.screens.livetv.GuideProgramArt?>(null, pausedProgram?.title) {
@@ -2199,6 +2238,7 @@ fun PlayerScreen(
                         ?.let { LiveGameLanguage(spanish = gameSpanish, onChoose = chooseGameLanguage) },
                     onReportProblem = { viewModel.openBugReport() },
                     onOpenMoreToWatch = openMoreToWatch,
+                    recordedShow = recordedShow,
                     // RCTV (owner, the DVR): a recorded program of the channel playing: right here,
                     // from its start, on the timeline.
                     // RCTV (owner, 17 Dec): a show's recording chosen in Episodes plays here, from
@@ -2220,7 +2260,7 @@ fun PlayerScreen(
                                     ).show()
                                     return@launch
                                 }
-                                LiveDvrHandoff.pin(channel.id, recording.id)
+                                LiveDvrHandoff.pin(channel.id, recording.id, recording)
                                 liveTvViewModel.dvrPlayingRecording(channel, start)
                                 viewModel.playLiveRecording(
                                     url = start.url,

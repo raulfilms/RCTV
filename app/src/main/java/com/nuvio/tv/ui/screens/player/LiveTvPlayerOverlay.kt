@@ -177,7 +177,12 @@ internal fun LiveTvPlayerOverlay(
      */
     dvr: LiveDvrUi? = null,
     /** RCTV (owner, 17 Dec): a recording chosen in a show's Episodes (it plays in this player). */
-    onPlayRecording: (com.nuvio.tv.data.dvr.DvrRecording) -> Unit = {}
+    onPlayRecording: (com.nuvio.tv.data.dvr.DvrRecording) -> Unit = {},
+    /**
+     * RCTV (owner, 18 Dec: "yo no quiero el nombre [del canal]"): the account's recording playing:
+     * its show and episode at once (before the Guide), never the channel's name.
+     */
+    recordedShow: com.nuvio.tv.data.dvr.DvrRecording? = null
 ) {
     val guide by liveViewModel.guide.collectAsState()
     val nowMs by liveViewModel.nowMs.collectAsState()
@@ -193,7 +198,14 @@ internal fun LiveTvPlayerOverlay(
     val hasCatchUp = (channel?.archiveDays ?: 0) > 0
     // RCTV (owner, the DVR): what's on where the timeline is (behind live: what was on then).
     val atMs = dvr?.let { it.previewMs ?: it.positionMs } ?: nowMs
-    val program = channel?.let { if (dvr != null) liveViewModel.programAt(it, atMs) else guide.programAt(it, nowMs) }
+    val program = channel?.let {
+        when {
+            dvr != null -> liveViewModel.programAt(it, atMs)
+            // A recording whose channel's timeline isn't ready: never what's live now.
+            recordedShow != null -> null
+            else -> guide.programAt(it, nowMs)
+        }
+    }
     LaunchedEffect(program) { liveViewModel.bindProgram(program) }
     // The provider's recordings: what was on before the guide's hours.
     // (A moment after the controls show: the channel starting goes first.)
@@ -324,7 +336,9 @@ internal fun LiveTvPlayerOverlay(
                         atMs >= gameStart - GAME_TITLE_EARLY_MS)
                     Text(
                         text = if (showGame && game != null) LiveGameTitle.of(game)
-                        else program?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: uiState.title,
+                        else program?.let { LiveProgramLibrary.cleanTitle(it.title) }
+                            ?: recordedShow?.let { LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
+                            ?: uiState.title,
                         color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -332,11 +346,14 @@ internal fun LiveTvPlayerOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                     val secondLine = if (showGame && game != null) {
-                        listOfNotNull(game.leagueName?.takeIf { it.isNotBlank() }, channel?.name ?: uiState.title)
+                        listOfNotNull(
+                            game.leagueName?.takeIf { it.isNotBlank() },
+                            (channel?.name ?: uiState.title).takeIf { recordedShow == null }
+                        )
                     } else {
                         listOfNotNull(
-                            program?.subtitle?.takeIf { it.isNotBlank() },
-                            channel?.name?.takeIf { program != null }
+                            (program?.subtitle ?: recordedShow?.subtitle?.takeIf { program == null })?.takeIf { it.isNotBlank() },
+                            channel?.name?.takeIf { program != null && recordedShow == null }
                         )
                     }.joinToString(" · ")
                     if (secondLine.isNotBlank()) {

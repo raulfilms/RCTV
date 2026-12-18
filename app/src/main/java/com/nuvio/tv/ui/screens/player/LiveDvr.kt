@@ -373,16 +373,37 @@ object LiveDvrHandoff {
 
     @Volatile private var opening: Opening? = null
 
-    fun open(channel: com.nuvio.tv.domain.model.LiveTvChannel, start: LiveDvrStart) {
+    /**
+     * RCTV (owner, 18 Dec: "tiene que ponerlo inmediatamente… yo no quiero el nombre [del canal]"):
+     * the recording opened or chosen last, so the player shows its show (name, episode, picture) from
+     * the first moment, without waiting for the Guide, and never the channel's name.
+     */
+    @Volatile var showing: com.nuvio.tv.data.dvr.DvrRecording? = null
+        private set
+
+    fun open(
+        channel: com.nuvio.tv.domain.model.LiveTvChannel,
+        start: LiveDvrStart,
+        recording: com.nuvio.tv.data.dvr.DvrRecording? = null
+    ) {
         pending = null
+        showing = recording
         opening = Opening(channel, start, android.os.SystemClock.elapsedRealtime())
         start.recordingId?.let { pinned = channel.id to it }
     }
 
     /** RCTV (owner, 17 Dec): a recording chosen in the player's Episodes now plays on [channelId]. */
-    fun pin(channelId: String, recordingId: String) {
+    fun pin(channelId: String, recordingId: String, recording: com.nuvio.tv.data.dvr.DvrRecording? = null) {
         pending = null
         pinned = channelId to recordingId
+        if (recording != null) showing = recording
+    }
+
+    /** A recording is about to start in the player whose address is [url] (not taken yet). */
+    fun isOpening(url: String?): Boolean {
+        val chosen = opening ?: return false
+        return url != null && chosen.start.url == url &&
+            android.os.SystemClock.elapsedRealtime() - chosen.atMs < OPENING_MAX_AGE_MS
     }
 
     /** The recording opened for the player whose address is [url] (taken once, within two minutes). */

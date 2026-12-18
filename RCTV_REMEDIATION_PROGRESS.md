@@ -756,6 +756,23 @@
 - Pruebas: `UpdateChannelTest` (3) y `VersionUtilsTest` pasan en el arnés aparte (10). El Release
   también corre las pruebas del updater antes de compilar.
 
+### Grabaciones: el show desde el primer momento, nunca el nombre del canal (18 de diciembre)
+
+- Pedido del dueño (probando la 1.19): al poner algo grabado salía primero el canal, después el
+  episodio y después "Fox News Channel". Quiere el show y el episodio de inmediato, sin el nombre
+  del canal.
+- `LiveDvrHandoff.showing`: la grabación abierta (DVR, Home, Sports, Guía) o escogida en Episodios.
+- Pantalla de carga: el logo del show (TMDB), y si no hay, su nombre. Ya no sale el logo ni el
+  nombre del canal.
+- Barra del player: el nombre del show y su episodio aunque la Guía no haya cargado. Nunca muestra
+  lo que está en vivo ahora mientras pasa una grabación. El nombre del canal ya no sale debajo
+  (tampoco en juegos grabados); el logo pequeño del canal se queda como siempre.
+- Pausa: el show de la grabación aunque la Guía no haya cargado.
+- Una grabación sigue siendo grabación si la Guía recarga y el canal no se encuentra un momento
+  (antes se volvía "en vivo").
+- No se tocó cómo cargan los canales ni el IPTV.
+- Solo se revisó la sintaxis con kotlinc; no compilado ni probado en un TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
