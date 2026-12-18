@@ -389,6 +389,22 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Shows añadidos a la Library desde cualquier lado se graban (17 de diciembre, noche, para la próxima Beta)
+
+- El dueño: "añadí Jesse Watters y no se grabó nada… cualquier cosa que sea un talk show, un news show,
+  deportes, que yo añada a la librería, automáticamente se graba lo nuevo, como YouTube TV".
+- Causa: Jesse Watters Primetime está en la Library como serie de TMDB (añadida desde su página, no
+  desde la Guía). Solo el Add to Library de la Guía grababa los TV shows. En la Library de ADMIN hay
+  otros igual: The Five, Meet the Press, El Chiringuito de Jugones, Jugando Pelota Dura, Beat Bobby
+  Flay, In Touch with Dr. Charles Stanley.
+- Arreglo: `DvrLibraryShows` (empieza con la app): mira la Library del perfil; una serie que por sus
+  géneros puede ser un TV show (Talk, News, Game Show...) se busca en la Guía por su nombre; si la Guía
+  dice que es un TV show (la misma regla de la Guía, `DvrRules.isTvShow`), su próxima emisión (una
+  nueva primero) va a Events como desde la Guía (`LiveEventLibrary.addProgram`): se graba y sigue el
+  show (solo lo nuevo). Una serie de verdad (drama, comedia, reality) y las películas no se graban.
+  Cada show una vez por perfil; si no está en la Guía todavía, se busca cuando la Guía cambie.
+- Sin compilar ni probar en TV (revisión de sintaxis con kotlinc: sin errores).
+
 ### DVR: grabaciones directo, equipos y fotos (17 de diciembre, noche, para la próxima Beta)
 
 - El dueño (1.18 Beta, fotos): en Library › DVR › Special Report, la grabación a veces abría Fox News

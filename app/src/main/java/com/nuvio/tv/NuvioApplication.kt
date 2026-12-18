@@ -57,6 +57,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var smartScraper: dagger.Lazy<com.nuvio.tv.core.smartscraper.SmartScraper>
     // RCTV: which addon is which server (set up from the phone), for the engine from the start.
     @Inject lateinit var addonRoleStore: dagger.Lazy<com.nuvio.tv.data.local.AddonRoleStore>
+    // RCTV (owner, 17 Dec): a TV show added to the Library from anywhere is recorded (DvrLibraryShows).
+    @Inject lateinit var dvrLibraryShows: dagger.Lazy<com.nuvio.tv.data.dvr.DvrLibraryShows>
 
     companion object {
         /**
@@ -128,6 +130,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         addonRoleStore.get()
         SentryInitializer.start(this, sentrySettingsDataStore.get())
         com.nuvio.tv.core.diagnostics.SentryWho.start(rctvAccessManager.get(), profileManager.get())
+        dvrLibraryShows.get().start()
         // RCTV: what kind of TV this is, read once off the main thread (the TV's video chips are listed).
         Thread({ runCatching { com.nuvio.tv.core.device.DeviceClass.drawsVideoInPages() } }, "device-class").start()
         // RCTV (owner: trailers stopping and going on the Mi Box): a TV with 2 GB or less takes
