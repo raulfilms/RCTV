@@ -379,6 +379,12 @@ object LiveDvrHandoff {
         start.recordingId?.let { pinned = channel.id to it }
     }
 
+    /** RCTV (owner, 17 Dec): a recording chosen in the player's Episodes now plays on [channelId]. */
+    fun pin(channelId: String, recordingId: String) {
+        pending = null
+        pinned = channelId to recordingId
+    }
+
     /** The recording opened for the player whose address is [url] (taken once, within two minutes). */
     fun takeOpening(url: String): Opening? {
         val chosen = opening?.takeIf {

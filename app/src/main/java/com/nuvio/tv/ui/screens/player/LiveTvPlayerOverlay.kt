@@ -175,7 +175,9 @@ internal fun LiveTvPlayerOverlay(
      * RCTV (owner, the DVR as YouTube TV's): a channel the provider records: the timeline moves back
      * and forward through it; null for any other channel (the timeline stays put).
      */
-    dvr: LiveDvrUi? = null
+    dvr: LiveDvrUi? = null,
+    /** RCTV (owner, 17 Dec): a recording chosen in a show's Episodes (it plays in this player). */
+    onPlayRecording: (com.nuvio.tv.data.dvr.DvrRecording) -> Unit = {}
 ) {
     val guide by liveViewModel.guide.collectAsState()
     val nowMs by liveViewModel.nowMs.collectAsState()
@@ -210,10 +212,27 @@ internal fun LiveTvPlayerOverlay(
         val height = uiState.playingVideoHeight ?: return@LaunchedEffect
         com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.learnHeight(url, height)
     }
-    // Episodes: only for a series on TMDB (not a movie, a game or a newscast).
-    val seriesMatch = programState.match?.takeIf { !it.isMovie }
+    // RCTV (owner, 17 Dec, as YouTube TV): a TV show's (news, talk, game show) Episodes are its
+    // recordings and its airings to come, whatever TMDB says it is.
+    val cloudRecordings by liveViewModel.cloudRecordings.collectAsState()
+    val nowMinute = nowMs / 60_000L
+    val playingRecordingId = if (dvr != null && channel != null) LiveDvrHandoff.pinnedRecording(channel.id) else null
+    val showEpisodes = remember(channel?.id, program?.title, cloudRecordings, guide, nowMinute, playingRecordingId) {
+        if (channel == null || program == null) emptyList()
+        else liveShowEpisodes(channel, program, guide, cloudRecordings, playingRecordingId, nowMs)
+    }
+    val isShow = program != null && channel != null && (
+        showEpisodes.any { it is LiveShowEpisode.Recorded } ||
+            com.nuvio.tv.data.dvr.DvrRules.isTvShow(
+                program.title,
+                program.categories + listOfNotNull(program.category),
+                programState.match?.genres.orEmpty()
+            )
+        ) && programState.match?.isMovie != true
+    // Episodes: a series on TMDB (not a movie or a game), or a TV show (its recordings and airings).
+    val seriesMatch = programState.match?.takeIf { !it.isMovie && !isShow }
     val shownTab = when {
-        selectedTab == LiveTab.EPISODES && seriesMatch == null -> LiveTab.NETWORKS
+        selectedTab == LiveTab.EPISODES && seriesMatch == null && !isShow -> LiveTab.NETWORKS
         selectedTab == LiveTab.CATCH_UP && !hasCatchUp -> LiveTab.NETWORKS
         else -> selectedTab
     }
@@ -221,7 +240,7 @@ internal fun LiveTvPlayerOverlay(
         if (shownTab == LiveTab.CATCH_UP) liveViewModel.ensureCatchUp(channel)
     }
     LaunchedEffect(shownTab, seriesMatch?.tmdbId) {
-        if (shownTab == LiveTab.EPISODES) liveViewModel.ensureEpisodes()
+        if (shownTab == LiveTab.EPISODES && seriesMatch != null) liveViewModel.ensureEpisodes()
     }
     LaunchedEffect(shownTab, programState.isLoading, programState.match?.itemId, program?.title, channel?.id) {
         if (shownTab == LiveTab.MORE_TO_WATCH) liveViewModel.ensureMoreToWatch(channel)
@@ -439,7 +458,7 @@ internal fun LiveTvPlayerOverlay(
                 val contentFocusable = when (shownTab) {
                     LiveTab.LIBRARY -> programState.isLoading || programState.match != null
                     LiveTab.NETWORKS -> guide.channels.isNotEmpty()
-                    LiveTab.EPISODES -> episodesState.seasons.isNotEmpty()
+                    LiveTab.EPISODES -> if (isShow) showEpisodes.isNotEmpty() else episodesState.seasons.isNotEmpty()
                     LiveTab.MORE_TO_WATCH -> moreState.items.isNotEmpty() || moreState.channels.isNotEmpty()
                     LiveTab.CATCH_UP -> catchUpState.programs.isNotEmpty()
                     else -> true
@@ -559,7 +578,7 @@ internal fun LiveTvPlayerOverlay(
                         modifier = tabModifier(LiveTab.CATCH_UP)
                     )
                 }
-                if (seriesMatch != null) {
+                if (seriesMatch != null || isShow) {
                     LiveTextTab(
                         icon = Icons.AutoMirrored.Filled.List,
                         label = stringResource(R.string.player_live_episodes),
@@ -586,7 +605,21 @@ internal fun LiveTvPlayerOverlay(
                     .height(180.dp)
             ) {
                 when (shownTab) {
-                    LiveTab.EPISODES -> EpisodesContent(
+                    LiveTab.EPISODES -> if (isShow) ShowEpisodesRow(
+                        items = showEpisodes,
+                        entry = contentEntry,
+                        itemModifier = upToTab,
+                        onFocused = onResetHideTimer,
+                        onPlayRecording = { recording ->
+                            onHideControls()
+                            onPlayRecording(recording)
+                        },
+                        onGoLive = {
+                            onHideControls()
+                            dvr?.onGoLive?.invoke()
+                        },
+                        onHideControls = onHideControls
+                    ) else EpisodesContent(
                         state = episodesState,
                         fallbackArt = seriesMatch?.backdrop,
                         entry = contentEntry,
@@ -1896,3 +1929,216 @@ private const val CATCH_UP_AFTER_CONTROLS_MS = 2_000L
 
 /** RCTV: going back on the timeline, a game's name still shows from this long before its start (its pregame). */
 private const val GAME_TITLE_EARLY_MS = 30L * 60 * 1000
+
+/**
+ * RCTV (owner, 17 Dec 2026: "en Episodes, cuando un show se está grabando, ahí vas a poner los shows
+ * grabados, diciembre 14, 15, 16, y después los que vienen, 17, 18, 19… upcoming, como YouTube TV"):
+ * a TV show's episodes in the live player: the account's recordings of it (oldest first), then its
+ * next airings on this channel in the Guide (on now, then coming).
+ */
+internal sealed interface LiveShowEpisode {
+    val startMs: Long
+
+    data class Recorded(val recording: com.nuvio.tv.data.dvr.DvrRecording, val playing: Boolean) : LiveShowEpisode {
+        override val startMs: Long get() = recording.startMs
+    }
+
+    data class Upcoming(val program: EpgProgram, val onNow: Boolean, val willRecord: Boolean) : LiveShowEpisode {
+        override val startMs: Long get() = program.startMs
+    }
+}
+
+/** [program]'s show on [channel]: its recordings, then its airings still to come (null: nothing). */
+internal fun liveShowEpisodes(
+    channel: LiveTvChannel,
+    program: EpgProgram,
+    guide: com.nuvio.tv.data.livetv.LiveTvPlayerSession.Guide,
+    recordings: List<com.nuvio.tv.data.dvr.DvrRecording>,
+    playingRecordingId: String?,
+    nowMs: Long
+): List<LiveShowEpisode> {
+    fun keyOf(title: String) = com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(title).lowercase(Locale.ROOT).trim()
+    val key = keyOf(program.title)
+    if (key.isEmpty()) return emptyList()
+    val playing = recordings.firstOrNull { it.id == playingRecordingId }
+    val rule = playing?.ruleId
+        ?: recordings.firstOrNull { it.ruleId != null && (keyOf(it.ruleTitle) == key || keyOf(it.title) == key) }?.ruleId
+    fun sameShow(r: com.nuvio.tv.data.dvr.DvrRecording): Boolean =
+        (rule != null && r.ruleId == rule) || keyOf(r.title) == key || (r.ruleTitle.isNotBlank() && keyOf(r.ruleTitle) == key)
+    val recorded = recordings.filter { it.playable && sameShow(it) }.sortedBy { it.startMs }
+    val scheduled = recordings.filter { it.status == com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED && sameShow(it) }
+    val near = 10L * 60 * 1000
+    val upcoming = guide.epgByChannel[channel.epgChannelId ?: channel.id].orEmpty()
+        .filter { it.endMs > nowMs && keyOf(it.title) == key }
+        .filter { airing -> recorded.none { kotlin.math.abs(it.startMs - airing.startMs) < near } }
+        .sortedBy { it.startMs }
+        .take(UPCOMING_EPISODES_MAX)
+        .map { airing ->
+            LiveShowEpisode.Upcoming(
+                program = airing,
+                onNow = airing.startMs <= nowMs,
+                willRecord = scheduled.any { kotlin.math.abs(it.startMs - airing.startMs) < near } ||
+                    (rule != null && airing.isNew)
+            )
+        }
+    return recorded.map { LiveShowEpisode.Recorded(it, it.id == playingRecordingId) } + upcoming
+}
+
+/** "Wed, Dec 17". */
+private fun showEpisodeDay(startMs: Long): String =
+    SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(startMs))
+
+/**
+ * The show's episodes ([liveShowEpisodes]): a recorded one plays here (from where this profile left
+ * it), the one playing is marked; the one on now goes live; one still to come says when, and whether
+ * it will be recorded.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ShowEpisodesRow(
+    items: List<LiveShowEpisode>,
+    entry: FocusRequester,
+    itemModifier: Modifier,
+    onFocused: () -> Unit,
+    onPlayRecording: (com.nuvio.tv.data.dvr.DvrRecording) -> Unit,
+    onGoLive: () -> Unit,
+    onHideControls: () -> Unit
+) {
+    if (items.isEmpty()) {
+        Text(
+            text = stringResource(R.string.player_live_no_episodes),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        return
+    }
+    val listState = rememberLazyListState()
+    // Going in lands on the one playing, else the one on now, else the next to come.
+    val startIndex = remember(items) {
+        items.indexOfFirst { it is LiveShowEpisode.Recorded && it.playing }.takeIf { it >= 0 }
+            ?: items.indexOfFirst { it is LiveShowEpisode.Upcoming }.takeIf { it >= 0 }
+            ?: (items.size - 1)
+    }
+    LaunchedEffect(startIndex) { runCatching { listState.scrollToItem((startIndex - 1).coerceAtLeast(0)) } }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.bleedHorizontally(RowBleed),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = RowBleed, vertical = 6.dp)
+    ) {
+        itemsIndexed(items, key = { _, item ->
+            when (item) {
+                is LiveShowEpisode.Recorded -> "r:" + item.recording.id
+                is LiveShowEpisode.Upcoming -> "u:" + item.program.startMs
+            }
+        }) { index, item ->
+            val picture = when (item) {
+                is LiveShowEpisode.Recorded -> com.nuvio.tv.ui.screens.library.rememberDvrPicture(item.recording)
+                is LiveShowEpisode.Upcoming -> com.nuvio.tv.ui.components.rememberProgramPicture(item.program)
+            }
+            Column(modifier = Modifier.width(176.dp)) {
+                Card(
+                    onClick = {
+                        when (item) {
+                            is LiveShowEpisode.Recorded -> if (item.playing) onHideControls() else onPlayRecording(item.recording)
+                            is LiveShowEpisode.Upcoming -> if (item.onNow) onGoLive()
+                        }
+                    },
+                    modifier = itemModifier
+                        .then(if (index == startIndex) Modifier.focusRequester(entry) else Modifier)
+                        .fillMaxWidth()
+                        .height(99.dp)
+                        .onFocusChanged { if (it.isFocused) onFocused() },
+                    shape = CardDefaults.shape(shape = RoundedCornerShape(10.dp)),
+                    colors = CardDefaults.colors(
+                        containerColor = Color.White.copy(alpha = 0.14f),
+                        focusedContainerColor = Color.White.copy(alpha = 0.22f)
+                    ),
+                    border = tileCardBorder(RoundedCornerShape(10.dp)),
+                    scale = CardDefaults.scale(focusedScale = 1.04f)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (picture != null) {
+                            AsyncImage(
+                                model = picture,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                onError = { com.nuvio.tv.ui.screens.library.DvrPictureFailures.failed(picture) }
+                            )
+                        }
+                        // Coming: dimmed, as YouTube TV.
+                        if (item is LiveShowEpisode.Upcoming && !item.onNow) {
+                            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+                        }
+                        if (item is LiveShowEpisode.Recorded && item.playing) {
+                            Text(
+                                text = stringResource(R.string.player_live_playing),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (item is LiveShowEpisode.Upcoming && item.onNow) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = 8.dp, bottom = 8.dp)
+                            ) { LiveBadge() }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                val subtitle = when (item) {
+                    is LiveShowEpisode.Recorded -> item.recording.subtitle.takeIf { it.isNotBlank() }
+                    is LiveShowEpisode.Upcoming -> item.program.subtitle?.takeIf { it.isNotBlank() }
+                }
+                Text(
+                    text = showEpisodeDay(item.startMs) + (subtitle?.let { " · $it" } ?: ""),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val state = when (item) {
+                    is LiveShowEpisode.Recorded ->
+                        if (item.recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) {
+                            stringResource(R.string.library_dvr_recording_now)
+                        } else {
+                            stringResource(R.string.dvr_badge_recorded)
+                        }
+                    is LiveShowEpisode.Upcoming -> {
+                        val time = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(item.program.startMs))
+                        when {
+                            item.onNow -> stringResource(R.string.library_dvr_on_now)
+                            item.willRecord -> time + " · " + stringResource(R.string.dvr_badge_scheduled)
+                            else -> time
+                        }
+                    }
+                }
+                Text(
+                    text = state,
+                    color = if (item is LiveShowEpisode.Upcoming && item.willRecord && !item.onNow) {
+                        Color(0xFFFF6B6B)
+                    } else {
+                        Color.White.copy(alpha = 0.65f)
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** RCTV: how many of a show's airings still to come its Episodes shows. */
+private const val UPCOMING_EPISODES_MAX = 8

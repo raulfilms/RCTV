@@ -389,6 +389,23 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Episodes de un show en el player y la pausa de una grabación (17 de diciembre, noche, para la próxima Beta)
+
+- El dueño (fotos, Special Report grabado): en Episodes salía "Season 1 · E1 Episode 1, Aired January
+  26, 1998" (lo que TMDB tiene). Quiere, como YouTube TV, los episodios grabados (Dec 14, 15, 16) y
+  después los que vienen (17, 18, 19…), en cualquier TV show (news, talk, game show). Y en la pausa de
+  una grabación, el logo del programa, no el del canal.
+- Episodes (`LiveTvPlayerOverlay`): un TV show (la regla de la Guía, `DvrRules.isTvShow`, o que la
+  cuenta tenga grabaciones de él) ya no usa los episodios de TMDB. `liveShowEpisodes`: sus grabaciones
+  (las de su regla o su nombre), de la más vieja a la más nueva, y después sus próximas emisiones en
+  este canal en la Guía (hasta 8): "On Now", la hora, y "Will record" si se va a grabar. La que suena
+  dice "Playing". Escoger una grabada la pone aquí mismo, desde donde la dejó el perfil
+  (`cloudRecordingStart`, `LiveDvrHandoff.pin`); la que está en vivo va a Live. Las series de TMDB
+  siguen igual.
+- Pausa (`PlayerScreen`): con una grabación en pausa, el nombre y el logo del show (TMDB), o su nombre
+  si no hay logo, y su descripción; antes salía el logo del canal. El reloj sigue.
+- Sin compilar ni probar en TV (revisión de sintaxis con kotlinc: sin errores).
+
 ### Shows añadidos a la Library desde cualquier lado se graban (17 de diciembre, noche, para la próxima Beta)
 
 - El dueño: "añadí Jesse Watters y no se grabó nada… cualquier cosa que sea un talk show, un news show,

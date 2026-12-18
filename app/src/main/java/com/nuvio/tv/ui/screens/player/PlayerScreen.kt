@@ -1893,18 +1893,40 @@ fun PlayerScreen(
             )
         }
 
+        // RCTV (owner, 17 Dec: "si estoy viendo un programa grabado… quiero que salga el logo del
+        // programa", not the channel's): a recording paused shows its show (TMDB's logo, else its
+        // name) and what it's about.
+        val pausedProgram = remember(uiState.showPauseOverlay, dvrRecording, playingLiveChannel?.id) {
+            val channel = playingLiveChannel
+            if (uiState.showPauseOverlay && dvrRecording && channel != null) {
+                liveTvViewModel.programAt(channel, dvrPositionNow())
+            } else {
+                null
+            }
+        }
+        val pausedArtContext = LocalContext.current
+        val pausedArt by androidx.compose.runtime.produceState<com.nuvio.tv.ui.screens.livetv.GuideProgramArt?>(null, pausedProgram?.title) {
+            value = pausedProgram?.let { program ->
+                runCatching {
+                    dagger.hilt.android.EntryPointAccessors
+                        .fromApplication(pausedArtContext.applicationContext, com.nuvio.tv.ui.components.ProgramArtEntryPoint::class.java)
+                        .programArt()
+                        .programArt(program)
+                }.getOrNull()
+            }
+        }
         PauseOverlay(
             visible = uiState.showPauseOverlay && uiState.error == null &&
                 !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
             onClose = { viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay) },
-            title = uiState.title,
-            logo = uiState.logo,
+            title = pausedProgram?.let { com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } } ?: uiState.title,
+            logo = if (pausedProgram != null) pausedArt?.logo else uiState.logo,
             episodeTitle = uiState.currentEpisodeTitle,
             season = uiState.currentSeason,
             episode = uiState.currentEpisode,
             year = uiState.releaseYear,
             type = uiState.contentType,
-            description = uiState.description,
+            description = pausedProgram?.description?.takeIf { it.isNotBlank() } ?: uiState.description,
             brandLogoRes = uiState.brandLogoRes,
             brandLogoUrl = uiState.brandLogoUrl,
             brandName = uiState.brandName,
@@ -2179,6 +2201,39 @@ fun PlayerScreen(
                     onOpenMoreToWatch = openMoreToWatch,
                     // RCTV (owner, the DVR): a recorded program of the channel playing: right here,
                     // from its start, on the timeline.
+                    // RCTV (owner, 17 Dec): a show's recording chosen in Episodes plays here, from
+                    // where this profile left it.
+                    onPlayRecording = { recording ->
+                        val channel = playingLiveChannel
+                        if (channel != null) {
+                            dvrJobs[0]?.cancel()
+                            dvrPreviewMs = null
+                            dvrJobs[1]?.cancel()
+                            dvrJobs[1] = liveScope.launch {
+                                val start = liveTvViewModel.cloudRecordingStart(recording)
+                                if (exitDispatched) return@launch
+                                if (start == null) {
+                                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                                        liveContext,
+                                        liveContext.getString(R.string.dvr_play_failed),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@launch
+                                }
+                                LiveDvrHandoff.pin(channel.id, recording.id)
+                                liveTvViewModel.dvrPlayingRecording(channel, start)
+                                viewModel.playLiveRecording(
+                                    url = start.url,
+                                    name = channel.name,
+                                    logo = channel.logoUrl,
+                                    recording = true,
+                                    startPositionMs = start.startPositionMs,
+                                    cloud = true,
+                                    recordingId = start.recordingId
+                                )
+                            }
+                        }
+                    },
                     onPlayCatchUp = { channel, program ->
                         if (dvrChannel != null && channel.id == dvrChannel.id) {
                             viewModel.hideControls()

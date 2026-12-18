@@ -530,6 +530,24 @@ class LiveTvPlayerViewModel @Inject constructor(
         )
     }
 
+    /**
+     * RCTV (owner, 17 Dec: the Episodes of a show, as YouTube TV): [recording] from where this profile
+     * left it (else its start), to play in this player; null when its playlist couldn't be had.
+     */
+    suspend fun cloudRecordingStart(recording: com.nuvio.tv.data.dvr.DvrRecording): LiveDvrStart? {
+        val now = System.currentTimeMillis()
+        val url = cloudPlayUrl(recording, now) ?: return null
+        val stillRecording = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
+        return LiveDvrStart(
+            url = url,
+            startPositionMs = cloudDvr.resumeMs(recording) ?: 0L,
+            segmentStartMs = recording.recordedFromMs,
+            segmentEndMs = if (stillRecording) Long.MAX_VALUE else cloudRecordedUntil(recording, now),
+            cloud = true,
+            recordingId = recording.id
+        )
+    }
+
     /** RCTV (owner, the DVR): the channel plays live again. */
     fun dvrPlayingLive(channel: LiveTvChannel?) {
         _dvr.value = LiveDvrState(channelId = channel?.id)
