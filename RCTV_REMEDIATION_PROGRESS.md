@@ -389,6 +389,33 @@
 - Pruebas: `GameReminderRulesTest` (5) pasa en el arnés aparte, que no es el build de Android. El
   aviso y la búsqueda no se pudieron probar ahí. Falta build y probarlo en la TV.
 
+### Revisión de Sentry del 17 y 18 de diciembre (para la próxima Beta)
+
+- Cuenta de Julio ("Living Room TV", Mi Box): solo cortes de canal (RCTV-TV-4), 6 desde el 17:
+  Pickleball TV (5) y Cooking Channel (1). La señal del proveedor llegaba más lenta que el video
+  ("running dry"); la app reconectó sola cada vez. No se tocó la carga de canales (regla del dueño).
+- Esa Mi Box está en 1.18.0-beta: estaba en 1.16 Beta, no corrió la 1.17 (salió de noche) y saltó
+  directo a la 1.18 Beta. La regla "todas a Stable una vez" solo corría al abrir una versión Stable.
+  - Arreglo: `UpdateChannel.resolve` pone en Stable una vez a toda TV que todavía no pasó por esa
+    regla, aunque esté en una Beta; escoger el canal a mano (Settings › About) también cuenta como
+    hecho y se respeta después. Esa Mi Box todavía recibe la próxima Beta (la versión que tiene ahora
+    decide eso); al abrirla pasa a Stable y se queda en la 1.18 hasta que salga la 1.18 Stable.
+  - Si la Mi Box del dueño tampoco corrió la 1.17, con la próxima Beta pasa a Stable una vez: se
+    vuelve a poner Beta a mano y ya se queda.
+  - Pruebas: `UpdateChannelTest` cambiado (4 pruebas); sin compilar (no hay compilador aquí).
+- Cuenta Alice (Fire TV Stick 4K, 1.17, RCTV-TV-Z): en Detalles salió solo "Tt43349237" y "reinstall
+  the addon". El título (IMDb tt43349237) no tiene detalles en el addon (título nuevo). El mensaje
+  llevaba "ID: tt…" al final y la pantalla de error leyó lo de antes de los dos puntos como el nombre
+  de un addon.
+  - Arreglo: el mensaje ya no lleva el ID: sale "No se pudieron cargar los detalles de este título."
+  - Y si ningún addon tiene el título, se busca en TMDB por su ID de IMDb (5 s máximo), como ya se
+    hacía con los títulos de TMDB. Si TMDB lo tiene, abre Detalles con eso. No probado con ese título.
+- Los demás de ayer y hoy ya estaban vistos o son de versiones viejas: Realtek y memoria en los TCL
+  (RCTV-TV-V/T/W/5/R, 1.16, arreglados en la 1.17); Mi Box cerrada después de 2.8 horas en el player
+  (RCTV-TV-S, 1.16, una vez, memoria bien); Shield cerrada en Home (RCTV-TV-6, 1.17, una vez, memoria
+  bien, abrió de nuevo en 27 s, sin error de la app); cortes de canal del dueño anoche en la 1.18
+  (Fox News y NBA TV, reconectó sola).
+
 ### Cierres en los TV TCL (16 de diciembre, cuenta de Arleen y la sala del dueño)
 
 - Sentry, TV nuevo de Arleen ("TV TV", TCL Android 12, 1.8 GB): 6:09 PM la app se cerró

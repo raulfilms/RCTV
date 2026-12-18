@@ -57,7 +57,7 @@ class UpdatePreferences @Inject constructor(
                 versionName = BuildConfig.VERSION_NAME,
                 stableAlreadySet = stableAlreadySet
             )
-            if (!stableAlreadySet && !VersionUtils.isPrerelease(BuildConfig.VERSION_NAME)) {
+            if (!stableAlreadySet) {
                 prefs[stableChannelSetKey] = true
                 // A beta skipped earlier is nothing to remember on Stable.
                 prefs.remove(ignoredTagKey)
@@ -88,6 +88,8 @@ class UpdatePreferences @Inject constructor(
     suspend fun setUpdateChannel(channel: UpdateChannel) {
         dataStore.edit { prefs ->
             prefs[updateChannelKey] = channel.storedValue
+            // RCTV: a channel chosen by hand is kept (never reset to Stable after).
+            prefs[stableChannelSetKey] = true
             prefs.remove(ignoredTagKey)
         }
     }

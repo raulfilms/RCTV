@@ -794,7 +794,7 @@ class MetaDetailsViewModel @Inject constructor(
 
                             if (preferredMeta != null) {
                                 applyMetaWithEnrichment(preferredMeta)
-                            } else if (tryApplyTmdbFallbackMeta()) {
+                            } else if (tryApplyTmdbFallbackMeta(metaLookupId)) {
                                 Unit
                             } else {
                                 val errorMsg = buildMetaLoadErrorMessage(result.message, metaLookupId)
@@ -826,7 +826,7 @@ class MetaDetailsViewModel @Inject constructor(
                                 applyMetaWithEnrichment(result.data)
                             }
                             is NetworkResult.Error -> {
-                                if (!tryApplyTmdbFallbackMeta()) {
+                                if (!tryApplyTmdbFallbackMeta(metaLookupId)) {
                                     val errorMsg = buildMetaLoadErrorMessage(result.message, metaLookupId)
                                     _uiState.update { it.copy(isLoading = false, error = errorMsg) }
                                 }
@@ -841,12 +841,21 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun tryApplyTmdbFallbackMeta(): Boolean {
+    private suspend fun tryApplyTmdbFallbackMeta(lookupId: String): Boolean {
         val tmdbId = itemId
             .takeIf { it.startsWith("tmdb:", ignoreCase = true) }
             ?.substringAfter(':')
             ?.substringBefore(':')
             ?.toIntOrNull()
+            // RCTV (Sentry RCTV-TV-Z, Dec 17 2026): a title known only by its IMDb id that no addon
+            // has details for yet (a new one) is looked up on TMDB too, instead of an error screen.
+            ?: lookupId.trim()
+                .takeIf { it.startsWith("tt") }
+                ?.let { imdbId ->
+                    kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                        tmdbService.imdbToTmdb(imdbId, itemType)
+                    }
+                }
             ?: return false
         val type = ContentType.fromString(itemType)
         val settings = tmdbSettingsDataStore.settings.first()
@@ -912,10 +921,14 @@ class MetaDetailsViewModel @Inject constructor(
             ?: raw
     }
 
-    private fun buildMetaLoadErrorMessage(originalMessage: String?, lookupId: String): String {
-        val base = originalMessage ?: "Failed to load metadata"
-        return "$base\n\nID: $lookupId"
-    }
+    /**
+     * RCTV (Sentry RCTV-TV-Z): only the words, never the title's id. With "ID: tt…" after them the
+     * error screen read the text before the colon as an addon's name and showed just "Tt43349237"
+     * and "reinstall the addon".
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun buildMetaLoadErrorMessage(originalMessage: String?, lookupId: String): String =
+        originalMessage?.takeIf { it.isNotBlank() } ?: context.getString(R.string.error_meta_failed)
 
     private fun syncEffectiveContentId(meta: Meta) {
         if (meta.id.isNotBlank() && meta.id != itemId) {
