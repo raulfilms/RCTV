@@ -790,6 +790,22 @@
   encuentra.
 - Solo se revisó la sintaxis con kotlinc; no compilado ni probado en un TV.
 
+### Series sin links que antes tenían (Carnival Eats, 18 de diciembre)
+
+- Pedido del dueño: Carnival Eats (Cooking Channel) no tenía links; antes sí.
+- Verificado desde el servidor (solo listas de links, sin poner ni bajar nada): AIOStreams trae 3 links
+  del S1E1 y 1 del S5E3, todos "⏳ Waiting" (TorBox/Premiumize todavía tienen que bajarlos, no se
+  pueden poner al instante). Torrentio, Latinobrid, Addon Latam y Multi Bridge: nada (Addon Latam solo
+  su "Reportar un problema").
+- Causa en la app: cualquier link, aunque no se pudiera poner, paraba las fuentes de último recurso
+  de la app (PlayIMDb y las otras) y el catálogo del IPTV. Con solo links "⏳" o el "Reportar un
+  problema", no quedaba nada que poner.
+- Arreglo (`StreamRepositoryImpl.playsNow`): solo un link que se puede poner ya (no "⏳"/"download",
+  no una entrada sin video) para las fuentes de último recurso y el catálogo del IPTV.
+- No se tocaron los canales en vivo ni el IPTV en vivo.
+- Solo se revisó la sintaxis con kotlinc; no compilado ni probado en un TV. No se pudo verificar desde
+  aquí si las fuentes de último recurso tienen Carnival Eats.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

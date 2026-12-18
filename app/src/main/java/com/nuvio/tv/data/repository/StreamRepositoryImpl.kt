@@ -370,7 +370,8 @@ class StreamRepositoryImpl @Inject constructor(
                     val checkingResult = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull() ?: result
                     val checkedResult = localDebridAvailabilityService.annotateCachedAvailability(listOf(checkingResult)).firstOrNull() ?: checkingResult
                     mergePresentedResult(accumulatedResults, checkedResult, debridSettings)
-                    if (checkedResult.streams.isNotEmpty() && foundStreams.compareAndSet(false, true)) {
+                    // RCTV (owner, 18 Dec): only a link that plays now stops them (see [playsNow]).
+                    if (checkedResult.streams.any { playsNow(it) } && foundStreams.compareAndSet(false, true)) {
                         lastResortHeadStart.cancel()
                         lastResort.cancel()
                         iptvVod.cancel()
@@ -393,7 +394,7 @@ class StreamRepositoryImpl @Inject constructor(
                     lastResort.cancel()
                 }
                 // RCTV (owner): still nothing anywhere: the IPTV's own version, when it has the title.
-                if (accumulatedResults.none { it.streams.isNotEmpty() }) {
+                if (accumulatedResults.none { result -> result.streams.any { playsNow(it) } }) {
                     iptvVod.start()
                     val vod = kotlinx.coroutines.withTimeoutOrNull(IPTV_VOD_WAIT_MS) { iptvVod.await() }
                     if (vod != null) {
@@ -461,6 +462,23 @@ class StreamRepositoryImpl @Inject constructor(
         MessageDigest.getInstance("SHA-256")
             .digest(toByteArray(Charsets.UTF_8))
             .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
+    /**
+     * RCTV (owner, 18 Dec: "Carnival Eats… yo antes buscaba esa serie y me salían links"): a link that
+     * can play now. A server's link its debrid service still has to fetch ("⏳ Waiting", "[TB
+     * download]") or an entry with no video (a server's "report a problem") isn't one: with only those,
+     * the app's last-resort sources and the IPTV's own catalog still look for the title (before, any
+     * link at all stopped them, and nothing could play).
+     */
+    private fun playsNow(stream: Stream): Boolean {
+        val source = try {
+            com.nuvio.tv.core.smartscraper.SourceProviderAdapters.normalize(stream)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return stream.getStreamUrl() != null
+        }
+        return source.isPlayable && source.cache != com.nuvio.tv.core.smartscraper.CacheState.UNCACHED
+    }
 
     /**
      * RCTV (owner): the app's built-in last-resort sources (full build only), for a movie or a
