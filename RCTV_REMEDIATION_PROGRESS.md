@@ -870,6 +870,28 @@ Arreglo:
 - Grabador: 100 pruebas pasan. App: solo revisión de sintaxis con kotlinc; no compilado ni probado
   en un TV.
 
+### Grabador 1.10.3: los juegos solo del canal que tiene ese juego (22 de diciembre)
+
+Pedido del dueño (documento "Motor inteligente de identificación y grabación de eventos deportivos").
+
+Causa raíz (datos de Supabase): los tres juegos del domingo 20 (Saints–Buccaneers, Bengals–Panthers,
+Falcons–Commanders) tenían como canal "Fox" (de ESPN, sin estación) y los tres se grabaron de "Es: Fox"
+(el FOX de España). El grabador buscaba "Fox" por nombre; al no haber un "Fox" de EE. UU. con ese
+nombre exacto, aceptaba el de otro país, y nunca verificaba que el canal tuviera el juego.
+
+Arreglo (`job._game_candidates`, `channels.market_stations`, `team_markets`, `game_channel_groups`):
+un juego solo se graba de un canal con una razón de que lo tiene, buscando en toda la lista del IPTV:
+guía que nombra a los dos equipos a la hora del juego > cadena nacional > canal con el nombre del juego
+> estación de su cadena en la ciudad de un equipo > canal de un equipo. Nunca una cadena de TV abierta
+por su nombre solo, ni un canal de otro país (para las ligas de EE. UU.; salvo Canadá y el Reino
+Unido), ni canales que solo hablan de juegos, programas sobre el juego, otro deporte u otro partido.
+Si ninguno lo tiene, no se graba (nota "No channel with this event could be recorded"). Cada grabación
+deja en el registro los canales encontrados y la razón.
+
+Pruebas del grabador: 109 pasan, incluidas las de NFL (FOX regional, guía, cadena nacional), NBA
+(paquete del juego), NHL (otro deporte), fútbol (otro partido), canal que falla y ningún canal. Sin
+probar con la lista real del IPTV ni un juego real.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
