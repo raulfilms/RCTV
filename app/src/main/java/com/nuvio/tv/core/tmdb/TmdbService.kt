@@ -325,6 +325,38 @@ class TmdbService @Inject constructor(
 
     fun apiKey(): String = TMDB_API_KEY
 
+    /** RCTV: a title's names and year by its TMDB id ("tv" or "movie"). */
+    data class TitleNames(val names: List<String>, val year: Int?)
+
+    private val titleNamesCache = ConcurrentHashMap<String, TitleNames>()
+
+    /**
+     * RCTV (owner, 22 Dec 2026): a title's English and original names and its year, to find it among
+     * the files of the account's debrid cloud. Null when TMDB doesn't answer.
+     */
+    suspend fun titleNames(tmdbId: String, mediaType: String): TitleNames? = withContext(Dispatchers.IO) {
+        val id = tmdbId.toIntOrNull() ?: return@withContext null
+        val type = normalizeMediaType(mediaType)
+        titleNamesCache["$id:$type"]?.let { return@withContext it }
+        try {
+            val response = if (type == "movie") {
+                tmdbApi.getMovieDetails(id, TMDB_API_KEY, "en-US")
+            } else {
+                tmdbApi.getTvDetails(id, TMDB_API_KEY, "en-US")
+            }
+            val body = response.body()?.takeIf { response.isSuccessful } ?: return@withContext null
+            val names = listOfNotNull(body.title, body.name, body.originalTitle, body.originalName)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val year = (body.releaseDate ?: body.firstAirDate)?.take(4)?.toIntOrNull()
+            TitleNames(names, year).also { if (names.isNotEmpty()) titleNamesCache["$id:$type"] = it }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+    }
+
     /**
      * Fetches backdrop and poster URLs from TMDB for the given IMDB ID.
      * Returns null if the IMDB ID doesn't start with "tt" or if TMDB has no data.

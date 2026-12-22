@@ -179,6 +179,11 @@ class StreamRepositoryPluginIsolationTest {
                 xtreamVod = mockk<com.nuvio.tv.data.remote.xtream.XtreamVodSource>().also { vod ->
                     every { vod.refreshIfStale() } returns Unit
                     coEvery { vod.find(any(), any(), any(), any(), any()) } returns emptyList()
+                },
+                // RCTV: the account's debrid clouds: none here.
+                cloudTitleSources = mockk<com.nuvio.tv.core.cloud.CloudTitleSources>().also { cloud ->
+                    coEvery { cloud.hasAnyCloud() } returns false
+                    coEvery { cloud.find(any()) } returns emptyList()
                 }
             ),
             api = api,

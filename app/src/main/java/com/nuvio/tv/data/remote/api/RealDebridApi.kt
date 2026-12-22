@@ -12,6 +12,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface RealDebridApi {
     @GET("user")
@@ -25,6 +26,14 @@ interface RealDebridApi {
         @Header("Authorization") authorization: String,
         @Field("magnet") magnet: String
     ): Response<RealDebridAddTorrentDto>
+
+    /** RCTV (owner, 22 Dec): the account's torrents (its cloud), newest first. */
+    @GET("torrents")
+    suspend fun listTorrents(
+        @Header("Authorization") authorization: String,
+        @Query("limit") limit: Int = 100,
+        @Query("page") page: Int = 1
+    ): Response<List<RealDebridTorrentInfoDto>>
 
     @GET("torrents/info/{id}")
     suspend fun getTorrentInfo(

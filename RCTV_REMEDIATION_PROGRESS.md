@@ -892,6 +892,41 @@ Pruebas del grabador: 109 pasan, incluidas las de NFL (FOX regional, guía, cade
 (paquete del juego), NHL (otro deporte), fútbol (otro partido), canal que falla y ningún canal. Sin
 probar con la lista real del IPTV ni un juego real.
 
+### Películas y series: lo que ya está en la nube de Real-Debrid, TorBox o Premiumize (22 de diciembre)
+
+Pedido del dueño (documento "Movies & Series playback, debrid providers, addon resolution & cloud
+library"; ejemplo: Treehouse Masters S1E1 sin links, aunque añadió la temporada 1 a su Real-Debrid).
+
+Verificado desde el servidor (solo listas de links): AIOStreams y Torrentio responden. Treehouse
+Masters S1E1 tiene 6 links en AIOStreams y 1 en Torrentio RD, todos sin estar listos ("⏳ Waiting",
+"[RD download]"). Los servicios funcionan; esos archivos no están listos en ellos.
+
+Causa: la app no miraba la nube de la cuenta para buscar un título. Lo que el dueño añade a mano a su
+Real-Debrid solo sale si es el mismo torrent que trae un servidor. Real-Debrid ni siquiera tenía
+lectura de su nube en la app (TorBox y Premiumize sí, solo para el botón Cloud de la librería).
+
+Arreglo:
+- `CloudTitleMatcher` (nuevo): qué archivo de la nube es la película o el episodio: el título al
+  principio del nombre ("Lost in Space" nunca es "Lost"), S01E01, 1x01, "Season 1 Episode 1",
+  S01.E01, o el "E01"/"01 - …" de un paquete de temporada (temporada por la carpeta o el torrent,
+  también rangos S01-S03); el año de una película (±1); solo videos (nunca sample, trailer, extras
+  ni subtítulos).
+- `CloudTitleSources` (nuevo): busca en las tres nubes a la vez (cada una con su límite de 8 s; una
+  que falla no para las otras), lee la lista de cada nube otra vez si tiene más de 90 s (lo recién
+  añadido sale sin reiniciar), y saca la dirección para ver solo del mejor archivo de cada una
+  (TorBox: su enlace de descarga; Premiumize: el enlace del archivo; Real-Debrid: `torrents` +
+  `torrents/info` + `unrestrict/link`). Sale con el nombre de la app (nunca el del servicio) y como
+  listo ("⚡"), así que el Auto Stream lo puede escoger.
+- `RealDebridApi.listTorrents` (nuevo), `TmdbService.titleNames` (nombres y año del título).
+- `StreamRepositoryImpl`: la búsqueda en la nube va en paralelo con los servidores; solo si la cuenta
+  tiene algún servicio de debrid.
+- PlayIMDb (la fuente que el dueño llama "IMDb TV") ya va dentro de la app como última opción; desde
+  el 18 de diciembre también busca cuando los servidores solo traen links que no están listos. No se
+  puede verificar desde aquí si tiene un título.
+
+Pruebas: `CloudTitleMatcherTest` (4 pruebas, pasan con JUnit aquí). El resto solo revisado con kotlinc;
+no compilado como app ni probado con las nubes reales ni en un TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

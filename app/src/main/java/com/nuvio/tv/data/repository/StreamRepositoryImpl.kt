@@ -67,7 +67,8 @@ class StreamRepositoryImpl @Inject constructor(
     private val debridStreamPresentation: DebridStreamPresentation,
     private val localDebridAvailabilityService: LocalDebridAvailabilityService,
     /** RCTV (owner): the IPTV's own movies and series, the very last option. */
-    private val xtreamVod: com.nuvio.tv.data.remote.xtream.XtreamVodSource
+    private val xtreamVod: com.nuvio.tv.data.remote.xtream.XtreamVodSource,
+    private val cloudTitleSources: com.nuvio.tv.core.cloud.CloudTitleSources
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
     private val localPluginSearchPaused = MutableStateFlow(false)
@@ -225,8 +226,8 @@ class StreamRepositoryImpl @Inject constructor(
                 // Channel to receive results as they complete
                 val resultChannel = Channel<AddonStreams>(Channel.UNLIMITED)
                 
-                // Track number of pending jobs
-                val totalJobs = streamAddons.size + 1
+                // Track number of pending jobs (RCTV: the account's debrid clouds too).
+                val totalJobs = streamAddons.size + 2
                 val completedJobs = java.util.concurrent.atomic.AtomicInteger(0)
 
                 // RCTV (owner): the app's last-resort sources, for when nothing else finds the title.
@@ -252,6 +253,30 @@ class StreamRepositoryImpl @Inject constructor(
                     if (!foundStreams.get()) {
                         lastResort.start()
                         iptvVod.start()
+                    }
+                }
+
+                // RCTV (owner, 22 Dec: "si está en mi nube de Real-Debrid, TorBox o Premiumize, RCTV tiene
+                // que encontrarlo"): the title among the account's cloud files, beside the servers.
+                launch {
+                    try {
+                        val found = findCloudStreams(type, videoId, season, episode)
+                        if (found.isNotEmpty()) {
+                            resultChannel.send(
+                                AddonStreams(
+                                    addonName = com.nuvio.tv.core.cloud.CloudTitleSources.SOURCE_NAME,
+                                    addonLogo = null,
+                                    streams = found
+                                )
+                            )
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Cloud search failed: ${e.javaClass.simpleName}")
+                    } finally {
+                        if (completedJobs.incrementAndGet() >= totalJobs) {
+                            resultChannel.close()
+                        }
                     }
                 }
 
@@ -462,6 +487,30 @@ class StreamRepositoryImpl @Inject constructor(
         MessageDigest.getInstance("SHA-256")
             .digest(toByteArray(Charsets.UTF_8))
             .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
+    /**
+     * RCTV (owner, 22 Dec 2026): the movie or episode among the account's debrid cloud files
+     * ([com.nuvio.tv.core.cloud.CloudTitleSources]), found by its TMDB names and year.
+     */
+    private suspend fun findCloudStreams(type: String, videoId: String, season: Int?, episode: Int?): List<Stream> {
+        val mediaType = when (type.lowercase()) {
+            "movie" -> "movie"
+            "series", "show", "tv" -> "tv"
+            else -> return emptyList()
+        }
+        if (!cloudTitleSources.hasAnyCloud()) return emptyList()
+        val tmdbId = tmdbService.ensureTmdbId(videoId, type) ?: return emptyList()
+        val titles = tmdbService.titleNames(tmdbId, mediaType) ?: return emptyList()
+        val (cloudSeason, cloudEpisode) = if (mediaType == "tv") {
+            resolvePluginSeasonEpisode(videoId = videoId, season = season, episode = episode)
+        } else {
+            null to null
+        }
+        if (mediaType == "tv" && (cloudSeason == null || cloudEpisode == null)) return emptyList()
+        return cloudTitleSources.find(
+            com.nuvio.tv.core.cloud.CloudTitleMatcher.Wanted(titles.names, titles.year, cloudSeason, cloudEpisode)
+        )
+    }
 
     /**
      * RCTV (owner, 18 Dec: "Carnival Eats… yo antes buscaba esa serie y me salían links"): a link that
