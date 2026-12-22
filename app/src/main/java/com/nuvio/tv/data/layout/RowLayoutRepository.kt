@@ -51,6 +51,9 @@ class RowLayoutRepository @Inject constructor(
 
     private val fetching = AtomicBoolean(false)
     @Volatile private var lastFetchAt = 0L
+    /** RCTV: the address that answered "not published" (400/404), and until when it isn't asked again. */
+    @Volatile private var missingUrl: String? = null
+    @Volatile private var missingUntil = 0L
 
     init {
         scope.launch {
@@ -71,7 +74,7 @@ class RowLayoutRepository @Inject constructor(
     fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastFetchAt < MIN_REFRESH_INTERVAL_MS) return
-        scope.launch { fetchRemote() }
+        scope.launch { fetchRemote(force) }
     }
 
     private fun loadLocal(): RowLayoutConfig? {
@@ -83,10 +86,12 @@ class RowLayoutRepository @Inject constructor(
         return bundled?.let { RowLayoutConfig.parse(it) }
     }
 
-    private fun fetchRemote() {
+    private fun fetchRemote(force: Boolean = false) {
         // RCTV Control: the website's published file first; else the built-in address.
         val url = managedServices.publicUrls.value.rowLayout?.trim() ?: BuildConfig.ROW_LAYOUT_URL.trim()
         if (url.isEmpty()) return
+        // RCTV (Dec 2026): a file the website hasn't published isn't asked for on every return to the app.
+        if (!force && url == missingUrl && System.currentTimeMillis() < missingUntil) return
         if (!fetching.compareAndSet(false, true)) return
         try {
             lastFetchAt = System.currentTimeMillis()
@@ -101,8 +106,13 @@ class RowLayoutRepository @Inject constructor(
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "Row layout not available online (HTTP ${response.code}); keeping the saved one")
+                    if (response.code == 400 || response.code == 404) {
+                        missingUrl = url
+                        missingUntil = System.currentTimeMillis() + MISSING_RETRY_MS
+                    }
                     return
                 }
+                missingUrl = null
                 val body = response.body?.string().orEmpty()
                 val parsed = RowLayoutConfig.parse(body)
                 if (parsed == null) {
@@ -125,5 +135,7 @@ class RowLayoutRepository @Inject constructor(
         private const val PREFS_NAME = "rctv_row_layout"
         private const val KEY_CACHED_JSON = "cached_json"
         private const val MIN_REFRESH_INTERVAL_MS = 60_000L
+        /** A file the website hasn't published: asked again after this. */
+        private const val MISSING_RETRY_MS = 30L * 60 * 1000
     }
 }

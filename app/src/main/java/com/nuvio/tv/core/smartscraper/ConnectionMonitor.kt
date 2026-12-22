@@ -44,6 +44,9 @@ class ConnectionMonitor @Inject constructor(
      */
     suspend fun measure(force: Boolean = false, maxAgeMs: Long = TEST_MAX_AGE_MS): Double? = withContext(Dispatchers.IO) {
         freshTest(maxAgeMs)?.takeIf { !force }?.let { return@withContext it }
+        // RCTV (Dec 2026): a test that just failed isn't tried again every 10 minutes (it was, on
+        // every TV, while the speed-test server refused it): again after an hour.
+        if (!force && System.currentTimeMillis() - lastFailedAt < FAILED_RETRY_MS) return@withContext null
         testMutex.withLock {
             freshTest(maxAgeMs)?.takeIf { !force }?.let { return@withLock it }
             val mbps = runCatching { speedTest() }
@@ -52,23 +55,44 @@ class ConnectionMonitor @Inject constructor(
             if (mbps != null) {
                 Log.i(TAG, "Internet: %.0f Mbps".format(mbps))
                 prefs.edit().putFloat(KEY_TESTED, mbps.toFloat()).putLong(KEY_TESTED_AT, System.currentTimeMillis()).apply()
+                lastFailedAt = 0L
+            } else {
+                lastFailedAt = System.currentTimeMillis()
             }
             mbps
         }
     }
+
+    @Volatile private var lastFailedAt = 0L
 
     private fun freshTest(maxAgeMs: Long = TEST_MAX_AGE_MS): Double? {
         val tested = prefs.getFloat(KEY_TESTED, 0f).toDouble()
         return tested.takeIf { it > 0 && System.currentTimeMillis() - prefs.getLong(KEY_TESTED_AT, 0L) < maxAgeMs }
     }
 
-    /** Downloads up to [TEST_MAX_BYTES] for up to [TEST_MAX_NANOS] and times it from the first byte. */
+    /**
+     * RCTV (Sentry, Dec 2026): the speed-test server started refusing the old file size (403 on
+     * every TV, every time), so no TV had a measured speed and the ranking fell back to the Wi-Fi's
+     * guess. Each size is tried in turn; one refused moves to the next.
+     */
     private fun speedTest(): Double? {
+        for (bytes in TEST_SIZES) {
+            when (val result = speedTestOf(bytes)) {
+                REFUSED -> continue
+                else -> return result
+            }
+        }
+        return null
+    }
+
+    /** Downloads [maxBytes] for up to [TEST_MAX_NANOS] and times it from the first byte. */
+    private fun speedTestOf(maxBytes: Long): Double? {
         val request = Request.Builder()
-            .url(SPEED_TEST_URL)
+            .url(SPEED_TEST_URL_PREFIX + maxBytes)
             .header("Cache-Control", "no-store")
             .build()
         testClient.newCall(request).execute().use { response ->
+            if (response.code == 403 || response.code == 429) return REFUSED
             if (!response.isSuccessful) return null
             val input = response.body?.byteStream() ?: return null
             val buffer = ByteArray(64 * 1024)
@@ -91,7 +115,7 @@ class ConnectionMonitor @Inject constructor(
                     counted += read
                 }
                 lastByteAt = now
-                if (total >= TEST_MAX_BYTES || now - firstByteAt >= TEST_MAX_NANOS) break
+                if (total >= maxBytes || now - firstByteAt >= TEST_MAX_NANOS) break
             }
             val seconds = (lastByteAt - countFrom) / 1_000_000_000.0
             if (countFrom == 0L || counted < TEST_MIN_BYTES || seconds <= 0.0) return null
@@ -179,9 +203,14 @@ class ConnectionMonitor @Inject constructor(
     private companion object {
         const val TAG = "SmartScraper"
         const val PREFS = "smart_connection"
-        /** A public speed-test download (nothing about the person is sent). */
-        const val SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=12000000"
-        const val TEST_MAX_BYTES = 12_000_000L
+        /** A public speed-test download (nothing about the person is sent); the size goes last. */
+        const val SPEED_TEST_URL_PREFIX = "https://speed.cloudflare.com/__down?bytes="
+        /** Sizes the server answered (checked 22 Dec 2026: 12 MB is refused, these aren't). */
+        val TEST_SIZES = longArrayOf(20_000_000L, 10_000_000L)
+        /** A size the server refused (403/429): the next one is tried. */
+        const val REFUSED = -1.0
+        /** A failed test is tried again after this (the app's own check runs every 10 min). */
+        const val FAILED_RETRY_MS = 60L * 60 * 1000
         const val TEST_MIN_BYTES = 128L * 1024
         const val TEST_MAX_NANOS = 3_000_000_000L
         const val WARMUP_BYTES = 1_000_000L

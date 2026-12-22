@@ -949,6 +949,44 @@ Arreglo:
 - Pruebas: grabador 111 pasan (una nueva del corte partido). App: revisión de sintaxis con kotlinc y
   una prueba rápida de SkipAdsRules aquí; no compilado ni probado en un TV.
 
+### Errores de Sentry de la semana (22 dic 2026)
+
+Se revisaron los 25 errores abiertos de los últimos 7 días. Arreglado en la app:
+- **"Failed to initialize player"** (RCTV-TV-11, 6 veces, Living Room TV, Mi Box, SHIELD; la última
+  al volver del protector de pantalla): un arranque del reproductor que otro arranque reemplazó
+  durante su pausa (canal cambiado otra vez, vuelta del protector, el otro motor) fallaba al
+  construir con la pieza que el otro ya había quitado. Ahora ese arranque viejo se retira sin error.
+  Si vuelve a salir, el reporte dice qué falló (solo el tipo de error).
+- **Prueba de velocidad de internet**: el servidor de prueba empezó a rechazar (403) el tamaño que
+  pedía la app, en todos los TVs, cada 10 minutos. Sin velocidad medida, la app usaba la adivinanza
+  del Wi-Fi (que antes limitaba plays a 720p). Ahora pide tamaños que el servidor sí da (20 MB, si
+  no 10 MB; revisado hoy) y, si falla, no repite hasta una hora después.
+- **Archivos de la website que no existen** (`streaming_services.json`, `row_layout.json`): la app
+  los pedía cada 2 minutos en cada TV (~700 errores al día en el servidor). Ahora, si no están
+  publicados, no los pide otra vez hasta 30 minutos después. Lo demás (anuncios, banners) igual.
+- **Guía de canales de Puerto Rico (Gracenote)**: rechaza todos los TVs (403) desde mediados de
+  diciembre; se pedía 9 veces en cada carga de la guía. Ahora, si rechaza, no se pide por 12 horas
+  (los canales de PR siguen con la guía del proveedor, como ya estaban). Reemplazo: pendiente.
+- **"This title's details couldn't be loaded"** (RCTV-TV-19): el id de un episodio ("tt…:1:3") se
+  busca en TMDB por el de su serie; y el reporte dice qué título falló, para rastrear el próximo.
+
+No son de la app (se dejaron como están):
+- Reconexiones de canales en vivo (RCTV-TV-4, 79; RCTV-TV-B, 10): la señal del proveedor se
+  detiene y la app reconecta sola (Pickleball TV 38 veces). A&E y Discovery de madrugada (RCTV-TV-17,
+  RCTV-TV-16): ninguna versión del canal daba imagen.
+- "Game moved to another channel" (RCTV-TV-14): es el aviso de la app al cambiar de canal el juego.
+- Código equivocado (RCTV-TV-18), búsqueda por voz sin voz (RCTV-TV-10), juego cerrado a los 4 s
+  sin error (RCTV-TV-G, parece Back).
+- Link vencido (RCTV-TV-13, Fire TV de Alice en 1.17.0) y "Movie won't play" (RCTV-TV-Y, Arleen en
+  1.16.0): versiones viejas.
+- Cierres del sistema por memoria y crashes nativos (RCTV-TV-6, 15, 12, S, X, R, K, D, 5, V, T, W):
+  la mayoría en versiones viejas (1.16 a 1.18) en TVs que no se han actualizado; el decodificador
+  Realtek del TCL (RCTV-TV-V) y el espacio de memoria de 32 bits del TCL (RCTV-TV-K). La Mi Box se
+  cerró con la memoria de Java casi llena mientras la guía cargaba (RCTV-TV-6): arreglarlo toca la
+  carga de la guía, que no se toca sin permiso del dueño.
+
+No compilado ni probado en un TV: revisión de sintaxis con kotlinc.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

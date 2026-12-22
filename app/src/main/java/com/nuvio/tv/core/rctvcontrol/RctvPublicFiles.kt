@@ -173,15 +173,28 @@ class RctvPublicFiles @Inject constructor(
         }
     }
 
+    /** RCTV: files the website hasn't published (answered "not there"), by address: not asked until then. */
+    private val missingUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun download(url: String): String? = try {
+        val now = System.currentTimeMillis()
+        if ((missingUntil[url] ?: 0L) > now) return null
         val request = Request.Builder()
             .url(url)
             .cacheControl(CacheControl.FORCE_NETWORK)
             .get()
             .build()
         client.newCall(request).execute().use { response ->
-            // Not published yet (404): nothing changes.
-            if (response.isSuccessful) response.body?.string()?.takeIf { it.length <= MAX_FILE_CHARS } else null
+            // Not published yet (404; the website's storage says 400): nothing changes, and it isn't
+            // asked again for a while (RCTV, Dec 2026: the Streaming Services file, never published,
+            // was asked for every 2 minutes on every TV).
+            if (response.code == 400 || response.code == 404) {
+                missingUntil[url] = now + MISSING_RETRY_MS
+                null
+            } else {
+                missingUntil.remove(url)
+                if (response.isSuccessful) response.body?.string()?.takeIf { it.length <= MAX_FILE_CHARS } else null
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -192,6 +205,8 @@ class RctvPublicFiles @Inject constructor(
 
     private companion object {
         const val TAG = "RctvPublicFiles"
+        /** A file the website hasn't published: asked again after this. */
+        const val MISSING_RETRY_MS = 30L * 60 * 1000
         const val PREFS = "rctv_control_public"
         const val KEY_STREAMING = "streaming_services_json"
         const val KEY_ANNOUNCEMENTS = "announcements_json"

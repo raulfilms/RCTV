@@ -851,6 +851,8 @@ class MetaDetailsViewModel @Inject constructor(
             // has details for yet (a new one) is looked up on TMDB too, instead of an error screen.
             ?: lookupId.trim()
                 .takeIf { it.startsWith("tt") }
+                // RCTV: an episode's id ("tt…:1:3") is looked up by its show's.
+                ?.substringBefore(':')
                 ?.let { imdbId ->
                     kotlinx.coroutines.withTimeoutOrNull(5_000L) {
                         tmdbService.imdbToTmdb(imdbId, itemType)
@@ -927,8 +929,19 @@ class MetaDetailsViewModel @Inject constructor(
      * and "reinstall the addon".
      */
     @Suppress("UNUSED_PARAMETER")
-    private fun buildMetaLoadErrorMessage(originalMessage: String?, lookupId: String): String =
-        originalMessage?.takeIf { it.isNotBlank() } ?: context.getString(R.string.error_meta_failed)
+    private fun buildMetaLoadErrorMessage(originalMessage: String?, lookupId: String): String {
+        // RCTV (Sentry RCTV-TV-19, Dec 2026): which title failed goes with the error's report (its
+        // public id and kind only), so the next one can be traced.
+        runCatching {
+            io.sentry.Sentry.addBreadcrumb(io.sentry.Breadcrumb().apply {
+                category = "detail.load"
+                level = io.sentry.SentryLevel.ERROR
+                message = "details not found: $itemType ${lookupId.take(60)}" +
+                    (if (lookupId != itemId) " (opened as ${itemId.take(60)})" else "")
+            })
+        }
+        return originalMessage?.takeIf { it.isNotBlank() } ?: context.getString(R.string.error_meta_failed)
+    }
 
     private fun syncEffectiveContentId(meta: Meta) {
         if (meta.id.isNotBlank() && meta.id != itemId) {

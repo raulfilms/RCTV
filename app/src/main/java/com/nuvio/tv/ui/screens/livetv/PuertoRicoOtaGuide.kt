@@ -62,6 +62,9 @@ internal object PuertoRicoOtaGuide {
     private const val HOURS_PER_ASK = 3
     /** From the hour before now, this many hours ahead. */
     private const val HOURS_AHEAD = 27
+    /** The grid refused the TV (403): not asked again until then. */
+    @Volatile private var refusedUntil = 0L
+    private const val REFUSED_RETRY_MS = 12L * HOUR_MS
 
     /** The Puerto Rico channels that are one of San Juan's stations: channel id → station. */
     fun stationsOf(channels: List<LiveTvChannel>): Map<String, String> {
@@ -103,6 +106,9 @@ internal object PuertoRicoOtaGuide {
             if (own.isNullOrEmpty()) wanted += station
         }
         if (wanted.isEmpty()) return emptyMap()
+        // RCTV (Sentry, Dec 2026): the grid has been refusing every TV (403) since mid-December:
+        // once refused, it isn't asked again for hours (it was asked 9 times on every guide load).
+        if (nowMs < refusedUntil) return emptyMap()
         return withContext(Dispatchers.IO) {
             val byStation = HashMap<String, MutableList<EpgProgram>>()
             val firstHour = (nowMs / HOUR_MS - 1) * HOUR_MS
@@ -116,6 +122,7 @@ internal object PuertoRicoOtaGuide {
                     null
                 }
                 answer?.let { readGrid(it, wanted, byStation) }
+                if (System.currentTimeMillis() < refusedUntil) break
                 askAt += HOURS_PER_ASK * HOUR_MS
             }
             byStation.entries.associate { (station, programs) ->
@@ -128,6 +135,10 @@ internal object PuertoRicoOtaGuide {
         val url = "$GRID_URL&time=${fromMs / 1000}&timespan=$HOURS_PER_ASK"
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
         client.newCall(request).execute().use { response ->
+            if (response.code == 403 || response.code == 401) {
+                refusedUntil = System.currentTimeMillis() + REFUSED_RETRY_MS
+                return null
+            }
             if (!response.isSuccessful) return null
             return response.body?.string()
         }

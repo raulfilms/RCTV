@@ -698,7 +698,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 AdaptiveTrackSelection.DEFAULT_MIN_DURATION_TO_RETAIN_AFTER_DISCARD_MS,
                 AdaptiveTrackSelection.DEFAULT_BANDWIDTH_FRACTION
             )
-            trackSelector = object : DefaultTrackSelector(context, adaptiveTrackSelectionFactory) {
+            val initTrackSelector = object : DefaultTrackSelector(context, adaptiveTrackSelectionFactory) {
                 override fun selectAllTracks(
                     mappedTrackInfo: MappedTrackInfo,
                     rendererFormatSupports: Array<out Array<out IntArray>>,
@@ -852,6 +852,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     )
                 }
             }
+            trackSelector = initTrackSelector
 
             // ── Extractors & DV Hook ──
             val extractorsFactory = DefaultExtractorsFactory()
@@ -1035,7 +1036,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 val playerDataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(context, headers)
                 ExoPlayer.Builder(context)
                     .setBandwidthMeter(bandwidthMeter)
-                    .setTrackSelector(trackSelector!!)
+                    .setTrackSelector(initTrackSelector)
                     .setMediaSourceFactory(DefaultMediaSourceFactory(playerDataSourceFactory, effectiveExtractorsFactory))
                     .setRenderersFactory(renderersFactory)
                     .setLoadControl(loadControl)
@@ -1047,13 +1048,18 @@ internal fun PlayerRuntimeController.initializePlayer(
             disposeExoPlayerBeforeRebuild()
             delay(PLAYER_REBUILD_SETTLE_DELAY_MS)
             if (isLiveTvPlayback && url != currentStreamUrl) return@launch
+            // RCTV (Sentry RCTV-TV-11, Dec 2026: "Failed to initialize player" on live channels and
+            // after the screensaver): another start (a channel changed again, the TV back from its
+            // screensaver, the other engine) took over during that pause and cleared this one's track
+            // selector; this start is left quietly instead of failing on it.
+            if (trackSelector !== initTrackSelector) return@launch
 
             _exoPlayer = if (useLibass) {
                 val playerDataSourceFactory = PlayerPlaybackNetworking.createDataSourceFactory(context, headers)
                 ExoPlayer.Builder(context)
                     .setBandwidthMeter(bandwidthMeter)
                     .setLoadControl(loadControl)
-                    .setTrackSelector(trackSelector!!)
+                    .setTrackSelector(initTrackSelector)
                     .setMediaSourceFactory(DefaultMediaSourceFactory(playerDataSourceFactory, effectiveExtractorsFactory))
                     .setReleaseTimeoutMs(PLAYER_RELEASE_TIMEOUT_MS)
                     .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
@@ -2000,6 +2006,16 @@ internal fun PlayerRuntimeController.initializePlayer(
                 fetchAddonSubtitles()
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // RCTV: what failed, for the error's report (its kind only: never an address).
+            runCatching {
+                io.sentry.Sentry.addBreadcrumb(io.sentry.Breadcrumb().apply {
+                    category = "player.start"
+                    level = io.sentry.SentryLevel.ERROR
+                    message = "start failed: ${e.javaClass.simpleName}" +
+                        (e.cause?.let { " (cause ${it.javaClass.simpleName})" } ?: "")
+                })
+            }
             if (
                 maybeAutoSwitchInternalPlayerOnStartupError(
                     detailedError = e.message ?: context.getString(com.nuvio.tv.R.string.player_error_initialize_failed),
