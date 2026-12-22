@@ -1324,26 +1324,26 @@ fun rememberSportsGameOpener(
         // RCTV (owner: "Resume from last watch"): Watch Live, Resume from last watch (this profile
         // watched it), Start from beginning.
         val resumeMs = remember(recording.id) { dvr.resumeMs(recording) }
-        com.nuvio.tv.ui.components.DvrChoiceDialog(
-            title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
-            subtitle = listOfNotNull(
-                androidx.compose.ui.res.stringResource(R.string.library_dvr_recording_now),
-                recording.channelName.takeIf { it.isNotBlank() }
-            ).joinToString(" · "),
-            firstLabel = androidx.compose.ui.res.stringResource(R.string.livetv_watch_live_btn),
-            onFirst = {
+        // RCTV (owner, 22 Dec 2026: "igual que el live guide"): in the Guide's panel on the right.
+        val recordingNow = androidx.compose.ui.res.stringResource(R.string.library_dvr_recording_now)
+        val program = remember(recording.id, event.id) {
+            com.nuvio.tv.ui.screens.library.dvrProgramOf(recording).copy(
+                title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
+                description = recordingNow
+            )
+        }
+        com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+            channelName = recording.channelName,
+            channelLogo = recording.channelLogo,
+            program = program,
+            options = com.nuvio.tv.data.dvr.DvrResume.options(live = true, resume = resumeMs != null, startOver = true),
+            onChoose = { option ->
                 dvrChoice.value = null
-                openLive(event)
-            },
-            middleLabel = androidx.compose.ui.res.stringResource(R.string.begin_watching_resume).takeIf { resumeMs != null },
-            onMiddle = {
-                dvrChoice.value = null
-                playRecording(recording, resumeMs)
-            },
-            secondLabel = androidx.compose.ui.res.stringResource(R.string.dvr_start_from_beginning),
-            onSecond = {
-                dvrChoice.value = null
-                playRecording(recording, null)
+                when (option) {
+                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> openLive(event)
+                    com.nuvio.tv.data.dvr.BeginOption.RESUME -> playRecording(recording, resumeMs)
+                    com.nuvio.tv.data.dvr.BeginOption.START_OVER -> playRecording(recording, null)
+                }
             },
             onDismiss = { dvrChoice.value = null }
         )

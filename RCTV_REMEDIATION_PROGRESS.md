@@ -1004,6 +1004,23 @@ cuenta, mezclado por fecha con lo demás, y al darle pregunta primero.
 - Pruebas: `DvrProgressMergeTest` (5) y una revisión del guardado con preferencias de mentira; sintaxis
   con kotlinc. No compilado ni probado en un TV.
 
+### Panel de opciones igual al del Live Guide (22 dic 2026)
+
+Pedido del dueño (con fotos): el panel azul simple "How would you like to begin watching?" no sale
+nunca más; todo panel de opciones al lado es como el del Live Guide (foto grande con el logo arriba,
+la info, la descripción y los botones).
+- Continue Watching de películas y series, en todas las pantallas: foto del título con su logo;
+  episodio y nombre, año (películas) y géneros; cuánto falta; la descripción; Resume from last watch /
+  Watch From Beginning.
+- Juegos grabados en Sports (página del juego y la lista de juegos): el mismo panel con la foto del
+  juego, en vez de la ventana del medio.
+- Home: el panel simple que quedaba de reserva también es el del Guide.
+- Botones con las palabras del Guide en todos lados: Watch Live, Resume from last watch, Watch From
+  Beginning (también en el botón de grabación del panel del Guide).
+- Se borraron los dos paneles viejos (BeginWatchingPanel y DvrChoiceDialog): ya nada los usaba.
+- No cambia: las opciones de mantener OK y el aviso dentro del reproductor (el dueño no los escogió).
+- Sintaxis con kotlinc. No compilado ni probado en un TV.
+
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
 Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,

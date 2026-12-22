@@ -298,23 +298,22 @@ fun MainHomeScreen(
                     }
                 }
             }
-        val program = choice.program
-        if (program != null) {
-            com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
-                channelName = choice.channel?.name ?: choice.recording?.channelName.orEmpty(),
-                channelLogo = choice.channel?.logoUrl ?: choice.recording?.channelLogo,
-                program = program,
-                options = choice.options,
-                onChoose = onChoose,
-                onDismiss = { beginChoice = null }
-            )
-        } else {
-            com.nuvio.tv.ui.components.BeginWatchingPanel(
-                options = choice.options,
-                onChoose = onChoose,
-                onDismiss = { beginChoice = null }
-            )
-        }
+        // RCTV (owner, 22 Dec 2026: never the plain panel, always the Guide's): a choice with no
+        // program known shows its channel's (or recording's) name.
+        val program = choice.program ?: com.nuvio.tv.domain.model.EpgProgram(
+            channelId = choice.channel?.id.orEmpty(),
+            title = choice.recording?.title ?: choice.channel?.name.orEmpty(),
+            startMs = choice.startMs,
+            endMs = choice.startMs
+        )
+        com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+            channelName = choice.channel?.name ?: choice.recording?.channelName.orEmpty(),
+            channelLogo = choice.channel?.logoUrl ?: choice.recording?.channelLogo,
+            program = program,
+            options = choice.options,
+            onChoose = onChoose,
+            onDismiss = { beginChoice = null }
+        )
     }
 
     /**

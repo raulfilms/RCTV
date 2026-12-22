@@ -96,7 +96,7 @@ fun GameDetailScreen(
     val dvrRecording = uiState.dvrRecording
     if (dvrChoiceOpen && dvrRecording != null) {
         GameDvrChoiceDialog(
-            title = recapTitle(event, uiState),
+            recording = dvrRecording,
             stillRecording = dvrRecording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING,
             onPlay = {
                 dvrChoiceOpen = false
@@ -279,25 +279,31 @@ fun GameDetailScreen(
 
 /**
  * RCTV Cloud DVR (owner: "Resume from last watch"): Watch DVR's choice: Resume from last watch
- * (where this profile left the game) or Start from beginning.
+ * (where this profile left the game) or Watch From Beginning. RCTV (owner, 22 Dec 2026: "igual que el
+ * live guide"): in the Guide's panel on the right, the game's picture on top.
  */
 @Composable
 private fun GameDvrChoiceDialog(
-    title: String,
+    recording: com.nuvio.tv.data.dvr.DvrRecording,
     stillRecording: Boolean,
     onPlay: () -> Unit,
     onStartFromBeginning: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    com.nuvio.tv.ui.components.DvrChoiceDialog(
-        title = title,
-        subtitle = stringResource(
-            if (stillRecording) R.string.game_detail_dvr_still_recording else R.string.game_detail_dvr_full_game
-        ),
-        firstLabel = stringResource(R.string.begin_watching_resume),
-        onFirst = onPlay,
-        secondLabel = stringResource(R.string.dvr_start_from_beginning),
-        onSecond = onStartFromBeginning,
+    val state = stringResource(
+        if (stillRecording) R.string.game_detail_dvr_still_recording else R.string.game_detail_dvr_full_game
+    )
+    val program = androidx.compose.runtime.remember(recording.id, state) {
+        com.nuvio.tv.ui.screens.library.dvrProgramOf(recording).copy(description = state)
+    }
+    com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+        channelName = recording.channelName,
+        channelLogo = recording.channelLogo,
+        program = program,
+        options = listOf(com.nuvio.tv.data.dvr.BeginOption.RESUME, com.nuvio.tv.data.dvr.BeginOption.START_OVER),
+        onChoose = { option ->
+            if (option == com.nuvio.tv.data.dvr.BeginOption.START_OVER) onStartFromBeginning() else onPlay()
+        },
         onDismiss = onDismiss
     )
 }

@@ -22,6 +22,9 @@ internal data class PlaybackAvailability(
     val isLoaded: Boolean = false,
     private val cachedMeta: (String, String) -> Meta? = { _, _ -> null }
 ) {
+    /** RCTV: what the app already knows about a title (its description, year, genres), when it does. */
+    fun knownMeta(type: String, contentId: String): Meta? = runCatching { cachedMeta(type, contentId) }.getOrNull()
+
     fun canStream(
         type: String,
         videoId: String,

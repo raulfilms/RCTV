@@ -243,7 +243,8 @@ private fun ProgramDetailsOverlayContent(
             }
             // RCTV Cloud DVR: being recorded or recorded (not a TMDB movie or series: those keep their own way).
             val recordingAction = if (recording?.playable == true && onPlayRecording != null) {
-                DetailsAction(Icons.Default.Replay, stringResource(R.string.dvr_start_from_beginning), onPlayRecording)
+                // RCTV (owner, 22 Dec 2026): "Watch From Beginning", the same words everywhere.
+                DetailsAction(Icons.Default.Replay, stringResource(R.string.livetv_watch_from_beginning_btn), onPlayRecording)
             } else {
                 null
             }
@@ -411,6 +412,73 @@ fun ShowChoicePanel(
     val channel = remember(channelName, channelLogo) {
         LiveTvChannel(id = "", name = channelName, streamUrl = "", logoUrl = channelLogo)
     }
+    ChoiceSidePanel(
+        picture = { ProgramDetailsArt(channel = channel, program = program, tmdb = tmdb) },
+        detailsLine = listOfNotNull(
+            program.subtitle?.takeIf { it.isNotBlank() },
+            program.category?.takeIf { it.isNotBlank() }
+        ).joinToString(" · "),
+        infoLine = listOf(channelName, airingLabel(program)).filter { it.isNotBlank() }.joinToString(" · "),
+        description = program.description,
+        options = options,
+        onChoose = onChoose,
+        onDismiss = onDismiss
+    )
+}
+
+/**
+ * RCTV (owner, 22 Dec 2026, with a photo of the Guide's panel: "todas las cosas que tú le das y salga
+ * una cosa al lado con las opciones sea igual que… el live guide"): a movie or an episode (Continue
+ * Watching, on every screen) in the Guide's panel: its backdrop with its logo (or name), [detailsLine]
+ * (its episode, genres), [infoLine] (how much is left), [description], then the choices.
+ */
+@Composable
+fun TitleChoicePanel(
+    name: String,
+    backdrop: String?,
+    logo: String?,
+    detailsLine: String?,
+    infoLine: String?,
+    description: String?,
+    options: List<com.nuvio.tv.data.dvr.BeginOption>,
+    onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val program = remember(name) { EpgProgram(channelId = "", title = name, startMs = 0L, endMs = 0L) }
+    val tmdb = remember(name, backdrop, logo) {
+        ProgramDetailsTmdb(
+            isLoading = false,
+            art = GuideProgramArt(name = name, backdrop = backdrop?.takeIf { it.isNotBlank() }, titledBackdrop = null, logo = logo?.takeIf { it.isNotBlank() })
+        )
+    }
+    val channel = remember { LiveTvChannel(id = "", name = "", streamUrl = "", logoUrl = null) }
+    ChoiceSidePanel(
+        picture = { ProgramDetailsArt(channel = channel, program = program, tmdb = tmdb) },
+        detailsLine = detailsLine,
+        infoLine = infoLine,
+        description = description,
+        options = options,
+        onChoose = onChoose,
+        onDismiss = onDismiss
+    )
+}
+
+/**
+ * RCTV: the Guide's panel on the right, over the screen (dimmed beside it): [picture] on top, two
+ * lines about it, its description, then the choices (Watch Live, Resume from last watch, Watch From
+ * Beginning: the Guide's own words). Focus starts on the first choice; Back or the dimmed side closes it.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ChoiceSidePanel(
+    picture: @Composable () -> Unit,
+    detailsLine: String?,
+    infoLine: String?,
+    description: String?,
+    options: List<com.nuvio.tv.data.dvr.BeginOption>,
+    onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit,
+    onDismiss: () -> Unit
+) {
     // The OK that opened it is let go here: it must not choose for the person.
     var ready by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(
@@ -441,18 +509,15 @@ fun ShowChoicePanel(
                     .fillMaxWidth(PANEL_WIDTH_FRACTION)
                     .background(AppleTvColors.Contrast)
             ) {
-                ProgramDetailsArt(channel = channel, program = program, tmdb = tmdb)
+                picture()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val details = listOfNotNull(
-                        program.subtitle?.takeIf { it.isNotBlank() },
-                        program.category?.takeIf { it.isNotBlank() }
-                    ).joinToString(" · ")
-                    if (details.isNotBlank()) {
+                    val details = detailsLine?.takeIf { it.isNotBlank() }
+                    if (details != null) {
                         Text(
                             text = details,
                             color = AppleTvColors.Label,
@@ -463,19 +528,22 @@ fun ShowChoicePanel(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = listOf(channelName, airingLabel(program)).filter { it.isNotBlank() }.joinToString(" · "),
-                        color = AppleTvColors.LabelOnContrast,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 1.dp)
-                    )
-                    val description = program.description?.takeIf { it.isNotBlank() }
-                    if (description != null) {
+                    val info = infoLine?.takeIf { it.isNotBlank() }
+                    if (info != null) {
                         Text(
-                            text = description,
+                            text = info,
+                            color = AppleTvColors.LabelOnContrast,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp)
+                        )
+                    }
+                    val about = description?.takeIf { it.isNotBlank() }
+                    if (about != null) {
+                        Text(
+                            text = about,
                             color = AppleTvColors.Label,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -495,8 +563,9 @@ fun ShowChoicePanel(
                         com.nuvio.tv.data.dvr.BeginOption.RESUME -> DetailsAction(
                             Icons.Default.History, stringResource(R.string.begin_watching_resume), { onChoose(option) }
                         )
+                        // RCTV (owner, 22 Dec 2026): the Guide's words, "Watch From Beginning", everywhere.
                         com.nuvio.tv.data.dvr.BeginOption.START_OVER -> DetailsAction(
-                            Icons.Default.Replay, stringResource(R.string.dvr_start_from_beginning), { onChoose(option) }
+                            Icons.Default.Replay, stringResource(R.string.livetv_watch_from_beginning_btn), { onChoose(option) }
                         )
                     }
                 }
