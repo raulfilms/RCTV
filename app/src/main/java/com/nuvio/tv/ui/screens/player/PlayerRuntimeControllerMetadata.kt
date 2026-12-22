@@ -503,8 +503,10 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
         if (skipIntervals != fitting) skipIntervals = fitting
     }
     if (skipIntervals.isEmpty()) {
-        if (_uiState.value.activeSkipInterval != null) {
-            _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
+        // RCTV Skip Ads (owner, 22 Dec): a recording with no breaks found still has its Skip Ad.
+        val anytime = SkipAdsRules.ANYTIME.takeIf { adRecordingId() != null }
+        if (_uiState.value.activeSkipInterval != anytime) {
+            _uiState.update { it.copy(activeSkipInterval = anytime, skipIntervalDismissed = false) }
         }
         return
     }
@@ -515,7 +517,10 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
     if (!playerSettingsInitialized) return
 
     // RCTV (owner): an intro's button from a few seconds before it starts (skipIntervalShownAt).
+    // RCTV Skip Ads (owner, 22 Dec: "que el botón de Skip Ad siempre se quede prendido"): between the
+    // breaks of a recording, its always-on Skip Ad.
     val active = skipIntervalShownAt(skipIntervalsFittedToThisFile(), positionMs)
+        ?: SkipAdsRules.ANYTIME.takeIf { adRecordingId() != null }
     val currentActive = _uiState.value.activeSkipInterval
 
     if (active != null) {

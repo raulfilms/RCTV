@@ -106,9 +106,11 @@ fun SkipIntroButton(
         }
     }
 
-    // Auto-hide after 10 seconds — pause countdown while controls are visible
-    LaunchedEffect(shouldShow, autoHidden, controlsVisible) {
-        if (shouldShow && !autoHidden && !controlsVisible) {
+    // Auto-hide after 10 seconds — pause countdown while controls are visible. RCTV Skip Ads (owner,
+    // 22 Dec: "que se quede prendido… no se apague, no se vaya como Skip Intro"): Skip Ad never hides.
+    val staysOn = interval?.type == SkipAdsRules.TYPE_AD || interval?.type == SkipAdsRules.TYPE_AD_ANYTIME
+    LaunchedEffect(shouldShow, autoHidden, controlsVisible, staysOn) {
+        if (shouldShow && !autoHidden && !controlsVisible && !staysOn) {
             progress.animateTo(1f, animationSpec = tween(
                 durationMillis = skipIntroAutoHideRemainingMs(progress.value),
                 easing = LinearEasing
@@ -247,7 +249,7 @@ private fun getSkipLabel(type: String?, targetsPostCredits: Boolean): String = w
     "movie-credits" -> stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_movie_credits)
     "recap" -> stringResource(R.string.skip_recap)
     // RCTV Skip Ads (a finished recording's ad break, and the way back after an automatic skip).
-    SkipAdsRules.TYPE_AD -> stringResource(R.string.skip_ad)
+    SkipAdsRules.TYPE_AD, SkipAdsRules.TYPE_AD_ANYTIME -> stringResource(R.string.skip_ad)
     SkipAdsRules.TYPE_GO_BACK -> stringResource(R.string.skip_ad_go_back)
     else -> stringResource(R.string.skip_generic)
 }

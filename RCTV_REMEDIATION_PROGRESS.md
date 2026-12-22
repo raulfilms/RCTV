@@ -927,6 +927,28 @@ Arreglo:
 Pruebas: `CloudTitleMatcherTest` (4 pruebas, pasan con JUnit aquí). El resto solo revisado con kotlinc;
 no compilado como app ni probado con las nubes reales ni en un TV.
 
+### Skip Ads: los cortes completos y el botón siempre prendido (22 de diciembre)
+
+Pedido del dueño: a veces, después de Skip Ad, siguen saliendo anuncios (shows y juegos); el botón
+Skip Ad debe quedarse prendido toda la grabación (no irse como Skip Intro) y saltar los anuncios.
+
+Encontrado (Supabase, últimos 5 días): los cortes de Comskip salen a veces partidos en pedazos con
+un minuto del "show" entre ellos (un promo o un anuncio que no vio), p. ej. 4698–4742 s y 4802–4836 s
+en un juego de la NBA. Saltando el primero, el resto del corte seguía.
+
+Arreglo:
+- App (`SkipAdsRules.intervals`): dos cortes con menos de 75 s entre ellos son uno (sirve también
+  para las grabaciones que ya están hechas, sin volver a analizarlas).
+- Grabador 1.10.4 (`ads.JOIN` = 75 s; `max_commercialbreak` = 600 como el límite de 10 min).
+- Botón siempre prendido (`SkipAdsRules.ANYTIME`, `SkipIntroButton`): en toda grabación terminada,
+  aunque no se hayan encontrado cortes; nunca se esconde solo. Al darle: dentro de un corte, al final
+  del corte; si un corte empieza en menos de 90 s, al final de ese corte; si no, 30 s adelante (un
+  anuncio; otra vez, el siguiente). Cuando los controles no están, el botón tiene el foco: OK salta;
+  Arriba o Abajo abren los controles.
+- Automático sigue igual: salta cada corte encontrado al empezar, con "Go back".
+- Pruebas: grabador 111 pasan (una nueva del corte partido). App: revisión de sintaxis con kotlinc y
+  una prueba rápida de SkipAdsRules aquí; no compilado ni probado en un TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
