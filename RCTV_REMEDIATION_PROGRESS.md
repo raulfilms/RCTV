@@ -806,6 +806,41 @@
 - Solo se revisó la sintaxis con kotlinc; no compilado ni probado en un TV. No se pudo verificar desde
   aquí si las fuentes de último recurso tienen Carnival Eats.
 
+### DVR: un solo reproductor, control completo y apertura directa (22 de diciembre)
+
+Pedido del dueño (documento "RCTV Cloud DVR – Master Critical Playback Fix"): las tres cosas como un
+solo paquete. Decisión del dueño: al llegar al final de lo grabado, pasa solo al canal en vivo en el
+mismo reproductor de Live TV.
+
+Causas encontradas (auditoría del código):
+1. Reproductor de películas: `dvrPlayRoute`, el Home (seguir viendo) y Sports caían al "reproductor de
+   grabaciones" (`dvrPlayerRoute`, contentType "dvr", pantalla de películas/series) cuando la guía no
+   tenía el canal de la grabación o todavía no había cargado (`dvrOpenRoute` devolvía null).
+2. Control mientras graba: sin canal de la guía (guía cargando o canal que no está) el reproductor no
+   tenía `dvrChannel`, así que no había línea de tiempo: ni atrás ni adelante.
+3. Canal primero: quedaba `dvrLiveRoute` (abría el canal en vivo y luego pasaba a la grabación).
+
+Arreglo:
+- `recordingChannel(recording)`: cuando la guía no tiene el canal (o no ha cargado), la grabación
+  usa su propio canal como información (nombre y logo, sin dirección: no se abre nada del IPTV).
+  `dvrOpenRoute` ya no devuelve null por eso; solo si la grabación no se puede ver o no hay playlist.
+- Se eliminaron `dvrPlayerRoute` y `dvrLiveRoute`. `dvrPlayRoute`, el Home y Sports siempre abren el
+  reproductor de Live TV directo a la grabación (piden la playlist dos veces antes de rendirse).
+- `LiveDvrHandoff.openedChannel` + `LiveTvPlayerViewModel.channelFor`: el canal de la grabación abierta
+  se mantiene mientras la grabación suena (no se cambia por otro cuando carga la guía).
+- `dvrChannel`: la grabación de la cuenta tiene su control (atrás, adelante, pausa, empezar de nuevo)
+  también mientras la guía carga.
+- Go Live: va al canal de la guía (por id o por nombre). Si no hay canal en vivo (canal que no está en
+  la guía), va a lo último grabado y sigue según entra más.
+- El canal propio de una grabación no entra en los canales recientes ni se queda sonando detrás.
+- Grabación y reproducción ya estaban separadas: graba el VPS; pausar, salir o adelantar en el TV no
+  toca la grabación. La playlist del grabador es HLS tipo EVENT (crece y se puede adelantar/atrasar);
+  lleva ENDLIST al terminar.
+- Películas, series y canales en vivo: sin cambios.
+
+Pruebas (T01–T20 del documento): ninguna ejecutada en un dispositivo; solo se revisó la sintaxis con
+kotlinc. Todas quedan pendientes de probar en un TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

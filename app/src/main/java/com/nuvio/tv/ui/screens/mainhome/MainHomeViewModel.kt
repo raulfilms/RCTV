@@ -288,16 +288,10 @@ class MainHomeViewModel @Inject constructor(
         // Left before the recorder started (it starts 5 minutes early): live instead.
         if (leftAtMs < recording.recordedFromMs) return null
         val position = recording.positionAt(leftAtMs - RESUME_RECORDING_BACK_MS)
-        // Still being recorded: back on its channel in the live TV player, where it was left.
-        com.nuvio.tv.ui.screens.player.dvrOpenRoute(recording, guide, recording.recordedFromMs + position) { cloudDvr.playUrl(it) }
-            ?.let { return HomeResume.Recording(it) }
-        val url = cloudDvr.playUrl(recording) ?: return null
-        if (position >= 1_000L) {
-            com.nuvio.tv.data.dvr.DvrProgressStore(appContext).save(profileManager.activeProfileId.value, recording.id, position, 0L)
-        }
-        return HomeResume.Recording(
-            com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = position < 1_000L)
-        )
+        // Back in the recording in the live TV player, where it was left (RCTV, owner, 22 Dec: always
+        // that player, never the movies').
+        return com.nuvio.tv.ui.screens.player.dvrOpenRoute(recording, guide, recording.recordedFromMs + position) { cloudDvr.playUrl(it) }
+            ?.let { HomeResume.Recording(it) }
     }
 
     /**
@@ -307,10 +301,6 @@ class MainHomeViewModel @Inject constructor(
      */
     suspend fun dvrPlayRoute(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?): String? =
         com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader.guide.value) { cloudDvr.playUrl(it) }
-
-    /** RCTV Cloud DVR: a recording still being recorded, on its channel in the live TV player (or null). */
-    fun dvrLiveRoute(recording: com.nuvio.tv.data.dvr.DvrRecording): String? =
-        com.nuvio.tv.ui.screens.player.dvrLiveRoute(recording, guideLoader.guide.value)
 
     /** A channel ready to play (some providers hand out its address only when asked). */
     suspend fun playable(channel: LiveTvChannel): LiveTvChannel {

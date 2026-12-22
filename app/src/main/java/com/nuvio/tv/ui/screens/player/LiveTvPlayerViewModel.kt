@@ -164,11 +164,18 @@ class LiveTvPlayerViewModel @Inject constructor(
     }
 
     /** The channel playing: the player's title is its name, its logo the channel's. */
-    fun channelFor(name: String, logo: String?, guide: LiveTvPlayerSession.Guide): LiveTvChannel? =
-        playingChannelId?.let { id -> guide.channels.firstOrNull { it.id == id && it.name == name } }
+    fun channelFor(name: String, logo: String?, guide: LiveTvPlayerSession.Guide): LiveTvChannel? {
+        // RCTV (owner, 22 Dec): the recording opened here keeps its channel while it plays (one the
+        // Guide doesn't have, or the Guide loading after it): never swapped for another under it.
+        val opened = LiveDvrHandoff.openedChannel?.takeIf { it.name == name }
+        val state = dvr.value
+        if (opened != null && state.cloud && state.recording && state.channelId == opened.id) return opened
+        return playingChannelId?.let { id -> guide.channels.firstOrNull { it.id == id && it.name == name } }
             ?: guide.channels.firstOrNull { it.name == name && it.logoUrl == logo }
             ?: guide.channels.firstOrNull { it.name == name }
             ?: recordedChannelNamed(name)
+            ?: opened
+    }
 
     /**
      * RCTV Cloud DVR (owner): a game's channel kept out of the Guide (a team's, a game's own) playing a
@@ -186,7 +193,8 @@ class LiveTvPlayerViewModel @Inject constructor(
      */
     fun noteLeaving(name: String, logo: String?, frame: android.graphics.Bitmap? = null) {
         if (session.guide.value.isPreview) return
-        channelFor(name, logo, session.guide.value)?.let { session.noteLeft(it, frame) }
+        // A recording's own channel (not in the Guide, no address) has nothing to keep playing.
+        channelFor(name, logo, session.guide.value)?.takeIf { it.streamUrl.isNotBlank() }?.let { session.noteLeft(it, frame) }
         // Left with Back: the app doesn't open on it again.
         viewModelScope.launch { runCatching { liveTvDataStore.setResumeChannel(null) } }
     }

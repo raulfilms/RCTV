@@ -418,12 +418,16 @@ fun PlayerScreen(
     }
     // RCTV (Networks): the channel on now; once it plays it goes first in the recent channels.
     val liveGuide by liveTvViewModel.guide.collectAsState()
-    val playingLiveChannel = remember(isLiveTvChannel, liveGuide, uiState.title, uiState.logo) {
+    val dvrState by liveTvViewModel.dvr.collectAsState()
+    val playingLiveChannel = remember(
+        isLiveTvChannel, liveGuide, uiState.title, uiState.logo, dvrState.channelId, dvrState.recording, dvrState.cloud
+    ) {
         if (isLiveTvChannel) liveTvViewModel.channelFor(uiState.title, uiState.logo, liveGuide) else null
     }
     LaunchedEffect(playingLiveChannel?.id, uiState.isPlaying) {
         val playing = playingLiveChannel ?: return@LaunchedEffect
-        if (uiState.isPlaying) liveTvViewModel.noteWatched(playing)
+        // A recording's own channel (not in the Guide) isn't one of the recent channels.
+        if (uiState.isPlaying && playing.streamUrl.isNotBlank()) liveTvViewModel.noteWatched(playing)
     }
     // RCTV: long-press OK goes back to the channel watched before (and again, back here).
     // The OK press being timed: when it went down (0: none) and whether it was already held long.
@@ -452,14 +456,15 @@ fun PlayerScreen(
     // like a recording: it goes back and forward, pauses, starts a program over, and goes back live.
     // RCTV Cloud DVR: so does a channel whose show on now the account is recording: going back goes
     // into that recording, and forward (or Go Live) comes back to the channel live.
-    val dvrState by liveTvViewModel.dvr.collectAsState()
     val cloudRecordings by liveTvViewModel.cloudRecordings.collectAsState()
     val dvrCloudNow = remember(playingLiveChannel?.id, liveGuide, liveMinute, cloudRecordings) {
         playingLiveChannel?.let { liveTvViewModel.cloudRecordingAt(it, System.currentTimeMillis()) }
     }
     val dvrChannel = playingLiveChannel?.takeIf {
-        !liveGuide.isPreview && (it.archiveDays > 0 || dvrCloudNow != null ||
-            (dvrState.cloud && dvrState.recording && dvrState.channelId == it.id) ||
+        // RCTV (owner, 22 Dec): the account's recording playing has its whole control (back, forward,
+        // pause, start over) also while the Guide loads: it doesn't need the Guide.
+        val ownRecording = dvrState.cloud && dvrState.recording && dvrState.channelId == it.id
+        (!liveGuide.isPreview || ownRecording) && (it.archiveDays > 0 || dvrCloudNow != null || ownRecording ||
             // RCTV (owner, 17 Dec): a finished recording chosen anywhere: its channel plays it.
             LiveDvrHandoff.hasPendingRecording(it.id))
     }
@@ -515,7 +520,20 @@ fun PlayerScreen(
         else System.currentTimeMillis()
     }
     val dvrGoLive: () -> Unit = dvrGoLive@{
-        val channel = dvrChannel ?: return@dvrGoLive
+        // RCTV (owner, 22 Dec: "pasa sola al canal en vivo, no se cambia de reproductor… seamless"):
+        // live is the Guide's channel; a recording's own channel (not in the Guide) has no live.
+        val channel = dvrChannel?.let { recordingOn ->
+            if (recordingOn.streamUrl.isNotBlank()) recordingOn
+            else liveGuide.channels.firstOrNull { it.id == recordingOn.id }
+                ?: liveGuide.channels.firstOrNull { it.name == recordingOn.name }
+        } ?: run {
+            // No live to go to: the last of what's recorded so far (it goes on as more comes in).
+            val length = viewModel.playbackTimeline.value.duration
+            if (dvrState.cloud && dvrState.recording && length > 0L) {
+                viewModel.onEvent(PlayerEvent.OnSeekTo((length - DVR_CLOUD_EDGE_MS).coerceAtLeast(0L)))
+            }
+            return@dvrGoLive
+        }
         dvrJobs[0]?.cancel()
         dvrPreviewMs = null
         dvrJobs[1]?.cancel()

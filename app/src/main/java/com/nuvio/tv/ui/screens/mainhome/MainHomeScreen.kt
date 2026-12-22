@@ -241,8 +241,8 @@ fun MainHomeScreen(
                     }
                     com.nuvio.tv.data.dvr.BeginOption.RESUME -> recording?.let { playRecording(it, choice.resumeMs) }
                     com.nuvio.tv.data.dvr.BeginOption.START_OVER -> when {
-                        // Still being recorded: its channel in the live TV player, from the start
-                        // (recorded: the recordings' player).
+                        // The account's recording: in the live TV player, from its start (RCTV, owner,
+                        // 22 Dec: always that player, never the movies').
                         recording != null -> playRecording(recording, null)
                         // The provider's catch-up: its channel, from the program's start (back and forth to live).
                         choice.channel != null -> scope.launch {

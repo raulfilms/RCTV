@@ -1277,18 +1277,15 @@ fun rememberSportsGameOpener(
     fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?) {
         // Still being recorded: its channel in the live TV player.
         scope.launch {
-            val liveRoute = viewModel.dvrLiveRoute(recording, resumeMs?.let { recording.recordedFromMs + it }) { dvr.playUrl(it) }
+            // RCTV (owner, 22 Dec): always the live TV player, never the movies' (asked twice).
+            val fromMs = resumeMs?.let { recording.recordedFromMs + it }
+            val liveRoute = viewModel.dvrLiveRoute(recording, fromMs) { dvr.playUrl(it) }
+                ?: viewModel.dvrLiveRoute(recording, fromMs) { dvr.playUrl(it) }
             val opener = openRoute
             if (liveRoute != null && opener != null) {
                 opener(liveRoute)
-                return@launch
-            }
-            val url = dvr.playUrl(recording)
-            val route = openRoute
-            if (url == null || route == null) {
-                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
             } else {
-                route(com.nuvio.tv.ui.screens.player.dvrPlayerRoute(recording, url, fromBeginning = resumeMs == null))
+                com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, R.string.dvr_play_failed, Toast.LENGTH_LONG).show()
             }
         }
     }

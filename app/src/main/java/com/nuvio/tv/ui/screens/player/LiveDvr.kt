@@ -381,6 +381,13 @@ object LiveDvrHandoff {
     @Volatile var showing: com.nuvio.tv.data.dvr.DvrRecording? = null
         private set
 
+    /**
+     * RCTV (owner, 22 Dec): the channel the recording opened last plays on (the Guide's, or its own
+     * when the Guide doesn't have it): the player keeps it while that recording plays.
+     */
+    @Volatile var openedChannel: com.nuvio.tv.domain.model.LiveTvChannel? = null
+        private set
+
     fun open(
         channel: com.nuvio.tv.domain.model.LiveTvChannel,
         start: LiveDvrStart,
@@ -388,6 +395,7 @@ object LiveDvrHandoff {
     ) {
         pending = null
         showing = recording
+        openedChannel = channel
         opening = Opening(channel, start, android.os.SystemClock.elapsedRealtime())
         start.recordingId?.let { pinned = channel.id to it }
     }
