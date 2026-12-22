@@ -159,7 +159,8 @@ class MainHomeViewModel @Inject constructor(
         // RCTV (owner, 22 Dec 2026: recordings in Continue Watching on every TV): Home coming on
         // screen reads the account's recordings again, and where this profile left them (at most
         // every 15 seconds).
-        if (onScreen && !shown.value) viewModelScope.launch { runCatching { cloudDvr.refresh() } }
+        // Only an account that records (the others never ask).
+        if (onScreen && !shown.value && cloudDvr.enabled.value) viewModelScope.launch { runCatching { cloudDvr.refresh() } }
         shown.value = onScreen
     }
     val uiState: StateFlow<MainHomeUiState> = _uiState.asStateFlow()
