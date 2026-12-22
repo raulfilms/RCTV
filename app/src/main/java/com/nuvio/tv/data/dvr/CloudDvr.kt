@@ -52,8 +52,17 @@ class CloudDvr @Inject constructor(
      * → that recording's id, to take it out again with the item.
      */
     private val linkPrefs = context.getSharedPreferences(LINK_PREFS, Context.MODE_PRIVATE)
-    /** Where each profile stopped watching each recording (this TV). */
+    /** Where each profile stopped watching each recording (this TV, and the account's: [syncProgress]). */
     private val progress = DvrProgressStore(context)
+    /** Sends this TV's changes to where each recording was left a little after they happen. */
+    @Volatile private var progressPush: kotlinx.coroutines.Job? = null
+    private val progressSync = Mutex()
+
+    /**
+     * RCTV (owner, 22 Dec 2026): bumps when where a recording was left changes (this TV's or the
+     * account's), for Home's Continue Watching.
+     */
+    val progressChanges: StateFlow<Int> = DvrProgressStore.changes
 
     /** The app's own game finder: how surely a Guide program is a game. */
     val gameScore: DvrLinks.GameScore = DvrLinks.GameScore { program, game ->
@@ -173,6 +182,56 @@ class CloudDvr @Inject constructor(
             setEnabled(limit > 0)
             _recordings.value = list
             DvrAdBreaks.update(list)
+        }
+        // RCTV (owner: recordings in Continue Watching on every TV): this TV's places out, the
+        // account's in.
+        if (_enabled.value) runCatching { syncProgress() }
+    }
+
+    /**
+     * Where this profile left each recording: this TV's changes go to the account, then the
+     * account's (every TV's) come back ([DvrProgressStore.mergeFromAccount]).
+     */
+    private suspend fun syncProgress() = progressSync.withLock {
+        val profile = slot()
+        pushProgress(profile)
+        val (status, text) = access.dvr(JSONObject().put("action", "progress").put("slot", profile)) ?: return@withLock
+        if (status != 200 || profile != slot()) return@withLock
+        val list = DvrRules.parseProgress(text) ?: return@withLock
+        progress.mergeFromAccount(profile, list)
+    }
+
+    /** This profile's changes not sent yet, to the account (50 at a time). */
+    private suspend fun pushProgress(profile: Int) {
+        val pending = progress.pending(profile)
+        if (pending.isEmpty()) return
+        pending.chunked(PROGRESS_BATCH).forEach { batch ->
+            val items = org.json.JSONArray()
+            batch.forEach { p ->
+                val entry = p.entry
+                items.put(
+                    if (entry == null) JSONObject().put("id", p.recordingId).put("clear", true)
+                    else JSONObject().put("id", p.recordingId)
+                        .put("position_ms", entry.positionMs.coerceIn(0L, PROGRESS_MAX_MS))
+                        .put("duration_ms", entry.durationMs.coerceIn(0L, PROGRESS_MAX_MS))
+                )
+            }
+            val (status, _) = access.dvr(
+                JSONObject().put("action", "progress_save").put("slot", profile).put("items", items)
+            ) ?: return
+            if (status != 200) return
+            progress.sent(profile, batch)
+        }
+    }
+
+    /** A change to where a recording was left goes to the account a little later (or now). */
+    private fun schedulePush(now: Boolean = false) {
+        if (!access.isEnabled) return
+        if (!now && progressPush?.isActive == true) return
+        progressPush?.takeIf { now }?.cancel()
+        progressPush = scope.launch {
+            if (!now) delay(PROGRESS_PUSH_DELAY_MS)
+            runCatching { progressSync.withLock { pushProgress(slot()) } }
         }
     }
 
@@ -298,6 +357,33 @@ class CloudDvr @Inject constructor(
      */
     fun saveProgress(recording: DvrRecording, positionMs: Long, lengthMs: Long) {
         progress.save(profileManager.activeProfileId.value, recording.id, positionMs, lengthMs)
+        schedulePush()
+    }
+
+    /**
+     * RCTV (owner, 22 Dec 2026: "en el continue watching del home… también shows y deportes que están
+     * grabados, que se están viendo"; "si yo no he visto un show, no lo ponga"): the recordings this
+     * profile started and didn't finish ([resumeMs]), on any TV of the account, last watched first.
+     */
+    fun continueWatching(nowMs: Long = System.currentTimeMillis()): List<DvrContinue> {
+        val profile = profileManager.activeProfileId.value
+        val byId = _recordings.value.filter { it.playable }.associateBy { it.id.lowercase() }
+        return progress.entries(profile).mapNotNull { entry ->
+            val recording = byId[entry.recordingId.lowercase()] ?: return@mapNotNull null
+            val resume = DvrResume.resumeMs(entry.positionMs to entry.durationMs, recording, nowMs) ?: return@mapNotNull null
+            val length = if (recording.status == DvrStatus.RECORDING) {
+                (nowMs - recording.recordedFromMs).coerceAtLeast(resume)
+            } else {
+                DvrResume.lengthOf(recording, entry.durationMs)
+            }
+            DvrContinue(recording, resume, length, entry.savedAtMs)
+        }.sortedByDescending { it.watchedAtMs }
+    }
+
+    /** RCTV: taken off Continue Watching (this profile, every TV): as if it wasn't watched. */
+    fun removeFromContinueWatching(recording: DvrRecording) {
+        progress.clear(profileManager.activeProfileId.value, recording.id)
+        schedulePush(now = true)
     }
 
     /** The recording a profile's Library item asked for under another id, when it did. */
@@ -537,8 +623,23 @@ class CloudDvr @Inject constructor(
         private const val MIN_REFRESH_MS = 15_000L
         private const val PRIORITY_TRIES = 8
         private const val PRIORITY_RETRY_MS = 1_500L
+        /** Where recordings were left: sent this long after a change (the player saves often). */
+        private const val PROGRESS_PUSH_DELAY_MS = 30_000L
+        private const val PROGRESS_BATCH = 50
+        private const val PROGRESS_MAX_MS = 172_800_000L
     }
 }
+
+/**
+ * RCTV: a recording in Home's Continue Watching: where this profile left it ([resumeMs], ms from its
+ * first second), its length so far and when it was last watched.
+ */
+data class DvrContinue(
+    val recording: DvrRecording,
+    val resumeMs: Long,
+    val lengthMs: Long,
+    val watchedAtMs: Long
+)
 
 /** RCTV Cloud DVR ★ PRIORITY: a recording that already has it (named when a third one asks). */
 data class DvrPriorityHolder(val id: String, val title: String, val channelName: String)

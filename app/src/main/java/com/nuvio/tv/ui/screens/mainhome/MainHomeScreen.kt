@@ -94,6 +94,8 @@ import com.nuvio.tv.ui.components.AppleTvRadius
 import com.nuvio.tv.ui.components.AppleTvSpacing
 import com.nuvio.tv.ui.components.AppleTvType
 import com.nuvio.tv.ui.components.ContinueWatchingSection
+import com.nuvio.tv.ui.components.isRecording
+import com.nuvio.tv.ui.components.recordingId
 import com.nuvio.tv.ui.components.LocalTitleArtResolver
 import com.nuvio.tv.ui.components.tileSurfaceBorder
 import com.nuvio.tv.ui.screens.home.HomeUiState
@@ -228,6 +230,49 @@ fun MainHomeScreen(
                 onOpenRoute(route)
             }
         }
+    }
+    // RCTV (owner, 22 Dec 2026: "en el continue watching del home… también shows y deportes que están
+    // grabados, que se están viendo… si yo no he visto un show, no lo ponga"): the recordings this
+    // profile started and didn't finish, on any TV of the account, in Continue Watching with series and
+    // movies by when each was last watched (not on a Kids profile, nor with Continue Watching off).
+    val dvrProgress by dvr.progressChanges.collectAsState()
+    val dvrContinue = remember(dvrRecordings, dvrProgress, dvrOn, kidsProfile, homeState.continueWatchingEnabled) {
+        if (!dvrOn || kidsProfile || !homeState.continueWatchingEnabled) emptyList() else dvr.continueWatching()
+    }
+    val dvrContinueCards = dvrContinue.map { item ->
+        androidx.compose.runtime.key(item.recording.id) {
+            val picture = com.nuvio.tv.ui.screens.library.rememberDvrPicture(item.recording)
+            remember(item, picture) { dvrContinueItem(item, picture) }
+        }
+    }
+    val continueWatchingRow = remember(continueWatching, dvrContinueCards, homeState.customPosterUrlPattern) {
+        mergeContinueWatching(continueWatching.withCustomPosterUrls(homeState.customPosterUrlPattern), dvrContinueCards)
+    }
+    fun recordingOfCard(item: ContinueWatchingItem): com.nuvio.tv.data.dvr.DvrRecording? =
+        item.recordingId()?.let { id -> dvrContinue.firstOrNull { it.recording.id == id }?.recording }
+    // A recording's card (owner: "pregunta primero"): Watch Live while it's still on (its channel in
+    // the Guide), Resume from last watch, Start from beginning.
+    fun askRecording(recording: com.nuvio.tv.data.dvr.DvrRecording) {
+        val resumeMs = dvr.resumeMs(recording)
+        val channel = if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) viewModel.liveChannelOf(recording) else null
+        val options = com.nuvio.tv.data.dvr.DvrResume.options(live = channel != null, resume = resumeMs != null, startOver = true)
+        if (com.nuvio.tv.data.dvr.DvrResume.only(options) == com.nuvio.tv.data.dvr.BeginOption.START_OVER) {
+            playRecording(recording, null)
+        } else {
+            beginChoice = BeginChoice(channel, recording.startMs, recording, options, resumeMs, program = recordingProgram(recording))
+        }
+    }
+    val onContinueCard: (ContinueWatchingItem) -> Unit = { item ->
+        if (item.isRecording()) recordingOfCard(item)?.let(::askRecording) else onContinueWatching(item)
+    }
+    val onContinueCardDetails: (ContinueWatchingItem) -> Unit = { item ->
+        if (item.isRecording()) recordingOfCard(item)?.let(::askRecording) else onContinueWatchingDetails(item)
+    }
+    val onContinueCardFromBeginning: (ContinueWatchingItem) -> Unit = { item ->
+        if (item.isRecording()) recordingOfCard(item)?.let { playRecording(it, null) } else onContinueWatchingFromBeginning(item)
+    }
+    val onRemoveContinueCard: (ContinueWatchingItem) -> Unit = { item ->
+        if (item.isRecording()) recordingOfCard(item)?.let { dvr.removeFromContinueWatching(it) } else onRemoveContinueWatching(item)
     }
     beginChoice?.let { choice ->
         // RCTV (owner, 17 Dec): in the Guide's details panel, its picture on top (the old panel
@@ -438,16 +483,17 @@ fun MainHomeScreen(
                     }
                 }
                 rowWithBanners(MainHomeRows.CONTINUE_WATCHING, state.banners, onBannerAction) {
-                    if (continueWatching.isNotEmpty()) {
+                    if (continueWatchingRow.isNotEmpty()) {
                         item(key = "continue_watching") {
-                            // Movies & TV's own row: the title's logo on its picture and the progress on it.
+                            // Movies & TV's own row: the title's logo on its picture and the progress on it
+                            // (RCTV: and the recordings this profile started).
                             ContinueWatchingSection(
-                                items = continueWatching.withCustomPosterUrls(homeState.customPosterUrlPattern),
+                                items = continueWatchingRow,
                                 title = stringResource(R.string.main_home_continue_watching),
-                                onItemClick = onContinueWatching,
-                                onDetailsClick = onContinueWatchingDetails,
-                                onStartFromBeginning = onContinueWatchingFromBeginning,
-                                onRemoveItem = onRemoveContinueWatching,
+                                onItemClick = onContinueCard,
+                                onDetailsClick = onContinueCardDetails,
+                                onStartFromBeginning = onContinueCardFromBeginning,
+                                onRemoveItem = onRemoveContinueCard,
                                 blurUnwatchedEpisodes = homeState.blurUnwatchedEpisodes,
                                 useEpisodeThumbnails = homeState.useEpisodeThumbnailsInCw,
                                 cardWidth = AppleLandscapeCardWidth,

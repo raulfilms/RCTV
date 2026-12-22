@@ -6,8 +6,9 @@ import com.nuvio.tv.domain.model.WatchProgress
 
 /**
  * RCTV Cloud DVR: a recording plays like a video, with where each profile stopped kept on this TV
- * (recordings are the account's; how far each profile got is its own). It never goes to Continue
- * Watching nor to the account's watch history: a recording is deleted after 4 days.
+ * (recordings are the account's; how far each profile got is its own). It never goes to the movies'
+ * and series' watch history (a recording is deleted after 4 days); since 22 Dec 2026 where it was left
+ * goes to the account through [com.nuvio.tv.data.dvr.CloudDvr], for Home's Continue Watching.
  */
 internal val PlayerRuntimeController.isDvrPlayback: Boolean
     get() = contentType.equals(CloudDvr.PLAYER_CONTENT_TYPE, ignoreCase = true)

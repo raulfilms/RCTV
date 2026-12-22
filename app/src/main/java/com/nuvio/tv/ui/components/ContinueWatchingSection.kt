@@ -1163,7 +1163,8 @@ fun ContinueWatchingOptionsDialog(
     showPlayManually: Boolean = false,
     onPlayManually: () -> Unit = {}
 ) {
-    val isPlayEnabled = LocalPlaybackAvailability.current.canStream(item)
+    // RCTV: a recording (Home's) always plays (from the account's DVR, not from addons).
+    val isPlayEnabled = LocalPlaybackAvailability.current.canStream(item) || item.isRecording()
     val title = when (item) {
         is ContinueWatchingItem.InProgress -> item.progress.name
         is ContinueWatchingItem.NextUp -> item.info.name
@@ -1325,7 +1326,7 @@ private fun AppleContinueWatchingCard(
         }.getOrNull()
     }
     val brand by androidx.compose.runtime.produceState<com.nuvio.tv.data.streaming.TitleBrand?>(null, contentId, contentType, showBrand) {
-        value = if (!showBrand || contentId.isNullOrBlank() || contentType.isNullOrBlank()) null else brandRepository?.brandOf(contentId, contentType)
+        value = if (!showBrand || item.isRecording() || contentId.isNullOrBlank() || contentType.isNullOrBlank()) null else brandRepository?.brandOf(contentId, contentType)
     }
     val bgCardColor = AppleTvColors.Surface1
     val backgroundPainter = remember(bgCardColor) { androidx.compose.ui.graphics.painter.ColorPainter(bgCardColor) }
@@ -1349,7 +1350,8 @@ private fun AppleContinueWatchingCard(
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
         when {
-            season == null || episode == null -> null
+            // RCTV: a recording's own line (its episode's name, or a game's channel).
+            season == null || episode == null -> if (item.isRecording()) name else null
             name != null -> context.getString(R.string.cw_season_episode_title, season, episode, name)
             else -> context.getString(R.string.cw_season_episode, season, episode)
         }

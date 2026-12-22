@@ -38,7 +38,8 @@ fun continueWatchingClick(
     }
     return remember {
         { item: ContinueWatchingItem ->
-            if (item is ContinueWatchingItem.InProgress && fromBeginning != null && playback.canStream(item)) {
+            // A recording (Home's) asks in Home's own panel (Watch Live while it's on).
+            if (item is ContinueWatchingItem.InProgress && !item.isRecording() && fromBeginning != null && playback.canStream(item)) {
                 asking = item
             } else {
                 resume(item)
@@ -48,3 +49,19 @@ fun continueWatchingClick(
 }
 
 private val RESUME_OR_START_OVER = listOf(BeginOption.RESUME, BeginOption.START_OVER)
+
+/** RCTV: what a recording's card in Continue Watching carries as its id ("dvr:" + the recording's). */
+const val DVR_CONTINUE_PREFIX = "dvr:"
+
+/**
+ * RCTV (owner, 22 Dec 2026): an account's recording (a show or a game) in Home's Continue Watching,
+ * not a movie or an episode.
+ */
+fun ContinueWatchingItem.isRecording(): Boolean =
+    this is ContinueWatchingItem.InProgress &&
+        progress.contentType == com.nuvio.tv.data.dvr.CloudDvr.PLAYER_CONTENT_TYPE &&
+        progress.contentId.startsWith(DVR_CONTINUE_PREFIX)
+
+/** The recording's id of a recording's card, else null. */
+fun ContinueWatchingItem.recordingId(): String? =
+    if (isRecording()) (this as ContinueWatchingItem.InProgress).progress.contentId.removePrefix(DVR_CONTINUE_PREFIX) else null

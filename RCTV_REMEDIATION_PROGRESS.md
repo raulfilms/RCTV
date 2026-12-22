@@ -987,6 +987,23 @@ No son de la app (se dejaron como están):
 
 No compilado ni probado en un TV: revisión de sintaxis con kotlinc.
 
+### Lo grabado en Continue Watching (22 dic 2026)
+
+Pedido del dueño: en el Continue Watching del Home, además de series y películas, los shows y juegos
+grabados que se están viendo; si no se ha visto, no sale. Decisiones del dueño: en todos los TVs de la
+cuenta, mezclado por fecha con lo demás, y al darle pregunta primero.
+- Sale una grabación que el perfil vio más de 1 minuto del show y no terminó (los últimos 2 minutos
+  cuentan como terminado). Se quita sola al terminarla o cuando la grabación se borra (4 días).
+- Al darle: Watch Live (si todavía se está grabando y la Guía tiene el canal), Resume from last watch,
+  Start from beginning. Opciones (mantener OK): Details (el mismo panel), Start from beginning, Remove.
+- En todos los TVs: el punto se guarda en la cuenta (tabla `dvr_progress`, `supabase-dvr-progress.sql`,
+  ya aplicada; función `dvr` con `progress` y `progress_save`, ya publicada). La TV manda sus cambios
+  30 s después (o al quitarla), y lee los de los otros TVs con la lista de grabaciones (cada 1-5 min) y
+  cada vez que el Home sale en pantalla. Lo que el TV tenía antes se sube la primera vez.
+- Cada perfil el suyo; no en perfiles Kids; no si Continue Watching está apagado.
+- Pruebas: `DvrProgressMergeTest` (5) y una revisión del guardado con preferencias de mentira; sintaxis
+  con kotlinc. No compilado ni probado en un TV.
+
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
 Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,

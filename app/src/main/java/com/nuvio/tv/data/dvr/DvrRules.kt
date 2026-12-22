@@ -471,4 +471,24 @@ object DvrRules {
         val base = functionsBase.trimEnd('/')
         return url.takeIf { it.startsWith("https://") && it.startsWith("$base/dvr-play?t=") }
     }
+
+    /**
+     * RCTV (owner: recordings in Continue Watching on every TV): where this profile left each
+     * recording, as the account keeps it ({progress:[{recording_id, position_ms, duration_ms,
+     * watched_at}]}); null when the answer can't be read.
+     */
+    fun parseProgress(text: String?): List<DvrProgressStore.Entry>? {
+        val list = runCatching { JSONObject(text.orEmpty()).optJSONArray("progress") }.getOrNull() ?: return null
+        return (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val id = item.optString("recording_id").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            val position = item.optLong("position_ms", -1L).takeIf { it >= 0L } ?: return@mapNotNull null
+            DvrProgressStore.Entry(
+                recordingId = id.lowercase(),
+                positionMs = position,
+                durationMs = item.optLong("duration_ms", 0L).coerceAtLeast(0L),
+                savedAtMs = time(item.opt("watched_at")) ?: 0L
+            )
+        }
+    }
 }

@@ -156,6 +156,10 @@ class MainHomeViewModel @Inject constructor(
     private val shown = MutableStateFlow(false)
 
     fun setShown(onScreen: Boolean) {
+        // RCTV (owner, 22 Dec 2026: recordings in Continue Watching on every TV): Home coming on
+        // screen reads the account's recordings again, and where this profile left them (at most
+        // every 15 seconds).
+        if (onScreen && !shown.value) viewModelScope.launch { runCatching { cloudDvr.refresh() } }
         shown.value = onScreen
     }
     val uiState: StateFlow<MainHomeUiState> = _uiState.asStateFlow()
@@ -299,6 +303,14 @@ class MainHomeViewModel @Inject constructor(
      * ([resumeMs]) or from its start: on its channel in the live TV player while it's still being
      * recorded, else in the recordings' player. Null when its playlist couldn't be had.
      */
+    /**
+     * RCTV (owner, 22 Dec 2026: recordings in Continue Watching, "Watch Live" first while it's still
+     * on): the recording's channel in the Guide, when the Guide has it.
+     */
+    fun liveChannelOf(recording: com.nuvio.tv.data.dvr.DvrRecording): LiveTvChannel? =
+        guideLoader.guide.value?.takeUnless { it.isPreview }
+            ?.let { com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, it.channels, it.allChannels) }
+
     suspend fun dvrPlayRoute(recording: com.nuvio.tv.data.dvr.DvrRecording, resumeMs: Long?): String? =
         com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, resumeMs, guideLoader.guide.value) { cloudDvr.playUrl(it) }
 
