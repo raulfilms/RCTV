@@ -1021,6 +1021,22 @@ la info, la descripción y los botones).
 - No cambia: las opciones de mantener OK y el aviso dentro del reproductor (el dueño no los escogió).
 - Sintaxis con kotlinc. No compilado ni probado en un TV.
 
+### Menos llamadas al servidor (22 dic 2026)
+
+El plan gratis de Supabase da 500,000 llamadas a funciones al mes; se estaban usando ~13,600 al día
+(~82%). Decisión del dueño: el VPS pregunta cada 30 segundos (no más lento) y los TVs cada 3 minutos.
+- Grabador 1.10.5: pregunta por los trabajos cada 30 s (antes 20 s) y esa misma pregunta dice que
+  está vivo (con su versión); el latido aparte va cada 10 minutos (antes cada minuto).
+- Función `dvr-server`: `jobs` con versión cuenta como latido. Función `dvr`: la lista trae dónde
+  dejó cada perfil cada grabación (ya no hay llamada aparte para Continue Watching).
+- App: la lista de grabaciones cada 3 minutos mientras hay algo programado o grabando (antes 1), y
+  cada vez que el Home sale en pantalla; la Library igual. Los cambios de Continue Watching se mandan
+  solo cuando hay.
+- Estimado: ~9,500 llamadas al día (~57% del límite). Diferencia que se nota: un show que ya está al
+  aire empieza a grabar en máximo 30 s (antes 20 s); en los otros TVs las marcas salen en máximo 3 min.
+- Orden para instalar: primero las dos funciones del servidor (las publica Claude), después el
+  grabador 1.10.5 en el VPS, y la app en la Beta.
+
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
 Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,

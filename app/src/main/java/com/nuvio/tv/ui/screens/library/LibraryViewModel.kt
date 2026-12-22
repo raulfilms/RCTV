@@ -1908,7 +1908,8 @@ class LibraryViewModel @Inject constructor(
         /** A game is taken as over this long after it started. */
         const val GAME_OVER_AFTER_MS = 4L * 60 * 60 * 1000
         /** RCTV Cloud DVR: how often the recordings' state is asked (one coming up or recording / none). */
-        const val DVR_REFRESH_BUSY_MS = 60_000L
+        // RCTV (owner, 22 Dec 2026: the website's free calls): every 3 minutes, like the rest of the app.
+        const val DVR_REFRESH_BUSY_MS = 180_000L
         const val DVR_REFRESH_IDLE_MS = 5L * 60 * 1000
     }
 }

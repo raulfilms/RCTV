@@ -96,7 +96,7 @@ class CloudDvr @Inject constructor(
                 }
         }
         // RCTV (owner: "salga en todos lados que se está grabando"): kept current for every screen
-        // (the Guide, Sports, Home...): every minute while one is coming up or being recorded, else
+        // (the Guide, Sports, Home...): every 3 minutes while one is coming up or being recorded, else
         // every 5 minutes; only for an account that records.
         scope.launch {
             while (true) {
@@ -182,23 +182,12 @@ class CloudDvr @Inject constructor(
             setEnabled(limit > 0)
             _recordings.value = list
             DvrAdBreaks.update(list)
+            // RCTV (owner: recordings in Continue Watching on every TV; 22 Dec 2026, fewer calls):
+            // where this profile left each recording comes with the list (every TV's), and this TV's
+            // changes not sent yet go out only when there are some.
+            DvrRules.parseProgress(text)?.let { progress.mergeFromAccount(asked, it) }
         }
-        // RCTV (owner: recordings in Continue Watching on every TV): this TV's places out, the
-        // account's in.
-        if (_enabled.value) runCatching { syncProgress() }
-    }
-
-    /**
-     * Where this profile left each recording: this TV's changes go to the account, then the
-     * account's (every TV's) come back ([DvrProgressStore.mergeFromAccount]).
-     */
-    private suspend fun syncProgress() = progressSync.withLock {
-        val profile = slot()
-        pushProgress(profile)
-        val (status, text) = access.dvr(JSONObject().put("action", "progress").put("slot", profile)) ?: return@withLock
-        if (status != 200 || profile != slot()) return@withLock
-        val list = DvrRules.parseProgress(text) ?: return@withLock
-        progress.mergeFromAccount(profile, list)
+        if (_enabled.value) runCatching { progressSync.withLock { pushProgress(slot()) } }
     }
 
     /** This profile's changes not sent yet, to the account (50 at a time). */
@@ -610,7 +599,9 @@ class CloudDvr @Inject constructor(
         const val PLAYER_CONTENT_TYPE = "dvr"
         private const val PREFS = "rctv_cloud_dvr"
         private const val LINK_PREFS = "rctv_cloud_dvr_links"
-        private const val KEEP_CURRENT_BUSY_MS = 60_000L
+        // RCTV (owner, 22 Dec 2026: the website's free calls): every 3 minutes while one is coming up or
+        // being recorded (and whenever Home comes back on screen).
+        private const val KEEP_CURRENT_BUSY_MS = 180_000L
         private const val KEEP_CURRENT_IDLE_MS = 5L * 60 * 1000
         private const val LINK_KEEP_MS = 14L * 24 * 60 * 60 * 1000
         private const val KEY_ENABLED = "enabled"
