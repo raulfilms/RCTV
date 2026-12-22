@@ -987,6 +987,28 @@ No son de la app (se dejaron como están):
 
 No compilado ni probado en un TV: revisión de sintaxis con kotlinc.
 
+### Plan: Key Plays como YouTube TV (después del time-shift)
+
+Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,
+Aston Villa–Chelsea, Athletics–Rays): cada jugada trae la hora exacta en que pasó (`wallclock`) en
+NFL (en `drives`), NBA, NHL, MLB y fútbol (`keyEvents`). La app ya lee el resumen de ESPN (Game
+Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`.
+
+- Hora de la jugada → punto del video: el grabador guarda, por pedazo, a qué hora del reloj se grabó
+  (las grabaciones tienen huecos y cambios de canal; no basta "hora − inicio"). Va en la misma
+  actualización del grabador del time-shift, para instalar el VPS una sola vez.
+- Atraso del IPTV (la señal llega segundos después de la vida real): se calcula solo en cada
+  grabación comparando los comerciales que ya detecta el grabador con los tiempos fuera de ESPN
+  (Official Timeout en NFL, Full Timeout en NBA, cambio de entrada en MLB, medio tiempo en fútbol).
+  En vivo: el último atraso medido de ese canal (o 30 s).
+- Cada jugada empieza unos 8 s antes.
+- Jugadas clave por deporte: NFL touchdowns, goles de campo, intercepciones, fumbles, sacks y jugadas
+  de 20+ yardas; NHL goles y penalidades; MLB carreras, jonrones y extrabases; fútbol goles,
+  tarjetas y penales; NBA según escoja el dueño.
+- Pantalla: botón Key Plays en el reproductor (grabación y en vivo con time-shift): lista con logo
+  del equipo, jugada, período y reloj; OK salta.
+- Preguntas abiertas al dueño: spoilers, modo "ver solo las jugadas", marcas en la barra, NBA.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
