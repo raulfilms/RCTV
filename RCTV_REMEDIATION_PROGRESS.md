@@ -841,6 +841,35 @@ Arreglo:
 Pruebas (T01–T20 del documento): ninguna ejecutada en un dispositivo; solo se revisó la sintaxis con
 kotlinc. Todas quedan pendientes de probar en un TV.
 
+### Deportes: el juego escogido es el que se ve y el que se graba (22 de diciembre)
+
+Pedido del dueño (documento "Global Sports Event Mismatch & DVR Recording Integrity").
+
+Casos reales encontrados:
+- La grabación "Chicago Bears at Buffalo Bills" (19 dic, CBS) se grabó de "USA: Sports Grid", un
+  canal de apuestas que tenía en su guía un programa con los dos equipos. El grabador aceptaba
+  cualquier programa con los nombres de los equipos; la app ya tenía reglas para eso y el grabador no.
+- En la cuenta de Arleen (20 dic), el juego abrió primero en el canal del proveedor "NFL: Pittsburgh
+  Steelers", que no tenía el juego; con "Not the game" pasó a "NFL: Baltimore Ravens". Esa cuenta no
+  tiene la guía de Schedules Direct, así que ningún canal confirmado por la guía tenía el juego y el
+  canal del equipo (sin confirmar) iba primero.
+
+Arreglo:
+- App (`SportsGameChannels.teamChannelAiring`): el canal de un equipo cuya guía dice que tiene otra
+  cosa (un programa sobre el juego, otro deporte, otro partido que no nombra a ninguno de los dos
+  equipos) ya no se toma como el juego. Si su guía nombra a un equipo o no dice nada, sigue como antes.
+- Grabador 1.10.2 (`channels.showing_game`): las mismas reglas de la app (canales que solo hablan de
+  juegos como SportsGrid y VSiN; programas sobre el juego: pregame, betting, odds, preview, etc.); los
+  dos equipos tienen que estar (por nombre, apodo o ciudad); ya no basta un equipo con "vs" (eso era
+  otro partido); un programa de otro deporte no cuenta. `game_channels` tampoco toma canales "que no
+  son el juego".
+- Orden de canales sin cambios: primero el canal nacional/local confirmado por la guía, después los
+  canales de los equipos.
+- Límite: la app y el grabador no pueden ver la imagen; si un canal de equipo no tiene guía y pone
+  otra cosa, sigue el botón "Not the game".
+- Grabador: 100 pruebas pasan. App: solo revisión de sintaxis con kotlinc; no compilado ni probado
+  en un TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

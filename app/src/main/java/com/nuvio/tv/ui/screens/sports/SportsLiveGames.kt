@@ -742,7 +742,11 @@ internal object SportsGameChannels {
         if (NOT_THE_GAME.any { has(name, it) || has(group, it) }) return null
         val start = event.startTimeMs ?: return null
         if (now < start - STARTING_SOON_MS || now > start + LIVE_WINDOW_MS) return null
-        val program = programs?.firstOrNull { it.isAiringAt(now) } ?: EpgProgram(
+        val onNow = programs?.firstOrNull { it.isAiringAt(now) }
+        // RCTV (owner, 22 Dec: a Steelers game played basketball on the Steelers' channel): the
+        // team's channel whose guide says it's on something else isn't the game.
+        if (onNow != null && showsSomethingElse(onNow, home, away, event)) return null
+        val program = onNow ?: EpgProgram(
             channelId = channel.epgChannelId ?: channel.id,
             title = event.name,
             startMs = now,
@@ -757,6 +761,33 @@ internal object SportsGameChannels {
 
     /** A team's own channel: below one named after the game. */
     private const val TEAM_CHANNEL_SCORE = 100
+
+    /**
+     * RCTV (owner, 22 Dec: "the event selected must always be the event delivered"): a team channel's
+     * program on now that's plainly not this game: a show about a game, another sport's program, or
+     * another matchup that names neither team. A program naming a team, or saying nothing (the
+     * channel's own name, "Off air"), doesn't rule it out.
+     */
+    private fun showsSomethingElse(program: EpgProgram, home: List<String>, away: List<String>, event: SportsEvent): Boolean {
+        val text = canonical(normalize(listOfNotNull(program.title, program.subtitle).joinToString(" ")))
+        if (text.isBlank()) return false
+        if (NOT_THE_GAME.any { has(text, it) } || NOT_THE_GAME_SHOWS.any { has(text, it) }) return true
+        if (teamIn(text, home) > 0 || teamIn(text, away) > 0) return false
+        val own = sportWords(event)
+        val anotherSport = own.none { has(text, it) } &&
+            OTHER_SPORT_WORDS.any { word -> word !in own && has(text, word) }
+        // "at" alone is too common ("Live at 8"): with a sport's word only.
+        val anySport = own.any { has(text, it) } || OTHER_SPORT_WORDS.any { has(text, it) }
+        val anotherMatchup = listOf("vs", "v", "@", "contra").any { has(text, it) } || (anySport && has(text, "at"))
+        return anotherSport || anotherMatchup
+    }
+
+    /** Words that name a sport in a program's title (any sport). */
+    private val OTHER_SPORT_WORDS = listOf(
+        "football", "nfl", "basketball", "nba", "wnba", "baseball", "mlb", "hockey", "nhl", "soccer",
+        "futbol", "mls", "tennis", "golf", "ufc", "mma", "boxing", "boxeo", "nascar", "racing", "beisbol",
+        "baloncesto", "basquetbol"
+    )
 
     /**
      * How surely a guide program (now or later) is [event] itself, 0 when it isn't: the game's teams
