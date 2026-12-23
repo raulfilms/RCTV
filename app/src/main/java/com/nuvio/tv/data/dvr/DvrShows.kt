@@ -51,6 +51,39 @@ object DvrShows {
     fun latest(recordings: List<DvrRecording>, max: Int): List<DvrRecording> =
         completed(recordings).take(max).map { it.recordings.first() }
 
+    /**
+     * RCTV (owner, 23 Dec 2026: "si estoy grabando Jesse Watters… es un show… tiene que estar en DVR…
+     * no tiene que estar en Events"): this profile's Library items a show was added with (their
+     * [DvrRecording.ruleOrigin]): a Guide program added to the Library records it and its next airings
+     * (a news or show rule), so it's a show. One game or a fight has no rule: it stays in Events, and
+     * so does a one-time special ([isOneTimeSpecial]).
+     */
+    fun showOrigins(recordings: List<DvrRecording>): Set<String> =
+        recordings
+            .filter { it.ruleId != null && (it.ruleKind == "news" || it.ruleKind == "event") && it.status != DvrStatus.FAILED }
+            .mapNotNull { it.ruleOrigin }
+            .toSet()
+
+    /**
+     * RCTV (owner, 23 Dec 2026: Events is "una pelea de boxeo… o algo separado de un show", and one-time
+     * specials): the Guide's category says it's a one-time thing (a special, an awards show, a parade, a
+     * concert...).
+     */
+    fun isOneTimeSpecial(categories: List<String>): Boolean =
+        categories.any { category ->
+            val words = category.lowercase(java.util.Locale.ROOT)
+            SPECIAL_WORDS.any { it in words }
+        }
+
+    private val SPECIAL_WORDS = listOf(
+        "special", "awards", "parade", "concert", "pageant", "telethon", "ceremony", "festival",
+        "especial", "premios", "desfile", "concierto", "gala"
+    )
+
+    /** RCTV (owner, 23 Dec 2026): DVR's Scheduled row: what will be recorded, the soonest first. */
+    fun scheduled(recordings: List<DvrRecording>): List<DvrRecording> =
+        recordings.filter { it.status == DvrStatus.SCHEDULED }.sortedBy { it.startMs }
+
     fun keyOf(recording: DvrRecording): String =
         recording.ruleId?.let { DvrShow.RULE_PREFIX + it } ?: (DvrShow.RECORDING_PREFIX + recording.id)
 

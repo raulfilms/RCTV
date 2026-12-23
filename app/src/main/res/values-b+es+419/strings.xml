@@ -2213,6 +2213,9 @@
     <string name="library_type_dvr">DVR</string>
     <string name="library_dvr_on_now">En vivo ahora</string>
     <string name="library_dvr_completed">DVR completado</string>
+    <!-- RCTV (dueño, 23 dic 2026): la fila Programado del DVR (lo que se va a grabar; no en Events). -->
+    <string name="library_dvr_scheduled">Programado</string>
+    <string name="library_dvr_scheduled_at">Se graba %1$s en %2$s</string>
     <plurals name="library_dvr_recorded_count">
         <item quantity="one">%d grabado</item>
         <item quantity="many">%d grabados</item>

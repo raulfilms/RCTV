@@ -1098,6 +1098,24 @@ abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
   repetición, nuevo, pedido otra vez, sin datos de episodio, juego, quitado y vuelto a pedir) y en
   `supabase-dvr-series.sql` de rctv-control.
 
+### Library: Events solo para lo de una vez; lo grabado en DVR (23 dic 2026)
+
+Dueño: "en Events está todo lo que se está grabando… en YouTube TV, en Events, son solamente los eventos
+que hay una sola vez… Jesse Watters… es un show… tiene que estar en DVR… no son eventos, son recordings".
+Sus respuestas: un juego suelto se queda en Events; lo programado va en una fila **Scheduled** en DVR
+(arriba); Events = boxeo/UFC, juegos sueltos y especiales de una vez (golf, carreras y tenis no aparte).
+
+- `withRecordings`: las grabaciones de la cuenta ya no se añaden a Events (están en DVR). Las cosas que
+  el perfil añadió siguen enlazadas a su grabación (● REC / DVR).
+- Lo que el perfil añadió desde la Guía y se graba con sus próximos episodios (regla news o event: Jesse
+  Watters, Jugando pelota dura, los noticieros) sale de Events: está en DVR como show
+  (`DvrShows.showOrigins`). Un especial de una vez se queda si la Guía lo llama así (Special, Awards,
+  Parade, Concert…; `DvrShows.isOneTimeSpecial`).
+- DVR: fila **Scheduled** arriba (lo que se va a grabar, lo más pronto primero; dice el día y la hora);
+  al escogerla dice cuándo y en qué canal se graba. Nada se borra ni se deja de grabar.
+- Pruebas: `DvrShowsTest` (`eventsKeepsOneTimeThingsShowsGoToDvr`, `scheduledSoonestFirst`) pasan con el
+  arnés local. Solo para cuentas con Cloud DVR (las demás no tienen grabaciones).
+
 ### Decisiones del dueño: time-shift y Key Plays (23 dic 2026)
 
 - Se hacen juntos: una sola actualización del grabador para los dos; en la app primero time-shift y

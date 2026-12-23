@@ -54,6 +54,8 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 internal fun LazyGridScope.libraryDvrItems(
     onNow: List<LibraryDvrCard>,
     shows: List<LibraryDvrShow>,
+    /** RCTV (owner, 23 Dec 2026): what will be recorded (not in Events), on top, the soonest first. */
+    scheduled: List<LibraryDvrCard> = emptyList(),
     openedShow: LibraryDvrShow?,
     cardWidth: Dp,
     cardHeight: Dp,
@@ -79,7 +81,7 @@ internal fun LazyGridScope.libraryDvrItems(
         }
         return
     }
-    if (onNow.isEmpty() && shows.isEmpty()) {
+    if (onNow.isEmpty() && shows.isEmpty() && scheduled.isEmpty()) {
         item(key = "dvr_empty", span = { GridItemSpan(maxLineSpan) }) {
             EmptyScreenState(
                 title = stringResource(R.string.library_dvr_empty_title),
@@ -88,6 +90,14 @@ internal fun LazyGridScope.libraryDvrItems(
             )
         }
         return
+    }
+    if (scheduled.isNotEmpty()) {
+        item(key = "dvr_scheduled_header", span = { GridItemSpan(maxLineSpan) }) {
+            DvrSectionHeader(title = stringResource(R.string.library_dvr_scheduled), live = false)
+        }
+        items(scheduled, key = { "dvr_scheduled_${it.recording.id}" }) { card ->
+            DvrCard(card, cardWidth, cardHeight, cornerRadius, onCardClick)
+        }
     }
     if (onNow.isNotEmpty()) {
         item(key = "dvr_on_now_header", span = { GridItemSpan(maxLineSpan) }) {
@@ -173,8 +183,12 @@ private fun DvrCard(
         DvrYtvCard(
             recording = recording,
             title = card.entry.name,
-            caption = if (onNow) stringResource(R.string.library_dvr_recording_now)
-            else stringResource(R.string.library_dvr_recorded_ago, dvrAgo(dvrFinishedAt(recording))),
+            caption = when {
+                onNow -> stringResource(R.string.library_dvr_recording_now)
+                // RCTV (owner, 23 Dec 2026): Scheduled: when it records.
+                recording.status == com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED -> dvrWhen(recording.startMs)
+                else -> stringResource(R.string.library_dvr_recorded_ago, dvrAgo(dvrFinishedAt(recording)))
+            },
             live = onNow,
             width = width,
             height = height,
@@ -337,6 +351,10 @@ internal object DvrGuidePictures {
 
 /** When it finished being recorded (its scheduled end while it's still recording). */
 internal fun dvrFinishedAt(recording: com.nuvio.tv.data.dvr.DvrRecording): Long = recording.endedAtMs ?: recording.endMs
+
+/** "Wed 8:00 PM" (a recording to come), in the TV's language. */
+internal fun dvrWhen(timeMs: Long): String =
+    java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault()).format(java.util.Date(timeMs))
 
 /** "3 hours ago", in the TV's language. */
 internal fun dvrAgo(timeMs: Long): String =

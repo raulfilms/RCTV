@@ -209,6 +209,8 @@ data class LibraryUiState(
     val dvrRecordings: List<com.nuvio.tv.data.dvr.DvrRecording> = emptyList(),
     /** RCTV Cloud DVR (owner): DVR's ON NOW (being recorded now) and DVR COMPLETED, newest first. */
     val dvrOnNow: List<LibraryDvrCard> = emptyList(),
+    /** RCTV (owner, 23 Dec 2026): DVR's Scheduled row (what will be recorded), the soonest first. */
+    val dvrScheduled: List<LibraryDvrCard> = emptyList(),
     val dvrCompleted: List<LibraryDvrCard> = emptyList(),
     /** RCTV Cloud DVR (owner): DVR COMPLETED by show, the account's (every profile's) recordings. */
     val dvrShows: List<LibraryDvrShow> = emptyList(),
@@ -1175,6 +1177,12 @@ class LibraryViewModel @Inject constructor(
         } else {
             emptyList()
         }
+        // RCTV (owner, 23 Dec 2026): what will be recorded, in DVR's Scheduled row (not Events).
+        val dvrScheduledCards = if (dvrShown) {
+            com.nuvio.tv.data.dvr.DvrShows.scheduled(dvrRecordings).map { dvrCardOf(it) }
+        } else {
+            emptyList()
+        }
         val dvrShowCards = if (dvrShown) {
             com.nuvio.tv.data.dvr.DvrShows.completed(dvrRecordings).map { show ->
                 LibraryDvrShow(show = show, cards = show.recordings.map { dvrCardOf(it) })
@@ -1184,7 +1192,7 @@ class LibraryViewModel @Inject constructor(
         }
         val typeTabsWithCounts = buildTypeTabsWithCounts(
             listFiltered, itemsForTypeCounts, extraItems, imdbCounts,
-            dvrCount = if (dvrShown) dvrOnNowCards.size + dvrCompletedCards.size else null
+            dvrCount = if (dvrShown) dvrScheduledCards.size + dvrOnNowCards.size + dvrCompletedCards.size else null
         )
 
         // RCTV: the IMDb List's Title Type choices, each counting the list's titles of the genre
@@ -1221,6 +1229,7 @@ class LibraryViewModel @Inject constructor(
             selectedGenre = validGenre,
             selectedYear = validYear,
             dvrOnNow = dvrOnNowCards,
+            dvrScheduled = dvrScheduledCards,
             dvrCompleted = dvrCompletedCards,
             dvrShows = dvrShowCards
         )
@@ -1541,8 +1550,11 @@ class LibraryViewModel @Inject constructor(
     )
 
     /**
-     * RCTV Cloud DVR: each event's recording, and the account's recordings this profile didn't add
-     * (recordings are the account's: every profile sees them, under Events).
+     * RCTV Cloud DVR: each event's recording. RCTV (owner, 23 Dec 2026: "en Events solamente… una pelea
+     * de boxeo o algo separado… no son eventos, son recordings. Y esos recordings tienen que estar en
+     * DVR"): the account's other recordings are only in DVR (not added to Events any more), and a show
+     * this profile added from the Guide (news, a program recorded with its next airings) is in DVR as
+     * a show, not in Events; one game, a fight or a one-time special stays.
      */
     private fun withRecordings(
         extras: Triple<List<LibraryEntry>, Map<String, List<String>>, Map<String, SportsEvent>>,
@@ -1557,7 +1569,6 @@ class LibraryViewModel @Inject constructor(
         val present = items.filter { it.type == LIBRARY_TYPE_EVENT }.map { it.id }.toSet()
         val profileId = profileManager.activeProfileId.value
         recordings.forEach { rec ->
-            val key = "$LIBRARY_TYPE_EVENT:${rec.eventKey}"
             // RCTV (owner: "que todo esté linkeado"): the profile's own item for it, whichever screen
             // or profile added the recording: the same id, the one it asked for, or the same game.
             val itemId = when {
@@ -1575,24 +1586,13 @@ class LibraryViewModel @Inject constructor(
             }
             if (itemId != null) {
                 byKey.putIfAbsent("$LIBRARY_TYPE_EVENT:$itemId", rec)
-                return@forEach
             }
-            // Another profile's: shown once it's being recorded or recorded (not its plans or failures).
-            if (!rec.playable) return@forEach
-            byKey[key] = rec
-            val art = rec.imageUrl ?: rec.channelLogo
-            allItems += extraEntry(
-                id = rec.eventKey, type = LIBRARY_TYPE_EVENT, name = rec.title,
-                description = rec.channelName.takeIf { it.isNotBlank() }, genre = null, art = art, addedAt = rec.startMs
-            )
-            allLogos[key] = listOfNotNull(art)
-            allEvents[key] = SportsEvent(
-                id = rec.eventKey, name = rec.title, sportName = null, leagueId = null,
-                leagueName = rec.channelName, homeTeamId = null, homeTeamName = rec.title, homeTeamBadgeUrl = art,
-                awayTeamId = null, awayTeamName = "", awayTeamBadgeUrl = null, homeScore = null, awayScore = null,
-                startTimeMs = rec.startMs, venue = null,
-                status = if (rec.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED) SportsEventStatus.FINISHED else SportsEventStatus.LIVE
-            )
+        }
+        val shows = com.nuvio.tv.data.dvr.DvrShows.showOrigins(recordings)
+        if (shows.isNotEmpty()) {
+            allItems.removeAll {
+                it.type == LIBRARY_TYPE_EVENT && it.id in shows && !com.nuvio.tv.data.dvr.DvrShows.isOneTimeSpecial(it.genres)
+            }
         }
         return LibraryExtras(allItems, allLogos, allEvents, byKey)
     }

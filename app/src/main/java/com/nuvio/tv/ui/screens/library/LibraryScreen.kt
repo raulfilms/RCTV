@@ -325,8 +325,18 @@ fun LibraryScreen(
     // (when this profile watched it) and Start from beginning. DVR COMPLETED: watched, Resume from last
     // watch or Start from beginning; not watched, it just plays from its start (owner: "cuando le damos
     // a un show que ya está grabado sale solo, no tienes que poner nada").
+    val dvrContext = androidx.compose.ui.platform.LocalContext.current
     fun openDvr(card: LibraryDvrCard) {
         val recording = card.recording
+        // RCTV (owner, 23 Dec 2026): Scheduled: nothing to watch yet; when and where it records.
+        if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.SCHEDULED) {
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                dvrContext,
+                dvrContext.getString(R.string.library_dvr_scheduled_at, dvrWhen(recording.startMs), recording.channelName),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         dvrResumeMs = viewModel.dvrResumeMs(recording)
         // RCTV Key Plays (owner, 23 Dec 2026): a recorded game always asks ("Watch Key Plays").
         if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED && dvrResumeMs == null &&
@@ -634,10 +644,11 @@ fun LibraryScreen(
             val selectedExtraType = uiState.selectedTypeTab?.key?.takeIf { it in LIBRARY_EXTRA_TYPES }
             val selectedImdbType = uiState.selectedTypeTab?.key?.takeIf { it in LIBRARY_IMDB_TYPES }
             if (uiState.selectedTypeTab?.key == LIBRARY_TYPE_DVR) {
-                // RCTV Cloud DVR (owner): ON NOW, then DVR COMPLETED.
+                // RCTV Cloud DVR (owner): SCHEDULED (23 Dec 2026), ON NOW, then DVR COMPLETED.
                 libraryDvrItems(
                     onNow = uiState.dvrOnNow,
                     shows = uiState.dvrShows,
+                    scheduled = uiState.dvrScheduled,
                     // RCTV (owner, 17 Dec): an opened show is its own page now (over the DVR).
                     openedShow = null,
                     cardWidth = if (verticalGrid) posterCardStyle.width else com.nuvio.tv.ui.components.AppleLandscapeCardWidth,
