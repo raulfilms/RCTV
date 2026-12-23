@@ -1232,7 +1232,13 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   - Grabador 1.11.1: el color de cada equipo en `keyplays.json` (para la tarjeta).
   - Falta: lo que mande el dueño esta noche (la cajita), los puntitos en la barra, la Guía, y "Add to
     library" del panel (no se puso: quitar un juego de Library podría parar su grabación; preguntar).
-  - Revisado solo con chequeo de sintaxis y las pruebas sueltas (no es un build de Android).
+  - Compila: "PR Full Debug Build" de dev (run 51439136702) terminó bien (build de debug, no se
+    probó en la TV). Las pruebas sueltas pasan con el arnés local.
+  - **Solo Cloud DVR (dueño, 23 dic 5:21 PM: "es de Recorder; el Full no tiene esto, ni el Light"):**
+    todo sale de las grabaciones de la cuenta, y solo las cuentas con el botón "Cloud DVR" encendido
+    graban (`dvr_can_record`: activa, Cloud DVR encendido, Full o Master; hoy solo la Master). Una
+    cuenta Full sin Cloud DVR o una Light no tiene grabaciones: no ve el panel, ni Key Plays, ni la
+    llamita; la app le queda como siempre.
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 
