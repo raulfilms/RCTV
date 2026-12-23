@@ -1204,6 +1204,12 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   "11 of 38". 6 pruebas (`LiveKeyPlaysTest`) pasan solas con el arnés local (no es un build de Android).
   Falta: lo que se ve (panel, la cajita de arriba con la foto, puntitos, ver solo jugadas) con el
   diseño del dueño esta noche.
+- **Decisiones del dueño (23 dic, 4:51 PM):**
+  1. Final de cada jugada: **dejar unos segundos de más** (la jugada nunca se corta, aunque a veces se
+     vean 2–3 s del principio de la repetición). Se afina `WINDOWS` después de ver juegos reales.
+  2. Juego que ya no está en vivo: el panel dice, en este orden, **"Watch Key Plays"**, **"Resume from
+     last watch"** y **"Start from Beginning"** (sin "Join live" ni "Catch up to live"). "Resume" sale
+     solo si ya lo había empezado a ver.
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 
