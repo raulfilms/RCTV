@@ -1170,6 +1170,17 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
 - Pantalla: botón Key Plays en el reproductor (grabación y en vivo con time-shift): lista con logo
   del equipo, jugada, período y reloj; OK salta.
 - Preguntas abiertas al dueño: spoilers, modo "ver solo las jugadas", marcas en la barra, NBA.
+- **23 dic, mañana (el dueño, sin time-shift):** Key Plays igual que YouTube TV, **solo para juegos
+  grabados en el DVR**, sacadas de la misma grabación (ninguna conexión extra). Juego grabado: desde
+  la primera jugada. En vivo y grabándose: hasta donde va, **siempre actualizándose**. En el panel de
+  cómo empezar se añade **"Catch up with Key Plays"** (el diseño lo manda el dueño): jugada tras
+  jugada hasta llegar a en vivo. Si se va a otro canal y vuelve: "Resume from last watch" o "Catch up
+  with Key Plays" desde donde se fue. **La jugada completa, nunca cortada** ("si es un touchdown, el
+  touchdown completo", no el replay en su lugar). Duran **4 días como la grabación: si se va la
+  grabación, se van las jugadas**. Ligas: NFL, NBA, MLB, NHL, Premier League, La Liga, Champions,
+  UFC, boxeo, NCAA fútbol y NCAA básquetbol, y cualquier otro juego grabado que ESPN tenga (Liga MX).
+  Pendiente: las respuestas del dueño a las preguntas (espacio, empezar por el grabador) y revisar
+  qué datos trae ESPN de UFC y boxeo.
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 
