@@ -329,6 +329,10 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var deepLinkHandler: DeepLinkHandler
 
+    /** RCTV (owner, 23 Dec 2026): the remote's microphone inside RCTV (made only when it's on). */
+    @Inject
+    lateinit var voiceController: dagger.Lazy<com.nuvio.tv.core.voice.VoiceController>
+
     @Inject
     lateinit var titleArtService: com.nuvio.tv.core.tmdb.TmdbTitleArtService
 
@@ -1675,6 +1679,15 @@ open class MainActivity : ComponentActivity() {
                             // RCTV (owner): a live game's two teams while its channel is found.
                             com.nuvio.tv.ui.screens.player.GameOpeningHost()
 
+                            // RCTV (owner, 23 Dec 2026): what the remote's microphone asked for, and its bubble.
+                            if (com.nuvio.tv.core.voice.VoiceControl.ENABLED) {
+                                com.nuvio.tv.core.voice.VoiceHost(
+                                    navController = navController,
+                                    controller = voiceController.get(),
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
+
                             // RCTV Cloud DVR (owner): a third ★ PRIORITY asks, in the middle of any
                             // screen, which of the 2 that have it gives it up.
                             com.nuvio.tv.ui.components.DvrPriorityDialogHost()
@@ -1889,6 +1902,18 @@ open class MainActivity : ComponentActivity() {
     val longPressBackHeld = mutableStateOf(false)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // RCTV (owner, 23 Dec 2026): which key each remote's microphone sends, in the log (a problem
+        // report shows it), so it's known before the voice is turned on.
+        val micKey = event.keyCode == KeyEvent.KEYCODE_SEARCH || event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
+            event.keyCode == KeyEvent.KEYCODE_ASSIST
+        if (micKey && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            Log.i("RctvVoice", "MIC_KEY: ${KeyEvent.keyCodeToString(event.keyCode)}")
+        }
+        // RCTV (owner): inside RCTV the microphone is the app's, not Google's (only once it's on).
+        if (com.nuvio.tv.core.voice.VoiceControl.ENABLED && micKey) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) voiceController.get().onMicPressed()
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (longPressBackHeld.value) {
                 if (event.action == KeyEvent.ACTION_UP) longPressBackHeld.value = false

@@ -1130,6 +1130,24 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
 - Cómo: el botón llega a la app como KEYCODE_SEARCH en muchos controles (se toma en la actividad antes
   que Google); el botón de "Assistant" (KEYCODE_ASSIST) lo coge el sistema; en Fire TV no se puede.
   La voz a texto con el SpeechRecognizer que ya usa Search. Falta probar qué manda cada control.
+- **Construido y escondido** (dueño: "construirlo, pero escondido"): `VoiceControl.ENABLED = false`
+  en `core/voice/VoiceCommands.kt`. Apagado, el botón sigue siendo de Google y no corre nada nuevo;
+  solo el log anota qué tecla manda cada control (`MIC_KEY:` en `MainActivity.dispatchKeyEvent`),
+  para saberlo antes de prenderlo (sale en el log de un reporte de problema).
+- Las reglas del dueño (23 dic): "go to / play / put on / pon" + canal → el canal; + equipo que está
+  jugando → su juego como en Sports (pregunta Start from beginning / Watch live si se graba); + equipo
+  que no juega → la página del equipo; + show en vivo (noticias, talk show) → su canal; + película →
+  empieza enseguida, sin Details; + serie o show que no está en vivo → su Details. "Record / graba" +
+  equipo → todos sus juegos (My Teams); + "el juego de" → solo ese juego; + show → los nuevos (nunca
+  repeticiones); "graba esto" → lo que está en el reproductor (como su ⊕); película o serie → a la
+  Library sin grabar.
+- Piezas: `VoiceCommands` (lo dicho, inglés/español, números "dos"→2), `VoiceMatching` (canal seguro,
+  equipo por nombre o apodo y nombres en español como "Medias Rojas", título de TMDB con su número,
+  show en vivo), `VoiceController` (escucha y lo hace), `VoiceHost` (abre las pantallas: lo que se
+  abre reemplaza al reproductor, nunca dos a la vez; la burbuja de abajo con lo que oyó),
+  `LiveProgramLibrary.findSpokenTitle`, `LiveTvPlayerViewModel.recordWhatsOn`. 10 pruebas en
+  `VoiceCommandsTest` (con los ejemplos del dueño).
+- Sin probar en una TV: compila solo en el build; para probarlo hay que prender el switch en un Beta.
 
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 

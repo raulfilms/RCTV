@@ -464,6 +464,13 @@ fun PlayerScreen(
     // viendo el juego… puedo ir para atrás… que salga un aviso pequeño, recording, you can go back now"):
     // what was added to the Library from this TV (here or anywhere) is recording and this channel can
     // go back in it: said once, bottom right, full screen only (it waits while the controls are open).
+    // RCTV (owner, 23 Dec 2026, voice: "record this" / "graba esto"): what's on this channel, as its ⊕.
+    if (com.nuvio.tv.core.voice.VoiceControl.ENABLED && isLiveTvChannel) {
+        val channelForVoice by rememberUpdatedState(playingLiveChannel)
+        LaunchedEffect(liveTvViewModel) {
+            com.nuvio.tv.core.voice.VoiceRecordThis.requests.collect { liveTvViewModel.recordWhatsOn(channelForVoice) }
+        }
+    }
     val cloudStartedNow by liveTvViewModel.cloudStartedNow.collectAsState()
     var recordingNoticeFor by remember { mutableStateOf<String?>(null) }
     var recordingNoticeVisible by remember { mutableStateOf(false) }

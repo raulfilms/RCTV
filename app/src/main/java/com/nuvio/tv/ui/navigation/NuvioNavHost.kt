@@ -190,7 +190,7 @@ private fun rememberBannerOpener(navController: NavHostController): (com.nuvio.t
     }
 }
 
-private fun gameDetailRoute(event: SportsEvent): String = Screen.SportsGameDetail.createRoute(
+internal fun gameDetailRoute(event: SportsEvent): String = Screen.SportsGameDetail.createRoute(
     eventId = event.id,
     name = event.name,
     sportName = event.sportName,

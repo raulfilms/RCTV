@@ -249,6 +249,47 @@ class LiveProgramLibrary @Inject constructor(
     /** The title's IMDb id (what the sources are asked by); null when TMDB doesn't know it. */
     suspend fun imdbId(match: LiveProgramMatch): String? = imdbIdFor(match.tmdbId, match.itemType)
 
+    /**
+     * RCTV (owner, 23 Dec 2026, voice: "pon Home Alone 2", "play John Wick", "pon Young Sheldon"):
+     * the movie or series said out loud, as TMDB has it ([com.nuvio.tv.core.voice.VoiceTitles]);
+     * when none is named so (its name in Spanish, say), TMDB's own best known result. Null when TMDB
+     * has nothing for it. Throws when TMDB can't be reached.
+     */
+    suspend fun findSpokenTitle(spoken: String): LiveProgramMatch? = withContext(Dispatchers.IO) {
+        val query = spoken.trim()
+        if (query.length < 2) return@withContext null
+        val language = language()
+        val (movies, series) = coroutineScope {
+            val m = async { limiter.withPermit { tmdbApi.searchMovies(apiKey, query, language) } }
+            val t = async { limiter.withPermit { tmdbApi.searchTv(apiKey, query, language) } }
+            m.await() to t.await()
+        }
+        if (!movies.isSuccessful && !series.isSuccessful) throw java.io.IOException("TMDB search HTTP ${movies.code()}")
+        val all = movies.body()?.results.orEmpty().take(SPOKEN_RESULTS).map { it to false } +
+            series.body()?.results.orEmpty().take(SPOKEN_RESULTS).map { it to true }
+        if (all.isEmpty()) return@withContext null
+        val index = com.nuvio.tv.core.voice.VoiceTitles.best(
+            query,
+            all.map { (result, isTv) ->
+                com.nuvio.tv.core.voice.VoiceTitles.Candidate(
+                    title = if (isTv) result.name else result.title,
+                    originalTitle = if (isTv) result.originalName else result.originalTitle,
+                    votes = result.voteCount ?: 0
+                )
+            }
+        )
+        val (result, isTv) = if (index != null) {
+            all[index]
+        } else {
+            // Not named so in this language: TMDB's first of each, the best known, if it's known at all.
+            listOfNotNull(all.firstOrNull { !it.second }, all.firstOrNull { it.second })
+                .maxByOrNull { it.first.voteCount ?: 0 }
+                ?.takeIf { (it.first.voteCount ?: 0) >= SPOKEN_MIN_VOTES }
+                ?: return@withContext null
+        }
+        result.toMatch(isMovie = !isTv, genres = genreNames(isTv, result.genreIds.orEmpty(), language))
+    }
+
     private val imdbIds = ConcurrentHashMap<String, String>()
 
     private suspend fun imdbIdFor(tmdbId: Int, type: String): String? {
@@ -854,6 +895,9 @@ class LiveProgramLibrary @Inject constructor(
         }
 
         /** RCTV (MEM-07): without regular expressions (it runs for the guide's programs; see [FastText]). */
+        /** RCTV (voice): TMDB's results looked at for a title said out loud, and how known a guess must be. */
+        private const val SPOKEN_RESULTS = 10
+        private const val SPOKEN_MIN_VOTES = 50
         private fun normalize(value: String): String = FastText.asciiCompact(value)
 
         /**

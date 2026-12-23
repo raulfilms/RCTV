@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -812,6 +813,22 @@ class LiveTvPlayerViewModel @Inject constructor(
         }
     }
 
+    /**
+     * RCTV (owner, 23 Dec 2026, voice: "record this" / "graba esto"): what's on [channel] now, as its
+     * ⊕ does (TMDB asked first when it isn't a game, as the ⊕ tab does when it shows).
+     */
+    fun recordWhatsOn(channel: LiveTvChannel?) {
+        val playing = channel ?: return
+        val program = session.guide.value.programAt(playing, System.currentTimeMillis()) ?: return
+        viewModelScope.launch {
+            bindProgram(program)
+            kotlinx.coroutines.withTimeoutOrNull(RECORD_LOOKUP_WAIT_MS) {
+                _program.first { it.program == program && (it.isGame || !it.isLoading) }
+            }
+            addToLibrary(playing)
+        }
+    }
+
     /** The guide program itself saved to the Library's Events (recorded when the account records). */
     private suspend fun addProgramEvent(channel: LiveTvChannel, program: EpgProgram) {
         val name = com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(program.title).ifBlank { program.title }
@@ -890,6 +907,8 @@ class LiveTvPlayerViewModel @Inject constructor(
         private val TITLE_RETRY_DELAYS_MS = longArrayOf(2_000L, 6_000L, 15_000L, 40_000L)
 
         const val TICK_MS = 20_000L
+        /** RCTV (voice "record this"): how long TMDB is waited for before what's on is added. */
+        const val RECORD_LOOKUP_WAIT_MS = 15_000L
         /** How often the Catch Up tab asks the provider again (new programs get recorded). */
         const val CATCH_UP_REFRESH_MS = 5 * 60_000L
         const val MINUTE_MS = 60_000L
