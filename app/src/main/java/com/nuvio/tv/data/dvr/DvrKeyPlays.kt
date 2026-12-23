@@ -138,9 +138,9 @@ data class DvrKeyPlayTeam(
 
 /**
  * RCTV Key Plays (owner, 23 Dec 2026): shown in the app (the choice, the game's panel like YouTube
- * TV's, the plays in the player). Off until it's done and the owner says so: the Beta of that night
- * goes out without it.
+ * TV's, the plays in the player). On from Beta 1.19.3 (owner, 5:28 PM: "activa para esta beta lo de
+ * los keyplays"); only accounts with Cloud DVR have recordings, so only they see it.
  */
 object KeyPlaysFeature {
-    const val ENABLED = false
+    const val ENABLED = true
 }

@@ -1121,8 +1121,10 @@ abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
 ### Plan: control por voz con el botón del micrófono (para la versión nueva, 23 dic 2026)
 
 El dueño quiere que, dentro de RCTV, el botón del micrófono del control (Mi Box, Shield…) sea de la app
-y no de Google, y haga lo que se dice, como el control de DIRECTV Gemini. **No sale todavía**: es para
-la versión nueva de toda la app; él va a enseñar después cómo lo quiere. La lista de comandos (en inglés
+y no de Google, y haga lo que se dice, como el control de DIRECTV Gemini. Era para la versión nueva de
+toda la app, pero **el dueño lo prendió para el Beta 1.19.3** (23 dic, 5:28 PM: "activa para esta beta lo
+de los keyplays y el micrófono"): `VoiceControl.ENABLED = true`. Sin probar en la TV: no se sabe todavía
+si el botón de cada control llega a la app (el log `MIC_KEY:` lo dice). La lista de comandos (en inglés
 y español) está en el documento "RCTV — Control por voz"
 (https://claude.ai/artifact/EJ9QuyetEWKSjLN2Hf7Adq): canales, deportes, películas y series, grabar,
 el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
@@ -1216,8 +1218,8 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   próxima, izquierda = anterior, OK = controles con "Exit Key Plays". **"Todo se cambia a ese panel"**
   (la foto 1 de YouTube TV) para los juegos grabados: Sports, Library, Home, la página del juego y el
   player.
-- **Hecho (23 dic, tarde), escondido con `KeyPlaysFeature.ENABLED = false`** (el Beta de esta noche
-  sale sin esto; con el switch apagado todo queda como antes):
+- **Hecho (23 dic, tarde), con el switch `KeyPlaysFeature.ENABLED`** (apagado, todo queda como antes;
+  **prendido para el Beta 1.19.3** por el dueño, 5:28 PM):
   - `BeginOption.KEY_PLAYS` y su orden en `DvrResume.options` (prueba `keyPlaysInTheOwnersOrder`).
   - `RecordedGamePanel.kt`: el panel de la foto (la liga, la tarjeta con los dos logos en sus colores
     cortada en diagonal, día • canal, el nombre; a la derecha "How would you like to begin watching?"

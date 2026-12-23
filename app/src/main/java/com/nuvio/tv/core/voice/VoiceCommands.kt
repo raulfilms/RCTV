@@ -4,12 +4,13 @@ import java.text.Normalizer
 
 /**
  * RCTV (owner, 23 Dec 2026): the remote's microphone button inside RCTV is the app's, not Google's,
- * and does what's said ("go to Fox News", "pon Home Alone 2", "record the Saints"). Built now but
- * off until the app's new version (owner: "construirlo, pero escondido").
+ * and does what's said ("go to Fox News", "pon Home Alone 2", "record the Saints"). Built hidden
+ * first (owner: "construirlo, pero escondido"); on from Beta 1.19.3 (owner, 23 Dec 2026, 5:28 PM:
+ * "activa para esta beta lo de los keyplays y el micrófono").
  */
 object VoiceControl {
-    /** Off until the new version: the button stays Google's and nothing of this runs. */
-    const val ENABLED = false
+    /** On: the button is RCTV's inside the app (off: it stays Google's and nothing of this runs). */
+    const val ENABLED = true
 }
 
 /** "Go to / play / put on / pon" put something on; "record / graba" only record. */
