@@ -1324,29 +1324,56 @@ fun rememberSportsGameOpener(
         // RCTV (owner: "Resume from last watch"): Watch Live, Resume from last watch (this profile
         // watched it), Start from beginning.
         val resumeMs = remember(recording.id) { dvr.resumeMs(recording) }
-        // RCTV (owner, 22 Dec 2026: "igual que el live guide"): in the Guide's panel on the right.
-        val recordingNow = androidx.compose.ui.res.stringResource(R.string.library_dvr_recording_now)
-        val program = remember(recording.id, event.id) {
-            com.nuvio.tv.ui.screens.library.dvrProgramOf(recording).copy(
-                title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
-                description = recordingNow
+        // RCTV Key Plays (owner, 23 Dec 2026): "Catch up to live through key plays" (from where this
+        // profile left it: "Catch up with Key Plays"), once its key plays are known.
+        val keyPlays = com.nuvio.tv.ui.components.rememberDvrKeyPlays(recording)
+        val keyPlaysAt = remember(recording.id, keyPlays, resumeMs) {
+            com.nuvio.tv.ui.screens.player.keyPlaysBeginAt(recording, keyPlays, live = true, resumeMs = resumeMs)
+        }
+        val options = com.nuvio.tv.data.dvr.DvrResume.options(
+            live = true, resume = resumeMs != null, startOver = true, keyPlays = keyPlaysAt != null
+        )
+        val onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit = { option ->
+            dvrChoice.value = null
+            when (option) {
+                com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> openLive(event)
+                com.nuvio.tv.data.dvr.BeginOption.RESUME -> playRecording(recording, resumeMs)
+                com.nuvio.tv.data.dvr.BeginOption.KEY_PLAYS -> {
+                    keyPlaysAt?.let { com.nuvio.tv.ui.screens.player.LiveKeyPlaysHandoff.request(recording.id, it) }
+                    playRecording(recording, null)
+                }
+                com.nuvio.tv.data.dvr.BeginOption.START_OVER -> playRecording(recording, null)
+            }
+        }
+        if (com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(recording)) {
+            // RCTV Key Plays (owner, 23 Dec 2026: "todo se cambia a ese panel"): YouTube TV's panel.
+            val game = remember(recording.id, event.id, keyPlays) {
+                com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(recording, event, keyPlays)
+            }
+            com.nuvio.tv.ui.screens.livetv.RecordedGameChoicePanel(
+                game = game,
+                options = options,
+                onChoose = onChoose,
+                onDismiss = { dvrChoice.value = null }
+            )
+        } else {
+            // RCTV (owner, 22 Dec 2026: "igual que el live guide"): in the Guide's panel on the right.
+            val recordingNow = androidx.compose.ui.res.stringResource(R.string.library_dvr_recording_now)
+            val program = remember(recording.id, event.id) {
+                com.nuvio.tv.ui.screens.library.dvrProgramOf(recording).copy(
+                    title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
+                    description = recordingNow
+                )
+            }
+            com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+                channelName = recording.channelName,
+                channelLogo = recording.channelLogo,
+                program = program,
+                options = options,
+                onChoose = onChoose,
+                onDismiss = { dvrChoice.value = null }
             )
         }
-        com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
-            channelName = recording.channelName,
-            channelLogo = recording.channelLogo,
-            program = program,
-            options = com.nuvio.tv.data.dvr.DvrResume.options(live = true, resume = resumeMs != null, startOver = true),
-            onChoose = { option ->
-                dvrChoice.value = null
-                when (option) {
-                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> openLive(event)
-                    com.nuvio.tv.data.dvr.BeginOption.RESUME -> playRecording(recording, resumeMs)
-                    com.nuvio.tv.data.dvr.BeginOption.START_OVER -> playRecording(recording, null)
-                }
-            },
-            onDismiss = { dvrChoice.value = null }
-        )
     }
     return remember(openLive, dvr) {
         { event: SportsEvent ->

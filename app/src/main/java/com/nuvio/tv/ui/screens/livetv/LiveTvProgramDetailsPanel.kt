@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -562,6 +563,19 @@ fun ChoiceSidePanel(
                         )
                         com.nuvio.tv.data.dvr.BeginOption.RESUME -> DetailsAction(
                             Icons.Default.History, stringResource(R.string.begin_watching_resume), { onChoose(option) }
+                        )
+                        // RCTV Key Plays (owner, 23 Dec 2026): a recorded game opens in its own panel
+                        // (RecordedGameChoicePanel); here too, in case.
+                        com.nuvio.tv.data.dvr.BeginOption.KEY_PLAYS -> DetailsAction(
+                            Icons.Default.Whatshot,
+                            stringResource(
+                                when {
+                                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE !in options -> R.string.keyplays_watch
+                                    com.nuvio.tv.data.dvr.BeginOption.RESUME in options -> R.string.keyplays_catch_up
+                                    else -> R.string.keyplays_catch_up_to_live
+                                }
+                            ),
+                            { onChoose(option) }
                         )
                         // RCTV (owner, 22 Dec 2026): the Guide's words, "Watch From Beginning", everywhere.
                         com.nuvio.tv.data.dvr.BeginOption.START_OVER -> DetailsAction(

@@ -50,6 +50,27 @@ interface DvrEntryPoint {
     fun guideLoader(): com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
     /** RCTV (owner, 18 Dec): a series' DVR button. */
     fun libraryShows(): com.nuvio.tv.data.dvr.DvrLibraryShows
+    /** RCTV Key Plays (owner, 23 Dec 2026): a recorded game's key plays. */
+    fun keyPlays(): com.nuvio.tv.core.player.DvrKeyPlaysLoader
+}
+
+/**
+ * RCTV Key Plays (owner, 23 Dec 2026): [recording]'s key plays (a recorded game of a sport that has
+ * them), asked for once it shows; null while they're asked for, or when it has none (yet).
+ */
+@Composable
+fun rememberDvrKeyPlays(recording: DvrRecording?): com.nuvio.tv.data.dvr.DvrKeyPlays? {
+    val context = LocalContext.current
+    val keyPlays = androidx.compose.runtime.produceState<com.nuvio.tv.data.dvr.DvrKeyPlays?>(null, recording?.id) {
+        val rec = recording ?: return@produceState
+        if (!com.nuvio.tv.data.dvr.KeyPlaysFeature.ENABLED || !rec.playable || rec.espnEventId.isNullOrBlank()) return@produceState
+        if (!com.nuvio.tv.data.dvr.DvrKeyPlays.isSportWithKeyPlays(rec.espnLeague)) return@produceState
+        val entry = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DvrEntryPoint::class.java)
+        entry.keyPlays().cached(rec.id)?.let { value = it }
+        val url = entry.cloudDvr().playUrl(rec) ?: return@produceState
+        value = entry.keyPlays().keyPlays(rec.id, url)?.takeIf { it.plays.isNotEmpty() }
+    }
+    return keyPlays.value
 }
 
 /** RCTV (owner, 17 Dec): the DVR show pages' bells. */

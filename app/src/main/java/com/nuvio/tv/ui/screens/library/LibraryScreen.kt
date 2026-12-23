@@ -328,7 +328,10 @@ fun LibraryScreen(
     fun openDvr(card: LibraryDvrCard) {
         val recording = card.recording
         dvrResumeMs = viewModel.dvrResumeMs(recording)
-        if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED && dvrResumeMs == null) {
+        // RCTV Key Plays (owner, 23 Dec 2026): a recorded game always asks ("Watch Key Plays").
+        if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED && dvrResumeMs == null &&
+            !com.nuvio.tv.ui.screens.player.asksForKeyPlays(recording)
+        ) {
             viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
         } else {
             dvrChoice = card
@@ -413,21 +416,49 @@ fun LibraryScreen(
                 imageUrl = recording.imageUrl ?: recording.ruleImage
             )
         }
-        com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
-            channelName = recording.channelName,
-            channelLogo = recording.channelLogo,
-            program = program,
-            options = com.nuvio.tv.data.dvr.DvrResume.options(live = onNow, resume = canResume, startOver = true),
-            onChoose = { option ->
-                dvrChoice = null
-                when (option) {
-                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> viewModel.watchDvrLive(card, onOpenRoute, onPlayLiveGame)
-                    com.nuvio.tv.data.dvr.BeginOption.RESUME -> viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
-                    com.nuvio.tv.data.dvr.BeginOption.START_OVER -> viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
-                }
-            },
-            onDismiss = { dvrChoice = null }
+        // RCTV Key Plays (owner, 23 Dec 2026): on now, "Catch up to live through key plays" (watched:
+        // "Catch up with Key Plays"); over, "Watch Key Plays" first.
+        val keyPlays = com.nuvio.tv.ui.components.rememberDvrKeyPlays(recording)
+        val resumeAt = dvrResumeMs
+        val keyPlaysAt = remember(recording.id, keyPlays, resumeAt, onNow) {
+            com.nuvio.tv.ui.screens.player.keyPlaysBeginAt(recording, keyPlays, live = onNow, resumeMs = resumeAt)
+        }
+        val options = com.nuvio.tv.data.dvr.DvrResume.options(
+            live = onNow, resume = canResume, startOver = true, keyPlays = keyPlaysAt != null
         )
+        val onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit = { option ->
+            dvrChoice = null
+            when (option) {
+                com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> viewModel.watchDvrLive(card, onOpenRoute, onPlayLiveGame)
+                com.nuvio.tv.data.dvr.BeginOption.RESUME -> viewModel.playDvr(recording, fromBeginning = false, onRoute = onOpenRoute)
+                com.nuvio.tv.data.dvr.BeginOption.KEY_PLAYS -> {
+                    keyPlaysAt?.let { com.nuvio.tv.ui.screens.player.LiveKeyPlaysHandoff.request(recording.id, it) }
+                    viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
+                }
+                com.nuvio.tv.data.dvr.BeginOption.START_OVER -> viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
+            }
+        }
+        if (com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(recording)) {
+            // RCTV Key Plays (owner, 23 Dec 2026: "todo se cambia a ese panel"): YouTube TV's panel.
+            val game = remember(recording.id, keyPlays) {
+                com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(recording, card.event, keyPlays)
+            }
+            com.nuvio.tv.ui.screens.livetv.RecordedGameChoicePanel(
+                game = game,
+                options = options,
+                onChoose = onChoose,
+                onDismiss = { dvrChoice = null }
+            )
+        } else {
+            com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+                channelName = recording.channelName,
+                channelLogo = recording.channelLogo,
+                program = program,
+                options = options,
+                onChoose = onChoose,
+                onDismiss = { dvrChoice = null }
+            )
+        }
     }
 
     // Horizontal 16:9 cards with the title on the picture, unless the website sets the Library

@@ -642,6 +642,105 @@ fun PlayerScreen(
         }
     }
     val dvrPlayAt: (Long) -> Unit = { targetMs -> dvrPlayAtOrLive(targetMs, false) }
+    // RCTV Key Plays (owner, 23 Dec 2026: "Catch up with key plays… key play 1, key play 2, key play
+    // 3… hasta que el juego esté en vivo, bam, live"): catching up through the recorded game's key
+    // plays, each whole, one after another; right is the next, left the one before.
+    var keyPlaysRun by remember { mutableStateOf<KeyPlaysRun?>(null) }
+    var keyPlaysGame by remember { mutableStateOf<LiveGameKeyPlays?>(null) }
+    // The channel it's catching up on, and when the player was last sent to a play (elapsed time).
+    var keyPlaysChannelId by remember { mutableStateOf<String?>(null) }
+    val keyPlaysSentAt = remember { longArrayOf(0L) }
+    val keyPlaysScoresHidden = com.nuvio.tv.ui.screens.sports.rememberScoresHidden()
+    val keyPlaysGoTo: (KeyPlaysRun) -> Unit = { run ->
+        keyPlaysRun = run
+        keyPlaysSentAt[0] = android.os.SystemClock.elapsedRealtime()
+        run.current?.let { dvrPlayAt(it.startAtMs) }
+    }
+    val keyPlaysStop: () -> Unit = {
+        keyPlaysRun = null
+        keyPlaysGame = null
+        keyPlaysChannelId = null
+    }
+    // No play after: live (the game was on), else (owner: "para y vuelve a la página del juego") the
+    // player closes, back to where the game was opened.
+    val keyPlaysFinish: () -> Unit = {
+        val wasOn = keyPlaysGame?.recording == true
+        keyPlaysStop()
+        if (wasOn) {
+            dvrGoLive()
+        } else if (!exitDispatched) {
+            exitDispatched = true
+            finishExit()
+        }
+    }
+    // From the real time [fromMs] on [channel]; [there]: the player is already at its first play.
+    val keyPlaysStart: (com.nuvio.tv.domain.model.LiveTvChannel, Long, Boolean) -> Unit = { channel, fromMs, there ->
+        liveScope.launch {
+            val game = liveTvViewModel.cloudKeyPlays(channel, fromMs, force = true) ?: return@launch
+            val run = KeyPlaysRun.from(game.recordingId, game.moments, fromMs) ?: return@launch
+            if (exitDispatched) return@launch
+            keyPlaysGame = game
+            keyPlaysChannelId = channel.id
+            if (there) {
+                keyPlaysRun = run
+                keyPlaysSentAt[0] = android.os.SystemClock.elapsedRealtime()
+            } else {
+                keyPlaysGoTo(run)
+            }
+        }
+    }
+    val keyPlaysChannel by rememberUpdatedState(dvrChannel)
+    val keyPlaysGoToNow by rememberUpdatedState(keyPlaysGoTo)
+    val keyPlaysFinishNow by rememberUpdatedState(keyPlaysFinish)
+    LaunchedEffect(keyPlaysRun?.recordingId) {
+        if (keyPlaysRun == null) return@LaunchedEffect
+        var refreshedAt = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            kotlinx.coroutines.delay(KEYPLAYS_TICK_MS)
+            val run = keyPlaysRun ?: break
+            val moment = run.current ?: break
+            // The timeline moved by hand: it plays from there first.
+            if (dvrPreviewMs != null) continue
+            val position = dvrPositionNow()
+            val now = android.os.SystemClock.elapsedRealtime()
+            // Sent to a play: it's still getting there.
+            if (now - keyPlaysSentAt[0] < KEYPLAYS_ARRIVE_WAIT_MS && !KeyPlaysRun.reached(moment, position)) continue
+            // The game still on: the plays the recorder found since ("que se vaya siempre updating").
+            val game = keyPlaysGame
+            if (game != null && game.recording && now - refreshedAt >= com.nuvio.tv.data.dvr.DvrKeyPlays.REFRESH_MS) {
+                refreshedAt = now
+                val fresh = keyPlaysChannel?.let { liveTvViewModel.cloudKeyPlays(it, moment.startAtMs) }
+                val current = keyPlaysRun
+                if (fresh != null && current != null && fresh.recordingId == current.recordingId) {
+                    // Caught up as a game on: done is live, also when it ended meanwhile.
+                    keyPlaysGame = fresh.copy(recording = true)
+                    keyPlaysRun = current.withMoments(fresh.moments)
+                    continue
+                }
+            }
+            when (val step = run.step(position)) {
+                KeyPlaysRun.Step.Keep -> Unit
+                is KeyPlaysRun.Step.Play -> keyPlaysGoToNow(step.run)
+                KeyPlaysRun.Step.Done -> {
+                    keyPlaysFinishNow()
+                    break
+                }
+            }
+        }
+    }
+    // Another channel: catching up stops.
+    LaunchedEffect(playingLiveChannel?.id) {
+        val on = keyPlaysChannelId ?: return@LaunchedEffect
+        val playing = playingLiveChannel?.id ?: return@LaunchedEffect
+        if (playing != on) keyPlaysStop()
+    }
+    // Right is the next play, left the one before (the last one's next: done).
+    val keyPlaysJump: (Boolean) -> Unit = { forward ->
+        keyPlaysRun?.let { run ->
+            val next = if (forward) run.next() else run.previous()
+            if (next == null) keyPlaysFinish() else keyPlaysGoTo(next)
+        }
+    }
     val dvrScrub: (Long) -> Unit = dvrScrub@{ deltaMs ->
         val channel = dvrChannel ?: return@dvrScrub
         val now = System.currentTimeMillis()
@@ -1130,6 +1229,10 @@ fun PlayerScreen(
         if (opening != null) {
             liveTvViewModel.dvrPlayingRecording(opening.channel, opening.start)
             viewModel.startWithCloudRecording(opening.start, opening.channel.name, opening.channel.logoUrl)
+            // RCTV Key Plays: "catch up through key plays" chosen: it opened at the first one.
+            if (opening.start.keyPlays) {
+                keyPlaysStart(opening.channel, opening.start.segmentStartMs + opening.start.startPositionMs, true)
+            }
         } else {
             viewModel.startInitialPlaybackIfNeeded()
         }
@@ -1470,6 +1573,24 @@ fun PlayerScreen(
                         dvrPromptVisible ||
                         showGameCenter
                 if (panelOrDialogOpen) return@onKeyEvent false
+
+                // RCTV Key Plays (owner, 23 Dec 2026): catching up, right is the next play, left the
+                // one before, and OK opens the controls (with "Exit Key Plays").
+                if (keyPlaysRun != null && isLiveTvChannel && !uiState.showControls && !uiState.showPauseOverlay) {
+                    val native = keyEvent.nativeKeyEvent
+                    when (native.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
+                                keyPlaysJump(native.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                            }
+                            return@onKeyEvent true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            if (native.action == KeyEvent.ACTION_UP) viewModel.onEvent(PlayerEvent.OnToggleControls)
+                            return@onKeyEvent true
+                        }
+                    }
+                }
 
                 // RCTV (live channel, controls hidden): a short OK does what it always did (on its
                 // release); held, it goes back to the channel watched before. Remotes that repeat
@@ -2382,8 +2503,12 @@ fun PlayerScreen(
                             nowMs = dvrClock,
                             onScrub = dvrScrub,
                             onCommit = { dvrPreviewMs?.let(dvrPlayAt) },
-                            onGoLive = dvrGoLive,
-                            picture = dvrPicture
+                            onGoLive = {
+                                keyPlaysStop()
+                                dvrGoLive()
+                            },
+                            picture = dvrPicture,
+                            onExitKeyPlays = if (keyPlaysRun != null) keyPlaysStop else null
                         )
                     } else {
                         null
@@ -2498,9 +2623,69 @@ fun PlayerScreen(
                     .padding(end = 26.dp, bottom = 30.dp)
                     .zIndex(2.1f)
             )
+            // RCTV Key Plays (owner, 23 Dec 2026): the play catching up is on, top right.
+            val badgeRun = keyPlaysRun
+            val badgeGame = keyPlaysGame
+            if (badgeRun != null && badgeGame != null && !uiState.showControls) {
+                KeyPlaysBadge(
+                    run = badgeRun,
+                    game = badgeGame,
+                    scoresHidden = keyPlaysScoresHidden,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 26.dp, top = 24.dp)
+                        .zIndex(2.1f)
+                )
+            }
             // RCTV (owner, the DVR): a recorded channel opened mid-program.
             val promptProgram = dvrNowProgram
-            if (dvrPromptVisible && promptProgram != null && !uiState.showControls) {
+            // RCTV Key Plays (owner, 23 Dec 2026: "todo se cambia a ese panel"): a recorded game, in
+            // YouTube TV's panel: Join live, Resume from last watch (watched), Catch up through key
+            // plays (once they're known), Start from beginning.
+            val promptGame = dvrCloudNow?.takeIf { com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(it) }
+            val promptChannel = dvrChannel
+            if (dvrPromptVisible && promptProgram != null && !uiState.showControls && promptGame != null && promptChannel != null) {
+                val promptKeyPlays by androidx.compose.runtime.produceState<LiveGameKeyPlays?>(null, promptGame.id) {
+                    value = liveTvViewModel.cloudKeyPlays(promptChannel, System.currentTimeMillis())
+                }
+                val resumeAt = dvrResumeAtMs
+                val keyPlaysFrom = resumeAt ?: promptGame.recordedFromMs
+                val keyPlaysOffered = promptKeyPlays?.let { KeyPlaysRun.from(it.recordingId, it.moments, keyPlaysFrom) } != null
+                val promptOptions = com.nuvio.tv.data.dvr.DvrResume.options(
+                    live = true, resume = resumeAt != null, startOver = true, keyPlays = keyPlaysOffered
+                )
+                val promptGameInfo = remember(promptGame.id, promptKeyPlays, watchingGame?.id) {
+                    com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(promptGame, watchingGame, promptKeyPlays?.keyPlays)
+                }
+                // Nothing pressed for a while: live goes on (as the prompt it replaces); a press waits again.
+                var promptPressed by remember(promptGame.id) { mutableStateOf(0) }
+                LaunchedEffect(promptGame.id, promptPressed) {
+                    kotlinx.coroutines.delay(DVR_GAME_PROMPT_TIMEOUT_MS)
+                    dvrPromptVisible = false
+                    runCatching { containerFocusRequester.requestFocus() }
+                }
+                com.nuvio.tv.ui.screens.livetv.RecordedGameChoiceContent(
+                    game = promptGameInfo,
+                    options = promptOptions,
+                    onChoose = { option ->
+                        dvrPromptVisible = false
+                        runCatching { containerFocusRequester.requestFocus() }
+                        when (option) {
+                            com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> Unit
+                            com.nuvio.tv.data.dvr.BeginOption.RESUME -> resumeAt?.let(dvrPlayAt)
+                            com.nuvio.tv.data.dvr.BeginOption.KEY_PLAYS -> keyPlaysStart(promptChannel, keyPlaysFrom, false)
+                            com.nuvio.tv.data.dvr.BeginOption.START_OVER -> dvrPlayAt(promptProgram.startMs)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.2f),
+                    onKey = { event ->
+                        if (event.action == android.view.KeyEvent.ACTION_DOWN) promptPressed++
+                        false
+                    }
+                )
+            } else if (dvrPromptVisible && promptProgram != null && !uiState.showControls) {
                 LiveDvrStartPrompt(
                     programTitle = watchingGame?.let(LiveGameTitle::of)
                         ?: com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(promptProgram.title),

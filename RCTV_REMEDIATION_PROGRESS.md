@@ -1210,6 +1210,29 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   2. Juego que ya no está en vivo: el panel dice, en este orden, **"Watch Key Plays"**, **"Resume from
      last watch"** y **"Start from Beginning"** (sin "Join live" ni "Catch up to live"). "Resume" sale
      solo si ya lo había empezado a ver.
+- **Más decisiones (23 dic, 4:55–4:59 PM):** si ya lo estaba viendo: Resume from last watch, Catch up
+  with Key Plays y al final Start from beginning. La cajita dice cuál jugada está y cuántas hay ("11 of
+  38"). Juego terminado, al acabar la última jugada: para y vuelve a donde se abrió. Control: derecha =
+  próxima, izquierda = anterior, OK = controles con "Exit Key Plays". **"Todo se cambia a ese panel"**
+  (la foto 1 de YouTube TV) para los juegos grabados: Sports, Library, Home, la página del juego y el
+  player.
+- **Hecho (23 dic, tarde), escondido con `KeyPlaysFeature.ENABLED = false`** (el Beta de esta noche
+  sale sin esto; con el switch apagado todo queda como antes):
+  - `BeginOption.KEY_PLAYS` y su orden en `DvrResume.options` (prueba `keyPlaysInTheOwnersOrder`).
+  - `RecordedGamePanel.kt`: el panel de la foto (la liga, la tarjeta con los dos logos en sus colores
+    cortada en diagonal, día • canal, el nombre; a la derecha "How would you like to begin watching?"
+    con Join live / Resume / la llamita / Start from beginning). En Sports, Library, Home, la página del
+    juego y dentro del player (donde salía "Watch From Beginning / Watch Live").
+  - Catch up en el player: abre en la primera jugada (`LiveKeyPlaysHandoff` → `dvrOpenRoute`), sigue
+    jugada tras jugada, pide jugadas nuevas cada 30 s, al final en vivo (juego en vivo) o cierra el
+    player (juego terminado). Derecha/izquierda/OK como dijo el dueño; "Exit Key Plays" en los
+    controles; Go Live también sale de las jugadas.
+  - La cajita arriba a la derecha (básica: foto del jugador o logo, nombre, cuarto y reloj, "11 of 38
+    key plays"; con "Hide scores" sin marcador ni texto de ESPN). Se termina con el diseño del dueño.
+  - Grabador 1.11.1: el color de cada equipo en `keyplays.json` (para la tarjeta).
+  - Falta: lo que mande el dueño esta noche (la cajita), los puntitos en la barra, la Guía, y "Add to
+    library" del panel (no se puso: quitar un juego de Library podría parar su grabación; preguntar).
+  - Revisado solo con chequeo de sintaxis y las pruebas sueltas (no es un build de Android).
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 

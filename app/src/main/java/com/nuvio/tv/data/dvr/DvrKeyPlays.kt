@@ -79,7 +79,8 @@ data class DvrKeyPlays(
                         abbreviation = team.optString("abbr").take(8),
                         name = team.optString("name").take(80),
                         logoUrl = team.optString("logo").takeIf { it.startsWith("https://") },
-                        home = team.optBoolean("home", false)
+                        home = team.optBoolean("home", false),
+                        color = team.optString("color").takeIf { c -> c.length == 6 && c.all { it in HEX } }
                     )
                 }
             }
@@ -100,6 +101,7 @@ data class DvrKeyPlays(
 
         /** A play never runs longer than this (the recorder's longest is under a minute). */
         private const val MAX_PLAY_SEC = 180.0
+        private const val HEX = "0123456789abcdefABCDEF"
     }
 }
 
@@ -124,4 +126,21 @@ data class DvrKeyPlay(
 
 data class DvrKeyPlayAthlete(val id: String, val name: String, val photoUrl: String?)
 
-data class DvrKeyPlayTeam(val id: String, val abbreviation: String, val name: String, val logoUrl: String?, val home: Boolean)
+data class DvrKeyPlayTeam(
+    val id: String,
+    val abbreviation: String,
+    val name: String,
+    val logoUrl: String?,
+    val home: Boolean,
+    /** "e31837" (recorder 1.11.1 on), for the game's card. */
+    val color: String? = null
+)
+
+/**
+ * RCTV Key Plays (owner, 23 Dec 2026): shown in the app (the choice, the game's panel like YouTube
+ * TV's, the plays in the player). Off until it's done and the owner says so: the Beta of that night
+ * goes out without it.
+ */
+object KeyPlaysFeature {
+    const val ENABLED = false
+}

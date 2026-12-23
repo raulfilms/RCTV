@@ -5,7 +5,17 @@ package com.nuvio.tv.data.dvr
  * después te dice start from beginning. Si no está live y ya la estabas viendo, te dice resume from
  * last watch y abajo dice start from beginning"): the ways to begin watching, in the order offered.
  */
-enum class BeginOption { WATCH_LIVE, RESUME, START_OVER }
+enum class BeginOption {
+    WATCH_LIVE,
+    RESUME,
+    /**
+     * RCTV Key Plays (owner, 23 Dec 2026): a recorded game's key plays, one after another. On now:
+     * "Catch up to live through key plays" (from where this profile left it, "Catch up with Key
+     * Plays"), then live; over: "Watch Key Plays", all of them.
+     */
+    KEY_PLAYS,
+    START_OVER
+}
 
 /**
  * RCTV Cloud DVR: when "Resume from last watch" is offered, and the choices around it. A profile
@@ -46,11 +56,16 @@ object DvrResume {
 
     /**
      * The choices, in order. [live]: it's on now (Watch Live first); [resume]: this profile watched
-     * it; [startOver]: it can be played from its start (a recording, or the provider's catch-up).
+     * it; [startOver]: it can be played from its start (a recording, or the provider's catch-up);
+     * [keyPlays]: a recorded game with key plays (see [BeginOption.KEY_PLAYS]).
      */
-    fun options(live: Boolean, resume: Boolean, startOver: Boolean): List<BeginOption> = buildList {
+    fun options(live: Boolean, resume: Boolean, startOver: Boolean, keyPlays: Boolean = false): List<BeginOption> = buildList {
         if (live) add(BeginOption.WATCH_LIVE)
+        // RCTV Key Plays (owner, 23 Dec 2026): a game over: "Watch Key Plays" first; on now, after
+        // where this profile left it.
+        if (keyPlays && !live) add(BeginOption.KEY_PLAYS)
         if (resume) add(BeginOption.RESUME)
+        if (keyPlays && live) add(BeginOption.KEY_PLAYS)
         if (startOver || !live) add(BeginOption.START_OVER)
     }
 

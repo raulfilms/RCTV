@@ -39,7 +39,9 @@ suspend fun dvrOpenRoute(
         ?.let { com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, it.channels, it.allChannels) }
         ?: recordingChannel(recording)
     val url = playUrl(recording)?.takeIf { it.isNotBlank() } ?: return null
-    val from = (fromMs ?: recording.startMs).coerceAtLeast(recording.recordedFromMs)
+    // RCTV Key Plays (owner, 23 Dec 2026): "catch up through key plays" chosen: at that play.
+    val keyPlaysAt = LiveKeyPlaysHandoff.take(recording.id)
+    val from = (keyPlaysAt ?: fromMs ?: recording.startMs).coerceAtLeast(recording.recordedFromMs)
     val until = when {
         recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING -> Long.MAX_VALUE
         recording.durationSeconds > 0L -> recording.recordedFromMs + recording.durationSeconds * 1000L
@@ -53,7 +55,8 @@ suspend fun dvrOpenRoute(
             segmentStartMs = recording.recordedFromMs,
             segmentEndMs = until,
             cloud = true,
-            recordingId = recording.id
+            recordingId = recording.id,
+            keyPlays = keyPlaysAt != null
         ),
         recording
     )
@@ -82,3 +85,28 @@ suspend fun dvrPlayRoute(
     val fromMs = resumeMs?.let { recording.recordedFromMs + it }
     return dvrOpenRoute(recording, guide, fromMs, playUrl) ?: dvrOpenRoute(recording, guide, fromMs, playUrl)
 }
+
+/**
+ * RCTV Key Plays (owner, 23 Dec 2026): where [recording]'s key plays begin when chosen: from where
+ * this profile left it while the game is still on ("Catch up with Key Plays", [resumeMs] into it),
+ * else the game's first play ("Catch up to live through key plays", "Watch Key Plays"). Null: none
+ * to offer (none yet, or none after where it was left).
+ */
+fun keyPlaysBeginAt(
+    recording: DvrRecording,
+    keyPlays: com.nuvio.tv.data.dvr.DvrKeyPlays?,
+    live: Boolean,
+    resumeMs: Long?
+): Long? {
+    if (keyPlays == null || keyPlays.plays.isEmpty()) return null
+    val from = if (live && resumeMs != null) recording.recordedFromMs + resumeMs else recording.recordedFromMs
+    return KeyPlaysRun.startAt(keyPlays, recording.recordedFromMs, from)
+}
+
+/**
+ * RCTV Key Plays: a recorded game of a sport with key plays always asks how to begin (its key plays
+ * are a choice), also when it would otherwise just play from its start.
+ */
+fun asksForKeyPlays(recording: DvrRecording): Boolean =
+    com.nuvio.tv.data.dvr.KeyPlaysFeature.ENABLED && recording.playable && !recording.espnEventId.isNullOrBlank() &&
+        com.nuvio.tv.data.dvr.DvrKeyPlays.isSportWithKeyPlays(recording.espnLeague)

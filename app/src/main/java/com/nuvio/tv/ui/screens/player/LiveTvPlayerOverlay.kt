@@ -494,6 +494,15 @@ internal fun LiveTvPlayerOverlay(
                             }
                         }
                 }
+                // RCTV Key Plays (owner, 23 Dec 2026): catching up, OK opens these with a button to
+                // leave the plays (the game plays on from there).
+                dvr?.onExitKeyPlays?.let { exitKeyPlays ->
+                    DvrKeyPlaysExitButton(
+                        onClick = exitKeyPlays,
+                        modifier = Modifier.focusProperties { up = progressFocusRequester }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 // RCTV (owner, the DVR as YouTube TV): behind live, back to live in one press.
                 if (dvr != null && dvr.isBehind(atMs)) {
                     DvrGoLiveButton(

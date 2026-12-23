@@ -68,4 +68,21 @@ class DvrResumeTest {
         assertEquals(over, DvrResume.only(DvrResume.options(live = false, resume = false, startOver = true)))
         assertNull(DvrResume.only(DvrResume.options(live = false, resume = true, startOver = true)))
     }
+
+    @Test
+    fun keyPlaysInTheOwnersOrder() {
+        val live = BeginOption.WATCH_LIVE
+        val resume = BeginOption.RESUME
+        val plays = BeginOption.KEY_PLAYS
+        val over = BeginOption.START_OVER
+        // On now (owner's photo): Watch Live, Catch up to live through key plays, Start from beginning.
+        assertEquals(listOf(live, plays, over), DvrResume.options(live = true, resume = false, startOver = true, keyPlays = true))
+        // Watched before: Resume from last watch, Catch up with Key Plays, Start from beginning (last).
+        assertEquals(listOf(live, resume, plays, over), DvrResume.options(live = true, resume = true, startOver = true, keyPlays = true))
+        // Over: Watch Key Plays, Resume from last watch (watched), Start from Beginning.
+        assertEquals(listOf(plays, resume, over), DvrResume.options(live = false, resume = true, startOver = true, keyPlays = true))
+        assertEquals(listOf(plays, over), DvrResume.options(live = false, resume = false, startOver = true, keyPlays = true))
+        // Key plays are always a choice: something is asked.
+        assertNull(DvrResume.only(DvrResume.options(live = false, resume = false, startOver = true, keyPlays = true)))
+    }
 }

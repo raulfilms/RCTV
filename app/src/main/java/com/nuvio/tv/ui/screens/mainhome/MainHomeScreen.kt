@@ -256,7 +256,10 @@ fun MainHomeScreen(
         val resumeMs = dvr.resumeMs(recording)
         val channel = if (recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) viewModel.liveChannelOf(recording) else null
         val options = com.nuvio.tv.data.dvr.DvrResume.options(live = channel != null, resume = resumeMs != null, startOver = true)
-        if (com.nuvio.tv.data.dvr.DvrResume.only(options) == com.nuvio.tv.data.dvr.BeginOption.START_OVER) {
+        // RCTV Key Plays (owner, 23 Dec 2026): a recorded game always asks ("Watch Key Plays").
+        if (com.nuvio.tv.data.dvr.DvrResume.only(options) == com.nuvio.tv.data.dvr.BeginOption.START_OVER &&
+            !com.nuvio.tv.ui.screens.player.asksForKeyPlays(recording)
+        ) {
             playRecording(recording, null)
         } else {
             beginChoice = BeginChoice(channel, recording.startMs, recording, options, resumeMs, program = recordingProgram(recording))
@@ -277,6 +280,24 @@ fun MainHomeScreen(
     beginChoice?.let { choice ->
         // RCTV (owner, 17 Dec): in the Guide's details panel, its picture on top (the old panel
         // only when the show isn't known).
+        // RCTV Key Plays (owner, 23 Dec 2026): a recorded game's key plays, once they're known.
+        val choiceKeyPlays = com.nuvio.tv.ui.components.rememberDvrKeyPlays(choice.recording)
+        val choiceLive = com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE in choice.options
+        val keyPlaysAt = remember(choice, choiceKeyPlays) {
+            choice.recording?.let { rec ->
+                com.nuvio.tv.ui.screens.player.keyPlaysBeginAt(rec, choiceKeyPlays, live = choiceLive, resumeMs = choice.resumeMs)
+            }
+        }
+        val options = if (keyPlaysAt != null) {
+            com.nuvio.tv.data.dvr.DvrResume.options(
+                live = choiceLive,
+                resume = com.nuvio.tv.data.dvr.BeginOption.RESUME in choice.options,
+                startOver = true,
+                keyPlays = true
+            )
+        } else {
+            choice.options
+        }
         val onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit = { option ->
                 beginChoice = null
                 val recording = choice.recording
@@ -285,6 +306,10 @@ fun MainHomeScreen(
                         scope.launch { onPlayChannel(viewModel.playable(channel)) }
                     }
                     com.nuvio.tv.data.dvr.BeginOption.RESUME -> recording?.let { playRecording(it, choice.resumeMs) }
+                    com.nuvio.tv.data.dvr.BeginOption.KEY_PLAYS -> recording?.let { rec ->
+                        keyPlaysAt?.let { com.nuvio.tv.ui.screens.player.LiveKeyPlaysHandoff.request(rec.id, it) }
+                        playRecording(rec, null)
+                    }
                     com.nuvio.tv.data.dvr.BeginOption.START_OVER -> when {
                         // The account's recording: in the live TV player, from its start (RCTV, owner,
                         // 22 Dec: always that player, never the movies').
@@ -306,14 +331,28 @@ fun MainHomeScreen(
             startMs = choice.startMs,
             endMs = choice.startMs
         )
-        com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
-            channelName = choice.channel?.name ?: choice.recording?.channelName.orEmpty(),
-            channelLogo = choice.channel?.logoUrl ?: choice.recording?.channelLogo,
-            program = program,
-            options = choice.options,
-            onChoose = onChoose,
-            onDismiss = { beginChoice = null }
-        )
+        val gameRecording = choice.recording?.takeIf { com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(it) }
+        if (gameRecording != null) {
+            // RCTV Key Plays (owner, 23 Dec 2026: "todo se cambia a ese panel"): YouTube TV's panel.
+            val game = remember(gameRecording.id, choiceKeyPlays) {
+                com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(gameRecording, null, choiceKeyPlays)
+            }
+            com.nuvio.tv.ui.screens.livetv.RecordedGameChoicePanel(
+                game = game,
+                options = options,
+                onChoose = onChoose,
+                onDismiss = { beginChoice = null }
+            )
+        } else {
+            com.nuvio.tv.ui.screens.livetv.ShowChoicePanel(
+                channelName = choice.channel?.name ?: choice.recording?.channelName.orEmpty(),
+                channelLogo = choice.channel?.logoUrl ?: choice.recording?.channelLogo,
+                program = program,
+                options = options,
+                onChoose = onChoose,
+                onDismiss = { beginChoice = null }
+            )
+        }
     }
 
     /**

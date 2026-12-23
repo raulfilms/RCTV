@@ -106,6 +106,25 @@ class LiveKeyPlaysTest {
     }
 
     @Test
+    fun whereCatchingUpBeginsAndTheHandOff() {
+        val keyPlays = DvrKeyPlays.parse(answer, 1L)!!
+        // From the game's start: its first play; from where it was left: the next one after.
+        assertEquals(recordedFrom + 600_000L, KeyPlaysRun.startAt(keyPlays, recordedFrom, recordedFrom))
+        assertEquals(recordedFrom + 1_000_000L, KeyPlaysRun.startAt(keyPlays, recordedFrom, recordedFrom + 800_000L))
+        assertNull(KeyPlaysRun.startAt(keyPlays, recordedFrom, recordedFrom + 5_000_000L))
+        // Sent to a play: there once the player is at it (a little early counts).
+        val first = moments.first()
+        assertTrue(KeyPlaysRun.reached(first, first.startAtMs - 1_000L))
+        assertFalse(KeyPlaysRun.reached(first, first.startAtMs - 10_000L))
+        assertFalse(KeyPlaysRun.reached(first, first.endAtMs))
+        // Chosen outside the player: taken once, by that recording only.
+        LiveKeyPlaysHandoff.request("rec-1", 123L)
+        assertNull(LiveKeyPlaysHandoff.take("rec-2"))
+        assertEquals(123L, LiveKeyPlaysHandoff.take("rec-1"))
+        assertNull(LiveKeyPlaysHandoff.take("rec-1"))
+    }
+
+    @Test
     fun movedFarAheadByHandGoesOnFromThePlayThere() {
         val run = KeyPlaysRun.from("r", moments, recordedFrom)!!
         val step = run.step(recordedFrom + 1_005_000L)

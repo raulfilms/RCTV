@@ -103,7 +103,9 @@ data class LiveDvrStart(
     val segmentEndMs: Long,
     val cloud: Boolean = false,
     /** RCTV Skip Ads: the account's recording (its ad breaks), when [cloud]. */
-    val recordingId: String? = null
+    val recordingId: String? = null,
+    /** RCTV Key Plays (owner, 23 Dec 2026): it opens at a key play, to go on through them. */
+    val keyPlays: Boolean = false
 )
 
 data class LivePlayerMoreState(

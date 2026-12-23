@@ -104,7 +104,9 @@ internal class LiveDvrUi(
      * RCTV Cloud DVR (owner: "el thumbnail como el Seekr que tenemos en las películas"): while the
      * timeline is moved through the account's recording, the picture of that moment (null: none).
      */
-    val picture: androidx.compose.ui.graphics.ImageBitmap? = null
+    val picture: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** RCTV Key Plays (owner, 23 Dec 2026): catching up through key plays: leave them, playing on. */
+    val onExitKeyPlays: (() -> Unit)? = null
 ) {
     fun isBehind(atMs: Long): Boolean = atMs < nowMs - DVR_LIVE_EDGE_MS
 }

@@ -83,6 +83,19 @@ data class KeyPlaysRun(val recordingId: String, val moments: List<KeyPlayMoment>
             }
 
         /**
+         * Where catching up from the real time [fromMs] starts (the first play after it, from its
+         * start), for a recording whose first second is [recordedFromMs]; null: no play after it.
+         */
+        fun startAt(keyPlays: DvrKeyPlays, recordedFromMs: Long, fromMs: Long): Long? =
+            from("", moments(keyPlays, recordedFromMs), fromMs)?.current?.startAtMs
+
+        /** The player is at [current]'s moment (it got there after being sent: it may still be loading). */
+        fun reached(moment: KeyPlayMoment, positionMs: Long): Boolean =
+            positionMs >= moment.startAtMs - REACH_SLACK_MS && positionMs < moment.endAtMs
+
+        private const val REACH_SLACK_MS = 3_000L
+
+        /**
          * Catching up from the real time [fromMs] (where the person left the game, or its beginning):
          * the first play that ends after it. Null: no play after it.
          */
@@ -91,4 +104,33 @@ data class KeyPlaysRun(val recordingId: String, val moments: List<KeyPlayMoment>
             return if (at >= 0) KeyPlaysRun(recordingId, moments, at) else null
         }
     }
+}
+
+/**
+ * RCTV Key Plays: "catch up through key plays" chosen outside the player (Sports, Library, Home, the
+ * game's page): the recording opens at that play ([com.nuvio.tv.ui.screens.player.dvrOpenRoute]) and
+ * the player goes on through the plays. Taken once, by that recording, within a minute.
+ */
+object LiveKeyPlaysHandoff {
+    private class Pending(val recordingId: String, val startAtMs: Long, val atNanos: Long)
+
+    @Volatile private var pending: Pending? = null
+
+    fun request(recordingId: String, startAtMs: Long) {
+        pending = Pending(recordingId, startAtMs, System.nanoTime())
+    }
+
+    /** The play's real time [recordingId] opens on, when catching up was chosen for it (taken once). */
+    fun take(recordingId: String): Long? {
+        val chosen = pending ?: return null
+        if (System.nanoTime() - chosen.atNanos > MAX_AGE_NANOS) {
+            pending = null
+            return null
+        }
+        if (chosen.recordingId != recordingId) return null
+        pending = null
+        return chosen.startAtMs
+    }
+
+    private const val MAX_AGE_NANOS = 60_000_000_000L
 }

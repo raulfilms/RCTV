@@ -4812,6 +4812,14 @@
     <string name="begin_watching_join_live">Watch Live</string>
     <!-- RCTV (owner): where this profile left it (a recording, or a movie or episode). -->
     <string name="begin_watching_resume">Resume from last watch</string>
+    <!-- RCTV Key Plays (owner, 23 Dec 2026, like YouTube TV): a recorded game's panel and its plays. -->
+    <string name="game_begin_join_live">Join live</string>
+    <string name="keyplays_catch_up_to_live">Catch up to live through key plays</string>
+    <string name="keyplays_catch_up">Catch up with Key Plays</string>
+    <string name="keyplays_watch">Watch Key Plays</string>
+    <string name="keyplays_available_note">Key Plays is available when watching the game live or with DVR</string>
+    <string name="keyplays_count">%1$d of %2$d key plays</string>
+    <string name="keyplays_exit">Exit Key Plays</string>
     <!-- RCTV (owner): a Library game's reminder, 10, 5 and 2 minutes before it starts. -->
     <string name="game_reminder_watch">Watch</string>
     <string name="game_reminder_close">Close</string>
