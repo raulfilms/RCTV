@@ -161,6 +161,31 @@ class LiveTvPlayerViewModel @Inject constructor(
                 _nowMs.value = System.currentTimeMillis()
             }
         }
+        // RCTV (owner, 23 Dec: "no hay nada en Networks… como en Live TV"): a recording opened from the
+        // Library, Home's Continue Watching or Sports found the player without the Guide's channels
+        // (only Live TV, a channel played from Home, News and Sports give them): the player takes them
+        // from the Guide itself (loaded at start; if it isn't, now: an old one isn't read again while
+        // a video plays). Never over channels already given.
+        viewModelScope.launch {
+            // Only with the account's sources read (with none, the loader would show its sample guide).
+            val sources = liveTvDataStore.sources.value.filter { it.enabled }
+            if (sources.isNotEmpty()) guideLoader.ensureLoaded(sources)
+        }
+        viewModelScope.launch {
+            guideLoader.guide.collect { loaded ->
+                val ready = loaded?.takeIf { !it.isPreview && it.channels.isNotEmpty() } ?: return@collect
+                val shown = session.guide.value
+                if (shown.channels.isEmpty() || shown.isPreview) {
+                    session.publish(
+                        LiveTvPlayerSession.Guide(
+                            channels = ready.channels,
+                            epgByChannel = ready.epgByChannel,
+                            customChannelIds = liveTvDataStore.customChannelIds.value
+                        )
+                    )
+                }
+            }
+        }
     }
 
     /** The channel playing: the player's title is its name, its logo the channel's. */

@@ -6,29 +6,18 @@ import com.nuvio.tv.data.repository.SkipInterval
 /**
  * RCTV Skip Ads (owner: "cada cosa grabada… una función que se llama Skip Ads… automático o
  * manual… solamente cuando está grabado ya completo"): a finished recording's ad breaks as the
- * player's skip times. They show the player's Skip button ("Skip Ad") while each break plays; in
+ * player's skip times. They show the player's Skip button ("Skip Ad") while each break plays, and it
+ * stays on until the break ends (23 Dec: "no se desaparece de la pantalla"), only full screen; in
  * Automatic, a break is skipped by itself as it starts, and "Ad skipped · Go back" shows for
  * [GO_BACK_SEC] from where it landed (in case it took a piece of the show).
  */
 internal object SkipAdsRules {
     const val TYPE_AD = "ad"
     const val TYPE_GO_BACK = "ad-back"
-    /**
-     * RCTV (owner, 22 Dec: "que el botón de Skip Ad siempre se quede prendido ahí… para yo darle Skip
-     * Ad cuando sea"): the button between the found breaks too, all through a recording.
-     */
-    const val TYPE_AD_ANYTIME = "ad-anytime"
     const val PROVIDER = "rctv-dvr"
     const val GO_BACK_SEC = 8.0
     /** Two breaks with less than this of the show between them are one (a promo, a missed spot). */
     const val JOIN_GAP_SEC = 75.0
-    /** Skip Ad outside a found break: to the next break's end when it starts this soon... */
-    const val NEXT_BREAK_WITHIN_SEC = 90.0
-    /** ...else this far ahead (one ad; pressed again, the next one). */
-    const val ANYTIME_STEP_SEC = 30.0
-
-    /** The always-on Skip Ad (one object: the button isn't redrawn as the recording plays). */
-    val ANYTIME = SkipInterval(startTime = 0.0, endTime = 0.0, type = TYPE_AD_ANYTIME, provider = PROVIDER)
 
     /** The breaks as skip times, those with less than [JOIN_GAP_SEC] of the show between them joined. */
     fun intervals(breaks: List<DvrAdBreak>): List<SkipInterval> {
@@ -44,19 +33,12 @@ internal object SkipAdsRules {
         return joined
     }
 
-    fun isAnytime(interval: SkipInterval): Boolean = interval.type == TYPE_AD_ANYTIME
-
     /**
-     * Where the always-on Skip Ad lands from [positionSec]: a found break's end when inside one or
-     * when one starts within [NEXT_BREAK_WITHIN_SEC]; else [ANYTIME_STEP_SEC] ahead.
+     * RCTV Skip Ads (owner, 23 Dec: "cuando yo pongo esas cosas, esto se desaparece"): Skip Ad (and
+     * "Ad skipped · Go back") never shows with the player's controls on screen; full screen only.
      */
-    fun anytimeTarget(positionSec: Double, ads: List<SkipInterval>): Double {
-        val breaks = ads.filter { isAd(it) }.sortedBy { it.startTime }
-        breaks.firstOrNull { positionSec >= it.startTime && positionSec < it.endTime }?.let { return it.endTime }
-        breaks.firstOrNull { it.startTime > positionSec && it.startTime - positionSec <= NEXT_BREAK_WITHIN_SEC }
-            ?.let { return it.endTime }
-        return positionSec + ANYTIME_STEP_SEC
-    }
+    fun hiddenWithControls(interval: SkipInterval?, controlsVisible: Boolean): Boolean =
+        controlsVisible && interval?.provider == PROVIDER
 
     /** The player's skip times for a recording: its breaks, then the go-back chip (an ad over it comes first). */
     fun withGoBack(breaks: List<DvrAdBreak>, goBack: SkipInterval?): List<SkipInterval> =

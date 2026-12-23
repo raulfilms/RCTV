@@ -58,16 +58,6 @@ internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boole
     // RCTV Skip Ads: "Ad skipped · Go back" goes back to the break it skipped.
     if (SkipAdsRules.isGoBack(interval)) return goBackToSkippedAd()
     val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
-    // RCTV Skip Ads (owner, 22 Dec): the always-on Skip Ad: past the break it's in (or about to
-    // start), else one ad ahead.
-    if (SkipAdsRules.isAnytime(interval)) {
-        val nowSec = (currentPlaybackPositionMs() ?: 0L) / 1000.0
-        val toMs = (SkipAdsRules.anytimeTarget(nowSec, skipIntervals) * 1000).toLong().coerceAtMost(duration)
-        seekPlaybackTo(toMs, SeekParameters.EXACT, exactOnMpv = true)
-        scheduleProgressSyncAfterSeek()
-        _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
-        return true
-    }
     val postCredits = interval.followingPostCreditsScene(skipIntervals, currentPlaybackDurationMs())
     val targetTime = postCredits?.startTime ?: interval.endTime
     // RCTV (owner: "que no corte nunca el programa"): an intro or a recap lands exactly where its

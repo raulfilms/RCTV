@@ -50,6 +50,29 @@ class SkipAdsRulesTest {
     }
 
     @Test
+    fun skipAdOnlyWhileABreakPlays() {
+        // RCTV (owner, 23 Dec: "solamente cuando está el anuncio… sigue normal el programa sin el botón").
+        val times = SkipAdsRules.intervals(breaks)
+        assertEquals(null, skipIntervalShownAt(times, 60_000L))
+        assertEquals(times[0], skipIntervalShownAt(times, 200_000L))
+        assertEquals(null, skipIntervalShownAt(times, 400_000L))
+        assertEquals(times[1], skipIntervalShownAt(times, 500_000L))
+        assertEquals(null, skipIntervalShownAt(times, 600_000L))
+        assertEquals(null, skipIntervalShownAt(SkipAdsRules.intervals(emptyList()), 60_000L))
+    }
+
+    @Test
+    fun skipAdNeverWithTheControlsOnScreen() {
+        // RCTV (owner, 23 Dec: "cuando yo pongo esas cosas, esto se desaparece").
+        val ad = SkipAdsRules.intervals(breaks)[0]
+        assertTrue(SkipAdsRules.hiddenWithControls(ad, controlsVisible = true))
+        assertFalse(SkipAdsRules.hiddenWithControls(ad, controlsVisible = false))
+        assertTrue(SkipAdsRules.hiddenWithControls(SkipAdsRules.goBackAfter(ad), controlsVisible = true))
+        // A movie's Skip Intro is left as it was.
+        assertFalse(SkipAdsRules.hiddenWithControls(SkipInterval(10.0, 70.0, "intro", "introdb"), controlsVisible = true))
+    }
+
+    @Test
     fun adTimesAreLeftAsTheyAreForThisFile() {
         val times = SkipAdsRules.intervals(breaks)
         assertEquals(times, skipIntervalsForThisFile(times, null))

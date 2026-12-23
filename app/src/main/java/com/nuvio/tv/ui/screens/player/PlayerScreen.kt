@@ -2091,7 +2091,10 @@ fun PlayerScreen(
             subtitleOverlayVisible = uiState.showSubtitleOverlay,
         )
         SkipIntroButton(
-            interval = if (uiState.showPauseOverlay || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible) {
+            interval = if (uiState.showPauseOverlay || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible ||
+                // RCTV Skip Ads (owner, 23 Dec): Skip Ad only full screen, never with the controls.
+                SkipAdsRules.hiddenWithControls(uiState.activeSkipInterval, uiState.showControls)
+            ) {
                 null
             } else {
                 uiState.activeSkipInterval

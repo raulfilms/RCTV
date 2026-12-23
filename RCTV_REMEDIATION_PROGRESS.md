@@ -1037,6 +1037,40 @@ El plan gratis de Supabase da 500,000 llamadas a funciones al mes; se estaban us
 - Orden para instalar: primero las dos funciones del servidor (las publica Claude), después el
   grabador 1.10.5 en el VPS, y la app en la Beta.
 
+### Skip Ad solo en los anuncios y Networks con canales en las grabaciones (23 dic 2026)
+
+Lo que el dueño vio con el Beta 1.19.2 (fotos de Jesse Watters Primetime y America's Newsroom):
+- Skip Ad se quedaba en pantalla todo el programa. Regla del dueño: "solamente cuando está el
+  anuncio… no se desaparece… y sigue normal el programa sin el botón". Se quitó el Skip Ad de siempre
+  (el del 22 dic): sale solo mientras pasa un corte de anuncios encontrado, se queda todo el corte (no
+  se va como Skip Intro) y al terminar el corte se va. Los pedazos de un mismo corte siguen siendo uno.
+- Con los controles del reproductor en pantalla (Networks, Episodes…) Skip Ad no sale: "cuando yo pongo
+  esas cosas, esto se desaparece". Solo a pantalla completa (`SkipAdsRules.hiddenWithControls`).
+  Skip Intro de películas y series no cambia.
+- Networks salía vacío al ver una grabación abierta desde Library, Continue Watching de Home o Sports
+  (solo Live TV, un canal de Home, News y Sports le daban los canales al reproductor). Ahora el
+  reproductor los toma él mismo del Guide cuando no tiene (`LiveTvPlayerViewModel`), nunca encima de
+  los que ya tiene; si el Guide no está cargado lo carga (sin leer otra vez uno viejo mientras algo se ve).
+- Prueba: `SkipAdsRulesTest` (6, dos nuevas). Sin probar todavía en la TV.
+
+### Decisiones del dueño: time-shift y Key Plays (23 dic 2026)
+
+- Se hacen juntos: una sola actualización del grabador para los dos; en la app primero time-shift y
+  después Key Plays.
+- Time-shift: se puede retroceder hasta **2 horas**. **Una sola conexión**: la TV ve el canal a
+  través del VPS (unos segundos más en empezar y unos segundos detrás), nunca 2 conexiones por TV.
+  Si las conexiones del VPS están todas grabando, **ganan las grabaciones**: ese canal se ve en vivo
+  normal, sin retroceder, hasta que haya una libre.
+- Key Plays: el marcador y quién anotó siguen el switch de esconder marcadores de Sports; modo
+  **"Ver solo las jugadas"**; **puntitos en la barra** (sin decir qué pasó si el perfil esconde
+  marcadores); NBA: lo grande (triples y clavadas que cambian el líder, rachas, final de cada
+  cuarto y los últimos 2 minutos).
+- Cómo llega el video del time-shift: directo del VPS por HTTPS (OVH VPS-4: tráfico ilimitado, 3 Gbps),
+  no por R2 ni Supabase: sin costo y sin llamadas de Supabase mientras se ve.
+- En pausa (23 dic, el dueño: "lo hacemos mañana"): lo del grabador está en la rama local
+  `timeshift-wip` de rctv-control (servidor, ganan las grabaciones, clock.json; falta el caso del
+  clock después de reiniciar el VPS, la website y la app).
+
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
 Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,
