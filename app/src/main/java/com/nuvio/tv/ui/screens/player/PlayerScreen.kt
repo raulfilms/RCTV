@@ -460,6 +460,35 @@ fun PlayerScreen(
     val dvrCloudNow = remember(playingLiveChannel?.id, liveGuide, liveMinute, cloudRecordings) {
         playingLiveChannel?.let { liveTvViewModel.cloudRecordingAt(it, System.currentTimeMillis()) }
     }
+    // RCTV (owner, 23 Dec 2026: "le doy a tu library… y automáticamente en el player donde yo estoy
+    // viendo el juego… puedo ir para atrás… que salga un aviso pequeño, recording, you can go back now"):
+    // what was added to the Library from this TV (here or anywhere) is recording and this channel can
+    // go back in it: said once, bottom right, full screen only (it waits while the controls are open).
+    val cloudStartedNow by liveTvViewModel.cloudStartedNow.collectAsState()
+    var recordingNoticeFor by remember { mutableStateOf<String?>(null) }
+    var recordingNoticeVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(dvrCloudNow?.id, cloudStartedNow) {
+        val id = dvrCloudNow?.id ?: return@LaunchedEffect
+        if (liveTvViewModel.takeRecordingStarted(id)) recordingNoticeFor = playingLiveChannel?.id
+    }
+    LaunchedEffect(recordingNoticeFor, playingLiveChannel?.id, uiState.showControls) {
+        val forChannel = recordingNoticeFor
+        val onChannel = playingLiveChannel?.id
+        if (forChannel == null || uiState.showControls || onChannel == null) {
+            recordingNoticeVisible = false
+            return@LaunchedEffect
+        }
+        if (forChannel != onChannel) {
+            // Another channel now: not said there.
+            recordingNoticeVisible = false
+            recordingNoticeFor = null
+            return@LaunchedEffect
+        }
+        recordingNoticeVisible = true
+        kotlinx.coroutines.delay(RECORDING_NOTICE_MS)
+        recordingNoticeVisible = false
+        recordingNoticeFor = null
+    }
     val dvrChannel = playingLiveChannel?.takeIf {
         // RCTV (owner, 22 Dec): the account's recording playing has its whole control (back, forward,
         // pause, start over) also while the Guide loads: it doesn't need the Guide.
@@ -2455,6 +2484,13 @@ fun PlayerScreen(
             LaunchedEffect(liveVodOffered, uiState.showControls) {
                 if (!liveVodOffered || uiState.showControls) liveVodPromptVisible = false
             }
+            LiveRecordingNotice(
+                visible = recordingNoticeVisible,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 26.dp, bottom = 30.dp)
+                    .zIndex(2.1f)
+            )
             // RCTV (owner, the DVR): a recorded channel opened mid-program.
             val promptProgram = dvrNowProgram
             if (dvrPromptVisible && promptProgram != null && !uiState.showControls) {

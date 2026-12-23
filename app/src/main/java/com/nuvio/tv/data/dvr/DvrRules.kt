@@ -319,6 +319,10 @@ object DvrRules {
      * Recording it makes sense: its times are right, it has a channel or teams, and it hasn't ended
      * (a series' airing that ended still asks for its next ones).
      */
+    /** RCTV (owner, 23 Dec 2026): it's on now (or in the recorder's 5 early minutes). */
+    fun onNow(info: DvrEventInfo, nowMs: Long): Boolean =
+        nowMs >= info.startMs - PRE_ROLL_MS && nowMs < info.endMs
+
     fun recordable(info: DvrEventInfo, nowMs: Long): Boolean =
         info.title.isNotBlank() &&
             info.endMs > info.startMs &&

@@ -223,4 +223,16 @@ class DvrRulesTest {
         assertEquals(null, list[1].ruleId)
         assertEquals(null, list[1].ruleImage)
     }
+
+    @Test
+    fun onNowCountsTheRecordersEarlyMinutesNotTheEnd() {
+        // RCTV (owner, 23 Dec 2026): what's on now is watched for until it can be gone back in.
+        val show = DvrEventInfo(eventKey = "guide:c1:1", kind = "news", title = "Evening News", channelName = "ABC",
+            startMs = 10_000_000L, endMs = 13_600_000L)
+        assertTrue(DvrRules.onNow(show, 10_000_000L))
+        assertTrue(DvrRules.onNow(show, 13_599_999L))
+        assertTrue(DvrRules.onNow(show, 10_000_000L - DvrRules.PRE_ROLL_MS))
+        assertFalse(DvrRules.onNow(show, 10_000_000L - DvrRules.PRE_ROLL_MS - 1L))
+        assertFalse(DvrRules.onNow(show, 13_600_000L))
+    }
 }

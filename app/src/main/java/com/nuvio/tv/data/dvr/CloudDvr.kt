@@ -83,7 +83,7 @@ class CloudDvr @Inject constructor(
     private val guideDetails = ConcurrentHashMap<String, DvrEventInfo>()
 
     private val refreshing = Mutex()
-    private var lastRefreshMs = 0L
+    @Volatile private var lastRefreshMs = 0L
 
     init {
         scope.launch {
@@ -465,11 +465,95 @@ class CloudDvr @Inject constructor(
             .put("action", "add")
             .put("slot", profileId.coerceIn(1, ProfileManager.MAX_PROFILES))
             .put("recording", DvrRules.requestJson(asked))
+        val askedAt = System.currentTimeMillis()
         val (status, _) = access.dvr(body) ?: return
         when (status) {
-            200 -> refresh(force = true)
+            200 -> {
+                refresh(force = true)
+                // RCTV (owner, 23 Dec 2026): on now: watched for until it can be gone back in.
+                if (DvrRules.onNow(asked, System.currentTimeMillis())) waitUntilPlayable(asked.eventKey, askedAt)
+            }
             403 -> setEnabled(false) // this account doesn't record
         }
+    }
+
+    // ------------------------------------------------------------------ Recording right away
+
+    // RCTV (owner, 23 Dec 2026: "le doy a tu library… se graba inmediatamente… y automáticamente en el
+    // player donde yo estoy viendo el juego, ¡boom! Ya, puedo ir para atrás", as YouTube TV): what this
+    // TV asked to record while it was on is asked about every [FAST_CHECK_EVERY_MS] (not every 3
+    // minutes) until it can be watched, for at most [FAST_CHECK_FOR_MS]. The live player then goes back
+    // and forward in it by itself (it follows [recordings]) and says so once ([startedHere]).
+
+    /** Library id → when it was asked for (a show not recorded, a repeat, is let go once the list says so). */
+    private val waiting = ConcurrentHashMap<String, Long>()
+    private val waitLock = Any()
+    private var waitJob: kotlinx.coroutines.Job? = null
+
+    /** Recordings this TV asked for while on that can be watched now, not said on screen yet: id → its end. */
+    private val startedHere = ConcurrentHashMap<String, Long>()
+    private val _startedNow = MutableStateFlow<Set<String>>(emptySet())
+
+    /** RCTV (owner, 23 Dec 2026): the recordings (ids) asked for from this TV that just became watchable. */
+    val startedNow: StateFlow<Set<String>> = _startedNow.asStateFlow()
+
+    /**
+     * RCTV (owner, 23 Dec 2026: "que salga un aviso pequeño, recording, you can go back now"): true
+     * once for [recordingId] when this TV asked for it while it was on and it can now be watched.
+     */
+    fun takeStartedNotice(recordingId: String): Boolean {
+        val now = System.currentTimeMillis()
+        startedHere.entries.removeIf { it.value < now }
+        val taken = startedHere.remove(recordingId) != null
+        _startedNow.value = startedHere.keys.toSet()
+        return taken
+    }
+
+    private fun waitUntilPlayable(eventKey: String, askedAtMs: Long) {
+        synchronized(waitLock) {
+            waiting[eventKey] = askedAtMs
+            if (waitJob != null) return
+            waitJob = scope.launch {
+                var first = true
+                while (true) {
+                    if (!first) {
+                        delay(FAST_CHECK_EVERY_MS)
+                        runCatching { refresh(force = true) }
+                    }
+                    first = false
+                    checkWaiting(System.currentTimeMillis())
+                    synchronized(waitLock) {
+                        if (waiting.isEmpty()) {
+                            waitJob = null
+                            return@launch
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun checkWaiting(nowMs: Long) {
+        val list = _recordings.value
+        val listedSince = lastRefreshMs
+        var started = false
+        waiting.entries.removeIf { entry ->
+            val askedAt = entry.value
+            val recording = list.firstOrNull { it.eventKey == entry.key }
+            when {
+                // Not in the list since it was asked for: it isn't recorded (a repeat), or it failed.
+                recording == null -> listedSince >= askedAt || nowMs - askedAt > FAST_CHECK_FOR_MS
+                recording.status == DvrStatus.FAILED -> true
+                recording.playable -> {
+                    startedHere[recording.id] = maxOf(recording.endMs, nowMs + FAST_CHECK_FOR_MS)
+                    started = true
+                    android.util.Log.i(TAG, "DVR_STARTED: can be gone back in ${(nowMs - askedAt) / 1000}s after asking")
+                    true
+                }
+                else -> nowMs - askedAt > FAST_CHECK_FOR_MS
+            }
+        }
+        if (started) _startedNow.value = startedHere.keys.toSet()
     }
 
     /** A game added from its page or Sports: its details (kept by the screen that added it). */
@@ -612,6 +696,10 @@ class CloudDvr @Inject constructor(
         private const val DAY_MS = 24L * 60 * 60 * 1000
         private const val TAG = "CloudDvr"
         private const val MIN_REFRESH_MS = 15_000L
+        /** RCTV (owner, 23 Dec 2026): what was just asked for while on: asked about this often… */
+        private const val FAST_CHECK_EVERY_MS = 15_000L
+        /** …for at most this long (the recorder starts within a minute). */
+        private const val FAST_CHECK_FOR_MS = 4L * 60 * 1000
         private const val PRIORITY_TRIES = 8
         private const val PRIORITY_RETRY_MS = 1_500L
         /** Where recordings were left: sent this long after a change (the player saves often). */

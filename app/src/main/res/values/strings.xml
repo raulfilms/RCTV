@@ -4220,6 +4220,8 @@
     <string name="player_live_go_live">Go Live</string>
     <string name="player_live_dvr_started">Started %1$d min ago</string>
     <string name="player_live_dvr_unavailable">This part can\'t be played right now</string>
+    <string name="player_live_recording_notice_title">RECORDING</string>
+    <string name="player_live_recording_notice_body">You can go back now</string>
     <string name="now_playing_live">LIVE</string>
     <string name="now_playing_playing">Playing</string>
     <string name="player_live_season">Season %1$d</string>

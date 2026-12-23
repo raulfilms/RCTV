@@ -40,8 +40,20 @@ data class LivePlayerProgramState(
      * RCTV: TMDB couldn't be asked (the network, TMDB busy), even after asking again: nothing is
      * said about it (never "Not on TMDB" for a show that is).
      */
-    val lookupFailed: Boolean = false
-)
+    val lookupFailed: Boolean = false,
+    /**
+     * RCTV (owner, 23 Dec 2026: "estoy viendo un juego, y le doy a tu library… se graba
+     * automáticamente"): it's a game: added as the game (as from the Guide) and recorded from its channel.
+     */
+    val isGame: Boolean = false
+) {
+    /**
+     * RCTV (owner, 23 Dec 2026): "Add to Library" is offered: a game, TMDB's movie or series, or the
+     * program itself when TMDB doesn't have it (as the Guide adds it: news, a special).
+     */
+    val canAdd: Boolean
+        get() = program != null && (isGame || match != null || (!isLoading && !lookupFailed))
+}
 
 /** The Episodes tab: the series airing now, its seasons and the chosen season's episodes. */
 data class LivePlayerEpisodesState(
@@ -259,7 +271,8 @@ class LiveTvPlayerViewModel @Inject constructor(
             _program.value = LivePlayerProgramState()
             return
         }
-        _program.value = LivePlayerProgramState(program = program, isLoading = true)
+        val isGame = !looksLikeMovie(program) && com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.looksLikeGame(program)
+        _program.value = LivePlayerProgramState(program = program, isLoading = true, isGame = isGame)
         programJob = viewModelScope.launch {
             // RCTV (owner: "Chicago Med" said "Not on TMDB"): TMDB not answering isn't "not on
             // TMDB": asked again a few times (a moment, then a little longer), still "Looking up".
@@ -278,7 +291,8 @@ class LiveTvPlayerViewModel @Inject constructor(
                 if (!failed) break
             }
             _program.update { it.copy(isLoading = false, match = match, lookupFailed = failed) }
-            if (match != null) {
+            // A game is added as the game: TMDB's title it may be taken for isn't what's added.
+            if (match != null && !isGame) {
                 liveProgramLibrary.isInLibrary(match).collect { inLibrary ->
                     _program.update { it.copy(inLibrary = inLibrary) }
                 }
@@ -744,42 +758,97 @@ class LiveTvPlayerViewModel @Inject constructor(
     /**
      * "Add to Library": the program's movie, or its whole series. RCTV (owner: "Jimmy Fallon es un
      * TV show… NCIS es una serie"): a TV show (news, a talk or game show) on [channel] is recorded
-     * every time it airs for the first time instead, as from the Guide.
+     * every time it airs for the first time instead, as from the Guide. RCTV (owner, 23 Dec 2026: "le
+     * doy a tu library el juego, rápidamente se graba"): a game is added as the game and recorded from
+     * [channel]; a program TMDB doesn't have, as the program itself (as from the Guide). What's on now
+     * starts recording at once, and this same player goes back in it as soon as it can (CloudDvr).
+     * Movies and series: added, not recorded, as always.
      */
     fun addToLibrary(channel: LiveTvChannel? = null) {
         val state = _program.value
-        val match = state.match ?: return
         if (state.isAdding || state.inLibrary) return
         val program = state.program
-        if (channel != null && program != null && cloudDvr.enabled.value && !match.isMovie &&
-            com.nuvio.tv.data.dvr.DvrRules.isTvShow(program.title, program.categories + listOfNotNull(program.category), match.genres)
-        ) {
+        val match = state.match
+        if (channel != null && program != null && state.isGame) {
             _program.update { it.copy(isAdding = true) }
             viewModelScope.launch {
-                val name = com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(program.title).ifBlank { program.title }
-                val message = when (liveEventLibrary.addProgram(channel, program)) {
-                    com.nuvio.tv.ui.screens.livetv.LiveEventResult.ADDED -> appContext.getString(R.string.livetv_library_added, name)
-                    com.nuvio.tv.ui.screens.livetv.LiveEventResult.ALREADY_IN_LIBRARY -> appContext.getString(R.string.livetv_library_already, name)
-                    com.nuvio.tv.ui.screens.livetv.LiveEventResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
+                val game = try {
+                    liveEventLibrary.findGame(program, channel.name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
                 }
-                com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                when {
+                    game != null -> {
+                        val name = game.name.ifBlank { "${game.awayTeamName} vs ${game.homeTeamName}" }
+                        sayEvent(liveEventLibrary.addGame(game, channel, program), name)
+                    }
+                    // ESPN doesn't have it: the program, recorded as the game it is (as from the Guide).
+                    cloudDvr.enabled.value || match == null -> addProgramEvent(channel, program)
+                    else -> match?.let { sayTitle(it) }
+                }
                 _program.update { it.copy(isAdding = false) }
             }
             return
         }
+        // Not on TMDB (news, a special): the program itself. A TV show (news, a talk or game show): recorded.
+        val notOnTmdb = match == null && state.canAdd
+        val tvShow = program != null && match != null && !match.isMovie && cloudDvr.enabled.value &&
+            com.nuvio.tv.data.dvr.DvrRules.isTvShow(program.title, program.categories + listOfNotNull(program.category), match.genres)
+        if (channel != null && program != null && (notOnTmdb || tvShow)) {
+            _program.update { it.copy(isAdding = true) }
+            viewModelScope.launch {
+                addProgramEvent(channel, program)
+                _program.update { it.copy(isAdding = false) }
+            }
+            return
+        }
+        if (match == null) return
         _program.update { it.copy(isAdding = true) }
         viewModelScope.launch {
-            val message = when (liveProgramLibrary.addTitle(match)) {
-                LiveLibraryResult.ADDED, LiveLibraryResult.ADDED_SERIES_INSTEAD ->
-                    appContext.getString(R.string.livetv_library_added, match.name)
-                LiveLibraryResult.ALREADY_IN_LIBRARY -> appContext.getString(R.string.livetv_library_already, match.name)
-                LiveLibraryResult.NOT_FOUND -> appContext.getString(R.string.livetv_library_not_found, match.name)
-                LiveLibraryResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
-            }
-            com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            sayTitle(match)
             _program.update { it.copy(isAdding = false) }
         }
     }
+
+    /** The guide program itself saved to the Library's Events (recorded when the account records). */
+    private suspend fun addProgramEvent(channel: LiveTvChannel, program: EpgProgram) {
+        val name = com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(program.title).ifBlank { program.title }
+        sayEvent(liveEventLibrary.addProgram(channel, program), name)
+    }
+
+    private fun sayEvent(result: com.nuvio.tv.ui.screens.livetv.LiveEventResult, name: String) {
+        val message = when (result) {
+            com.nuvio.tv.ui.screens.livetv.LiveEventResult.ADDED -> appContext.getString(R.string.livetv_library_added, name)
+            com.nuvio.tv.ui.screens.livetv.LiveEventResult.ALREADY_IN_LIBRARY -> appContext.getString(R.string.livetv_library_already, name)
+            com.nuvio.tv.ui.screens.livetv.LiveEventResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
+        }
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** TMDB's movie or series saved to the library (not recorded). */
+    private suspend fun sayTitle(match: LiveProgramMatch) {
+        val message = when (liveProgramLibrary.addTitle(match)) {
+            LiveLibraryResult.ADDED, LiveLibraryResult.ADDED_SERIES_INSTEAD ->
+                appContext.getString(R.string.livetv_library_added, match.name)
+            LiveLibraryResult.ALREADY_IN_LIBRARY -> appContext.getString(R.string.livetv_library_already, match.name)
+            LiveLibraryResult.NOT_FOUND -> appContext.getString(R.string.livetv_library_not_found, match.name)
+            LiveLibraryResult.FAILED -> appContext.getString(R.string.livetv_library_failed)
+        }
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** The guide calls it a movie or film (never taken for a game). */
+    private fun looksLikeMovie(program: EpgProgram): Boolean =
+        (program.categories + listOfNotNull(program.category))
+            .any { val word = it.lowercase(java.util.Locale.ROOT); "movie" in word || "film" in word }
+
+    /** RCTV (owner, 23 Dec 2026): recordings asked for from this TV that just became watchable. */
+    val cloudStartedNow: StateFlow<Set<String>> = cloudDvr.startedNow
+
+    /** RCTV (owner, 23 Dec 2026): true once when [recordingId] was asked for here and can be gone back in now. */
+    fun takeRecordingStarted(recordingId: String): Boolean = cloudDvr.takeStartedNotice(recordingId)
 
     private val _vod = MutableStateFlow<com.nuvio.tv.data.livetv.LiveVodState?>(null)
 

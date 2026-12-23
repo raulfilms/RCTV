@@ -1069,6 +1069,35 @@ inglés (incluidos de BluRay, como sus fuentes). Desde aquí no se ve qué hizo 
 - Lo que se sospecha (sin confirmar): en la Mi Box la sincronización solo oye el sonido que el
   reproductor decodifica; con audio Dolby/DD+ que pasa directo a la TV no hay nada que oír.
 
+### Add to Library en el reproductor: graba enseguida y se puede ir para atrás (23 dic 2026)
+
+El dueño: "le doy a tu library el juego, rápidamente se graba automáticamente. Y automáticamente en el
+player donde yo estoy viendo el juego, ¡boom! Ya, puedo ir para atrás… No tenga que salir del player…
+Como YouTube TV". Y: "nunca se graban repeticiones"; series y películas como están; un aviso pequeño
+abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
+
+- Lo que se pide grabar mientras está en el aire (desde el reproductor o desde cualquier pantalla de
+  esta TV) se pregunta cada 15 segundos, no cada 3 minutos, hasta que ya se puede ver (máximo 4
+  minutos; `CloudDvr.waitUntilPlayable`). El reproductor ya iba para atrás solo cuando la lista dice
+  que lo de ahora se está grabando: ahora se entera en cuanto el grabador empieza (unos 30 a 45
+  segundos), sin salir ni abrir otro reproductor.
+- El aviso "RECORDING / You can go back now" (`LiveRecordingNotice`): una vez por grabación pedida en
+  esta TV, abajo a la derecha, 6 segundos, solo a pantalla completa (si los controles están abiertos,
+  espera a que se cierren). También si se pidió desde la Guía y después se vuelve a ese canal.
+- El ⊕ del reproductor ahora también para **juegos**: se añade el juego (ESPN), igual que desde la
+  Guía, y se graba de ese canal; si ESPN no lo tiene, el programa como juego. Y para lo que TMDB no
+  tiene (noticias locales, especiales): el programa, como en la Guía (antes decía "Not on TMDB" sin
+  botón). Películas y series: se añaden sin grabarse, como siempre.
+- Ir para atrás llega hasta donde empezó la grabación (unos segundos después de darle), no al principio
+  del show; los canales con catch-up del proveedor siguen yendo hasta el principio como antes.
+- Repeticiones: se le había dicho al dueño que el ⊕ nunca graba repeticiones, pero el servidor sí
+  grababa el programa escogido aunque fuera repetición (la regla solo era para los próximos). Ahora
+  `dvr_request` le aplica la misma regla (`dvr_airing_is_new`): si lo que está pasando es repetición,
+  no se graba y quedan los próximos nuevos. Lo ya pedido de ese mismo programa sigue igual. Aplicado en
+  Supabase (migración `dvr_request_no_repeats`, probado antes en una transacción que se deshizo:
+  repetición, nuevo, pedido otra vez, sin datos de episodio, juego, quitado y vuelto a pedir) y en
+  `supabase-dvr-series.sql` de rctv-control.
+
 ### Decisiones del dueño: time-shift y Key Plays (23 dic 2026)
 
 - Se hacen juntos: una sola actualización del grabador para los dos; en la app primero time-shift y
@@ -1086,6 +1115,8 @@ inglés (incluidos de BluRay, como sus fuentes). Desde aquí no se ve qué hizo 
 - En pausa (23 dic, el dueño: "lo hacemos mañana"): lo del grabador está en la rama local
   `timeshift-wip` de rctv-control (servidor, ganan las grabaciones, clock.json; falta el caso del
   clock después de reiniciar el VPS, la website y la app).
+- En espera hasta que el dueño diga (23 dic, más tarde: "olvídate del time shift, olvídate de los
+  key plays actualmente"). La rama `timeshift-wip` se queda como está.
 
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 

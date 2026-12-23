@@ -1479,6 +1479,8 @@
     <string name="player_live_go_live">Ir al vivo</string>
     <string name="player_live_dvr_started">Empezó hace %1$d min</string>
     <string name="player_live_dvr_unavailable">Esta parte no se puede ver ahora</string>
+    <string name="player_live_recording_notice_title">GRABANDO</string>
+    <string name="player_live_recording_notice_body">Ya puedes ir para atrás</string>
     <string name="now_playing_live">EN VIVO</string>
     <string name="now_playing_playing">Reproduciendo</string>
     <string name="player_live_season">Temporada %1$d</string>

@@ -473,7 +473,7 @@ internal fun LiveTvPlayerOverlay(
             ) {
                 // Down goes into the tab's content (when it has something to choose).
                 val contentFocusable = when (shownTab) {
-                    LiveTab.LIBRARY -> programState.isLoading || programState.match != null
+                    LiveTab.LIBRARY -> programState.isLoading || programState.canAdd
                     LiveTab.NETWORKS -> guide.channels.isNotEmpty()
                     LiveTab.EPISODES -> if (isShow) showEpisodes.isNotEmpty() else episodesState.seasons.isNotEmpty()
                     LiveTab.MORE_TO_WATCH -> moreState.items.isNotEmpty() || moreState.channels.isNotEmpty()
@@ -1540,6 +1540,16 @@ private fun LibraryCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             when {
+                // RCTV (owner, 23 Dec 2026): a game: added as the game (and recorded) at once, TMDB
+                // isn't waited for.
+                state.isGame && program != null -> LivePillButton(
+                    label = stringResource(R.string.hero_add_to_library),
+                    onClick = onAdd,
+                    enabled = !state.isAdding,
+                    modifier = itemModifier
+                        .focusRequester(entry)
+                        .onFocusChanged { if (it.isFocused) onFocused() }
+                )
                 state.isLoading -> LivePillButton(
                     label = stringResource(R.string.livetv_library_looking_up),
                     onClick = {},
@@ -1566,6 +1576,16 @@ private fun LibraryCard(
                 }
                 // RCTV: TMDB couldn't be asked: nothing said (it isn't "not on TMDB").
                 state.lookupFailed -> Unit
+                // RCTV (owner, 23 Dec 2026): not on TMDB (news, a special): the program itself, as
+                // from the Guide (recorded when the account records).
+                state.canAdd -> LivePillButton(
+                    label = stringResource(R.string.hero_add_to_library),
+                    onClick = onAdd,
+                    enabled = !state.isAdding,
+                    modifier = itemModifier
+                        .focusRequester(entry)
+                        .onFocusChanged { if (it.isFocused) onFocused() }
+                )
                 else -> Text(
                     text = stringResource(R.string.livetv_library_not_on_tmdb),
                     color = Color.White.copy(alpha = 0.7f),
