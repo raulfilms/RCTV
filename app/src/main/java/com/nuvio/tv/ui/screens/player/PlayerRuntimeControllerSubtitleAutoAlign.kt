@@ -173,6 +173,35 @@ private class SubtitleSync(
     val siblingCues = HashMap<String, List<CueSpan>?>()
 }
 
+/**
+ * RCTV (owner, 23 Dec 2026: Young Sheldon's subtitles out of step, "esto no puede fallar"): the
+ * subtitle couldn't be synced (or the person had to fix it by hand): the same report as "Subtitles not
+ * working", sent by the app itself with what the sync did (its log). Once per video; a few a day at most
+ * ([com.nuvio.tv.core.bugreport.BugReports.submitAutomatic]). Never an address: only what happened.
+ */
+private object SubtitleSyncReports {
+    private const val KEPT = 50
+    private val reported = LinkedHashSet<Int>()
+
+    /** True the first time for this video. */
+    @Synchronized
+    fun first(streamUrl: String): Boolean {
+        if (!reported.add(streamUrl.hashCode())) return false
+        while (reported.size > KEPT) reported.remove(reported.first())
+        return true
+    }
+}
+
+private fun PlayerRuntimeController.reportSubtitleSync(kind: String, detail: String) {
+    val url = currentStreamUrl
+    if (url.isBlank() || !SubtitleSyncReports.first(url)) return
+    val subtitle = _uiState.value.selectedAddonSubtitle
+    val reason = "$kind: $detail" + (subtitle?.let { " · ${it.reportName()}" } ?: "")
+    val sent = com.nuvio.tv.core.bugreport.BugReports.current
+        ?.submitAutomatic(com.nuvio.tv.core.bugreport.BugReportCategory.SUBTITLES, reason) == true
+    noteSubtitleStep("sync: " + if (sent) "reported by itself ($kind)" else "not reported ($kind): today's reports are used")
+}
+
 /** The speech heard in the last streams (another subtitle for one of them lines up at once). */
 private object HeardSpeech {
     private const val KEPT = 3
@@ -204,6 +233,7 @@ internal fun PlayerRuntimeController.startSubtitleAutoAlignWatch() {
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't sync the subtitle: ${e.message}")
                     noteSubtitleStep("sync: couldn't (${e.reportReason()})")
+                    reportSubtitleSync("error", e.javaClass.simpleName)
                 }
             }
         }
@@ -225,6 +255,8 @@ internal fun PlayerRuntimeController.resyncSubtitlesNow() {
         return
     }
     Log.i(TAG, "Subtitle sync asked again by hand")
+    // RCTV (owner, 23 Dec): the person saw it out of step: what the sync did goes to the owner by itself.
+    reportSubtitleSync("resync_by_hand", "OK held on CC")
     // Every file of its language compared again with the movie: the one that syncs goes on.
     subtitleChoice.forget(currentStreamUrl, PlayerSubtitleUtils.normalizeLanguageCode(subtitle.lang))
     subtitleAutoAlignJob?.cancel()
@@ -237,6 +269,7 @@ internal fun PlayerRuntimeController.resyncSubtitlesNow() {
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't sync the subtitle: ${e.message}")
             noteSubtitleStep("sync: couldn't (${e.reportReason()})")
+            reportSubtitleSync("error", e.javaClass.simpleName)
         }
     }
 }
@@ -253,6 +286,7 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
     val cues = subtitleCueSpans(subtitle)
     if (cues == null || cues.size < 20) {
         Log.i(TAG, "Too few lines to sync: left as it is")
+        reportSubtitleSync("too_few_lines", if (cues == null) "the subtitle couldn't be read" else "${cues.size} lines")
         return
     }
     val sync = SubtitleSync(subtitle, streamUrl, headers, cues)
@@ -368,6 +402,11 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
         delay(FOLLOW_TICK_MS)
         if (handChanged(sync)) {
             Log.i(TAG, "Subtitle delay set by hand: the sync leaves it")
+            reportSubtitleSync(
+                "delay_by_hand",
+                "set to ${_uiState.value.subtitleDelayMs} ms (the sync had ${sync.appliedDelayMs} ms" +
+                    (if (sync.offsets.isEmpty) ", no match yet)" else ")")
+            )
             return
         }
         val position = currentPlaybackPositionMs() ?: continue
@@ -388,6 +427,11 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
                 if (heardBefore != null && switchToBestOfLanguage(sync, heardBefore, null, force = true)) return
                 Log.i(TAG, "No clear match for the subtitle (another cut or another movie?): left as it is")
                 noteSubtitleStep("sync: no clear match, left as it is")
+                reportSubtitleSync(
+                    "no_match",
+                    "the player's sound wasn't heard (" + (if (tapSession == null) "mpv" else "passthrough or no sound") +
+                        "), the file " + (if (heardBefore != null) "read" else "not read")
+                )
                 return
             }
             if (now - lastFirstTry < FIRST_MATCH_EVERY_MS) continue
@@ -408,6 +452,7 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
                 if (switchToBestOfLanguage(sync, speech, null, force = true)) return
                 Log.i(TAG, "No clear match for the subtitle (another cut or another movie?): left as it is")
                 noteSubtitleStep("sync: no clear match, left as it is")
+                reportSubtitleSync("no_match", "${heard / 60_000} min of the player's sound heard, no file fits")
                 return
             }
             continue
@@ -540,6 +585,7 @@ private fun PlayerRuntimeController.applyMatch(sync: SubtitleSync, found: Subtit
     if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return false
     if (found.scale != 1.0 && !canStretchSubtitles() && !moveSubtitleToSidecar(sync.subtitle)) {
         Log.i(TAG, "The subtitle is for another frame rate (x${found.scale}): this subtitle path can't stretch it")
+        reportSubtitleSync("frame_rate", "x${found.scale}, this subtitle can't be stretched")
         return false
     }
     setSubtitleTimeScale(found.scale)

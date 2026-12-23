@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,6 +31,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class BugReports @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val collector: BugReportCollector,
     private val store: BugReportStore,
     sentry: SentryBugReportSink,
@@ -41,6 +44,10 @@ class BugReports @Inject constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sending = Mutex()
+
+    init {
+        current = this
+    }
 
     private val _open = MutableStateFlow(false)
     /** The list of problems is on screen. */
@@ -65,9 +72,30 @@ class BugReports @Inject constructor(
      */
     fun submit(category: BugReportCategory): Deferred<Result> = scope.async { send(category) }
 
-    private suspend fun send(category: BugReportCategory): Result {
+    /**
+     * RCTV (owner, 23 Dec 2026: Young Sheldon's subtitles out of step, "esto no puede fallar"): a
+     * report the app sends by itself when it sees a problem the person may never report ([reason]: what
+     * it saw). The same report as the person's, marked automatic; [AUTO_PER_DAY] a day on a TV at most.
+     * False when today's are used up.
+     */
+    fun submitAutomatic(category: BugReportCategory, reason: String): Boolean {
+        if (!takeAutomaticToday()) return false
+        scope.launch { runCatching { send(category, reason.take(300)) } }
+        return true
+    }
+
+    private fun takeAutomaticToday(): Boolean = synchronized(this) {
+        val prefs = context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE)
+        val today = (System.currentTimeMillis() / DAY_MS).toInt()
+        val count = if (prefs.getInt(AUTO_DAY, -1) == today) prefs.getInt(AUTO_COUNT, 0) else 0
+        if (count >= AUTO_PER_DAY) return false
+        prefs.edit().putInt(AUTO_DAY, today).putInt(AUTO_COUNT, count + 1).apply()
+        true
+    }
+
+    private suspend fun send(category: BugReportCategory, automaticReason: String? = null): Result {
         val reportId = store.newReportId()
-        BugReportLog.event("report", "bug report $reportId: ${category.key}")
+        BugReportLog.event("report", "bug report $reportId: ${category.key}" + (automaticReason?.let { " (sent by itself: $it)" } ?: ""))
         val report = try {
             collector.collect(category, reportId)
         } catch (e: CancellationException) {
@@ -81,6 +109,7 @@ class BugReports @Inject constructor(
                 .put("category", JSONObject().put("key", category.key).put("label", category.label))
                 .put("collect_error", e.javaClass.simpleName)
         }
+        if (automaticReason != null) report.put("automatic", JSONObject().put("reason", automaticReason))
         withContext(Dispatchers.IO) { store.save(report) }
         val sent = withTimeoutOrNull(SEND_WAIT_MS) { sending.withLock { deliver(report) } } ?: false
         // The others waiting go along.
@@ -126,9 +155,19 @@ class BugReports @Inject constructor(
         return anyTook
     }
 
-    private companion object {
+    companion object {
+        /** The reports' system, once the app has made it (for the reports the app sends by itself). */
+        @Volatile
+        var current: BugReports? = null
+            private set
+
         /** The person waits at most this long on "Sending…" (it goes on behind). */
-        const val SEND_WAIT_MS = 15_000L
-        const val START_DELAY_MS = 60_000L
+        private const val SEND_WAIT_MS = 15_000L
+        private const val START_DELAY_MS = 60_000L
+        private const val AUTO_PER_DAY = 5
+        private const val AUTO_PREFS = "rctv_auto_reports"
+        private const val AUTO_DAY = "day"
+        private const val AUTO_COUNT = "count"
+        private const val DAY_MS = 24L * 60 * 60 * 1000
     }
 }

@@ -1053,6 +1053,22 @@ Lo que el dueño vio con el Beta 1.19.2 (fotos de Jesse Watters Primetime y Amer
   los que ya tiene; si el Guide no está cargado lo carga (sin leer otra vez uno viejo mientras algo se ve).
 - Prueba: `SkipAdsRulesTest` (6, dos nuevas). Sin probar todavía en la TV.
 
+### Subtítulos: la app avisa sola cuando no logran sincronizar (23 dic 2026)
+
+El dueño vio Young Sheldon T3E12 en la Mi Box (1.19.2) con los subtítulos desfasados. Revisado: el
+código de los subtítulos y su sincronización no cambió desde 1.17.0; el episodio tiene 11 subtítulos en
+inglés (incluidos de BluRay, como sus fuentes). Desde aquí no se ve qué hizo la sincronización en la TV.
+
+- Ahora la app manda sola el mismo reporte de "Subtitles not working" (con las últimas 600 líneas de su
+  log, donde la sincronización escribe cada paso), marcado "Auto report" en Sentry, cuando: ningún
+  archivo del idioma encaja ("no_match", dice si oyó el sonido del reproductor o no), el subtítulo tiene
+  muy pocas líneas, es de otra velocidad de cuadros que no se puede estirar, hubo un error, la persona
+  movió el retraso a mano o aguantó OK en CC (`reportSubtitleSync`).
+- Una vez por video y máximo 5 al día por TV (`BugReports.submitAutomatic`). No sale en la lista de
+  problemas de la persona. Nunca una dirección.
+- Lo que se sospecha (sin confirmar): en la Mi Box la sincronización solo oye el sonido que el
+  reproductor decodifica; con audio Dolby/DD+ que pasa directo a la TV no hay nada que oír.
+
 ### Decisiones del dueño: time-shift y Key Plays (23 dic 2026)
 
 - Se hacen juntos: una sola actualización del grabador para los dos; en la app primero time-shift y

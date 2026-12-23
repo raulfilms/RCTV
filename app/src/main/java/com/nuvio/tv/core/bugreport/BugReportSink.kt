@@ -48,9 +48,18 @@ class SentryBugReportSink @Inject constructor() : BugReportSink {
         val playback = report.optJSONObject("playback")
         val log = report.optString("log")
         val withoutLog = JSONObject(report.toString()).apply { remove("log") }
-        val id = Sentry.captureMessage("Bug report: $label", SentryLevel.WARNING) { scope ->
-            scope.setFingerprint(listOf("rctv-bug-report", key))
+        // RCTV (owner, 23 Dec 2026): a report the app sent by itself is its own issue ("Auto report").
+        val automatic = report.optJSONObject("automatic")?.optString("reason")?.takeIf { it.isNotBlank() }
+        val kind = automatic?.substringBefore(':')?.trim()?.take(40)
+        val title = if (automatic != null) "Auto report: $label ($kind)" else "Bug report: $label"
+        val id = Sentry.captureMessage(title, SentryLevel.WARNING) { scope ->
+            scope.setFingerprint(if (automatic != null) listOf("rctv-auto-report", key, kind.orEmpty()) else listOf("rctv-bug-report", key))
             scope.setTag("bug_report", "true")
+            if (automatic != null) {
+                scope.setTag("automatic", "true")
+                scope.setTag("auto_reason", kind.orEmpty())
+                scope.setExtra("auto_reason", automatic)
+            }
             scope.setTag("report_id", reportId)
             scope.setTag("category", key)
             category?.optString("area")?.takeIf { it.isNotBlank() }?.let { scope.setTag("area", it) }
