@@ -208,5 +208,12 @@ class RealDebridDirectDebridResolverTest {
             deleteCalls++
             return Response.success("".toResponseBody())
         }
+
+        // RCTV: the account's cloud files (CloudTitleSources); this resolver never lists them.
+        override suspend fun listTorrents(
+            authorization: String,
+            limit: Int,
+            page: Int
+        ): Response<List<RealDebridTorrentInfoDto>> = Response.success(emptyList())
     }
 }
