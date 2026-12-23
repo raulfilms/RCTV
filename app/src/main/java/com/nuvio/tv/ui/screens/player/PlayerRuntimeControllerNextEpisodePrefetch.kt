@@ -180,7 +180,8 @@ internal fun PlayerRuntimeController.nextEpisodeSmartRequest(next: Video, player
     runtimeMinutes = next.runtime,
     equivalentEpisodes = com.nuvio.tv.core.imdb.EpisodeOrderRegistry.equivalentEpisodes(contentId, next.season, next.episode),
     preferredLanguage = AudioLanguage.ofCode(playerSettings.preferredAudioLanguage) ?: AudioLanguage.ofCode(contentLanguage),
-    originalLanguage = AudioLanguage.ofCode(contentLanguage)
+    originalLanguage = AudioLanguage.ofCode(contentLanguage),
+    originalLanguageCode = contentLanguage
 )
 
 /**

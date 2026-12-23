@@ -173,7 +173,17 @@ data class ParsedRelease(
      */
     val fileEpisodes: List<Int> = emptyList(),
     /** RCTV: the file's own name says it has both parts ("Part 1 & 2", "Partes 1 y 2"). */
-    val bothParts: Boolean = false
+    val bothParts: Boolean = false,
+    /** RCTV: audio languages other than English and Spanish it says ("Rus", 🇷🇺): see [ForeignLanguage]. */
+    val otherLanguages: Set<String> = emptySet(),
+    /** RCTV: of [otherLanguages], the ones a flag or a dubbing group says (not a word in a title). */
+    val otherLanguagesMarked: Set<String> = emptySet(),
+    /** RCTV: languages of the other scripts it's named in (Chinese characters: "zh"). */
+    val foreignScript: Set<String> = emptySet(),
+    /** RCTV: another language's subtitles burned into the picture ("中英双字", "CHS", "HC"). */
+    val foreignBurnedSubs: Boolean = false,
+    /** RCTV: "Dual Audio", "MULTi" (not "Multi Subs"): it carries its original audio too. */
+    val multiAudio: Boolean = false
 ) {
     val hasEpisodeInfo: Boolean get() = seasons.isNotEmpty() || episodes.isNotEmpty()
     val sizeGb: Double? get() = sizeBytes?.let { it / BYTES_PER_GB }
@@ -301,6 +311,11 @@ data class SmartSourceRequest(
     val preferredLanguage: AudioLanguage? = null,
     /** The title's own language, when it's English or Spanish. */
     val originalLanguage: AudioLanguage? = null,
+    /**
+     * RCTV: the title's own language as TMDB says it, any one ("it", "ko"): an Italian movie gets
+     * its Italian releases when there's nothing in English or Spanish ([ForeignLanguage]).
+     */
+    val originalLanguageCode: String? = null,
     /**
      * RCTV: only this version of the movie (chosen in its Extras); null: the regular one first, an
      * Extended or Director's Cut only when there's no other.

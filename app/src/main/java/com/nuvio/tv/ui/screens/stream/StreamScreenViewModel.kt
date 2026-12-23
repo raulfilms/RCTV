@@ -1359,6 +1359,7 @@ class StreamScreenViewModel @Inject constructor(
             preferredLanguage = com.nuvio.tv.core.smartscraper.AudioLanguage.ofCode(preferredAudioLanguageSetting)
                 ?: com.nuvio.tv.core.smartscraper.AudioLanguage.ofCode(contentLanguage),
             originalLanguage = com.nuvio.tv.core.smartscraper.AudioLanguage.ofCode(contentLanguage),
+            originalLanguageCode = contentLanguage,
             edition = edition
         )
     }

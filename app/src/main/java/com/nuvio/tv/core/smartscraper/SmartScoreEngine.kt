@@ -19,6 +19,8 @@ object SmartScoreEngine {
         context: SmartRankingContext = SmartRankingContext.DEFAULT,
         listLanguage: AudioLanguage? = null
     ): SmartSourcesResult {
+        // RCTV (owner, 22 Dec 2026): only English and Spanish (see ForeignLanguage).
+        val sources = ForeignLanguage.keep(sources, request)
         if (sources.isEmpty()) return SmartSourcesResult.EMPTY
         val judged = bothPartsOnlyWhenAlone(sources.map { judge(it, request, context) })
         val (rejected, kept) = judged.partition { it.rejection?.removesFromAll == true }

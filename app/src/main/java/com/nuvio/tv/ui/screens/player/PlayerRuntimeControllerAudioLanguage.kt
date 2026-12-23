@@ -281,6 +281,7 @@ internal fun PlayerRuntimeController.currentSourceRequest(language: AudioLanguag
         },
         preferredLanguage = language,
         originalLanguage = AudioLanguage.ofCode(contentLanguage),
+        originalLanguageCode = contentLanguage,
         // RCTV: the version chosen in the movie's Extras stays (its scenes, its times).
         edition = AutoStreamSession.current(currentVideoId)?.edition
     )

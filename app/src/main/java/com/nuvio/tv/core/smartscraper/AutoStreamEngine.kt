@@ -186,6 +186,8 @@ object AutoStreamEngine {
         context: SmartRankingContext = SmartRankingContext.DEFAULT,
         canVerifySize: Boolean = false
     ): AutoStreamResult {
+        // RCTV (owner, 22 Dec 2026): only English and Spanish (see ForeignLanguage).
+        val sources = ForeignLanguage.keep(sources, request)
         if (sources.isEmpty()) return AutoStreamResult.EMPTY
         val judged = SmartScoreEngine.bothPartsOnlyWhenAlone(sources.map { SmartScoreEngine.judge(it, request, context) })
         val main = rankJudged(judged, request, context, AutoStreamPool.MAIN, canVerifySize)
@@ -554,6 +556,8 @@ object AutoStreamEngine {
         request: SmartSourceRequest,
         context: SmartRankingContext = SmartRankingContext.DEFAULT
     ): List<ScoredSource> {
+        // RCTV (owner, 22 Dec 2026): only English and Spanish (see ForeignLanguage).
+        val sources = ForeignLanguage.keep(sources, request)
         if (sources.isEmpty()) return emptyList()
         val config = context.config.autoStream
         val playable = SmartScoreEngine.bothPartsOnlyWhenAlone(sources.map { SmartScoreEngine.judge(it, request, context) })
@@ -587,6 +591,8 @@ object AutoStreamEngine {
         request: SmartSourceRequest,
         context: SmartRankingContext = SmartRankingContext.DEFAULT
     ): List<AutoStreamEdition> {
+        // RCTV (owner, 22 Dec 2026): only English and Spanish (see ForeignLanguage).
+        val sources = ForeignLanguage.keep(sources, request)
         if (request.isSeries || sources.isEmpty()) return emptyList()
         val judged = HashMap<ReleaseEdition, AutoStreamEdition>()
         for (edition in listOf(ReleaseEdition.EXTENDED, ReleaseEdition.DIRECTORS_CUT)) {

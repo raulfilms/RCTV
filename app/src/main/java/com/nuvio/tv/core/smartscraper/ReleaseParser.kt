@@ -82,6 +82,7 @@ object ReleaseParser {
         }
 
         val all = namesLower + "\n" + textLower
+        val foreign = ForeignLanguage.detect(names.joinToString(" ") + "\n" + input.text)
         return ParsedRelease(
             releaseName = names.firstOrNull(),
             title = titleYear?.title ?: packTitle,
@@ -106,6 +107,11 @@ object ReleaseParser {
             sizeIsPack = episodeInfo.isPack && size.first != null,
             languages = languagesIn(names.joinToString(" ") + " " + input.text),
             audioLanguages = audioLanguagesIn(names.joinToString(" ") + "\n" + input.text),
+            otherLanguages = foreign.audio,
+            otherLanguagesMarked = foreign.marked,
+            foreignScript = foreign.script,
+            foreignBurnedSubs = foreign.burnedSubs,
+            multiAudio = foreign.multiAudio,
             confidence = FieldConfidence(
                 title = when {
                     titleYear?.title == null && packTitle == null -> 0f

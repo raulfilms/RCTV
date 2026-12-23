@@ -1335,7 +1335,8 @@ class MetaDetailsViewModel @Inject constructor(
                 isSeries = false,
                 imdbId = meta.id.substringBefore(':').takeIf { it.startsWith("tt") },
                 tmdbId = meta.id.takeIf { it.startsWith("tmdb:") }?.removePrefix("tmdb:")?.substringBefore(':'),
-                originalLanguage = com.nuvio.tv.core.smartscraper.AudioLanguage.ofCode(meta.resolveContentLanguage())
+                originalLanguage = com.nuvio.tv.core.smartscraper.AudioLanguage.ofCode(meta.resolveContentLanguage()),
+                originalLanguageCode = meta.resolveContentLanguage()
             )
             val editions = kotlinx.coroutines.withContext(Dispatchers.Default) {
                 runCatching { com.nuvio.tv.core.smartscraper.SmartScraperEnvironment.editions(streams, request) }

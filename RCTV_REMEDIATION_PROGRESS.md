@@ -1059,6 +1059,37 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   del equipo, jugada, período y reloj; OK salta.
 - Preguntas abiertas al dueño: spoilers, modo "ver solo las jugadas", marcas en la barra, NBA.
 
+### Solo inglés y español en las fuentes (22 dic 2026)
+
+Pasó con Line of Fire S1E9 (cuenta ADMIN, perfil del papá): Auto Stream escogió una versión china
+con subtítulos chinos pegados en la imagen. Regla del dueño: "no escoja ni enseñe las versiones con
+nombre en chino, subtítulos chinos pegados o doblaje en ruso, a menos que también tengan audio en
+inglés… Solamente inglés y español… si la película es italiana y no hay más nada, pues ahí sí".
+
+- `core/smartscraper/ForeignLanguage.kt` (nuevo): lee de cada fuente (nombre, archivo, descripción)
+  los idiomas que no son inglés ni español: banderas (🇷🇺 🇨🇳 🇮🇹…), palabras claras (Rus, RuDub,
+  Italian, ITA, French, Hindi…), grupos rusos de doblaje (ColdFilm, LostFilm, Ultradox, HDrezka…),
+  letras de otro idioma (chino, japonés, coreano, ruso…) y subtítulos pegados (CHS, 中英双字, HC,
+  hardsub…). Lo que dice de los subtítulos ("Subs: French") no cuenta como audio.
+- Se queda: lo que no dice otro idioma; lo que trae inglés o español además de otro (🇬🇧 • 🇷🇺,
+  "Dual Audio", "MULTi"). "Multi Subs" son subtítulos, no audio.
+- No se enseña ni se escoge: otro idioma sin inglés ni español, letras de otro idioma, subtítulos
+  de otro idioma pegados.
+- Película o serie en otro idioma (TMDB dice italiano, coreano…): sus versiones en ese idioma salen
+  solo si no hay nada en inglés o español.
+- Un título que nombra un idioma ("The Italian Job", "Russian Doll") no cuenta como el idioma de
+  sus versiones: ahí solo cuentan las banderas y los grupos de doblaje.
+- Se aplica al empezar `SmartScoreEngine.rank`, `AutoStreamEngine.rank`, `panelSources` y
+  `editions`: pantalla de fuentes, Auto Stream, lista del reproductor, próximo episodio, versiones
+  y el "ver desde el principio" del Live Guide. No toca la carga de canales.
+- `SmartSourceRequest.originalLanguageCode` (nuevo): el idioma del título como TMDB lo da, puesto
+  en los 4 lugares que ya ponían `originalLanguage`.
+- Prueba: `ForeignLanguageTest` (7) con los nombres reales de Line of Fire de esa noche. Corrida
+  aquí con las 93 pruebas de fuentes que ya había: 100 pasan. No es un build de Android completo;
+  falta probarlo en la TV con Beta 1.20.0.
+- Nota: esa noche la prueba de velocidad fallaba (arreglado en 1.20.0) y "Adaptar a la conexión"
+  escondía el 1080p de 9.6 Mbps; después de 1.20.0 se puede volver a prender.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
