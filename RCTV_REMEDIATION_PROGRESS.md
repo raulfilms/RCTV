@@ -1179,8 +1179,17 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   touchdown completo", no el replay en su lugar). Duran **4 días como la grabación: si se va la
   grabación, se van las jugadas**. Ligas: NFL, NBA, MLB, NHL, Premier League, La Liga, Champions,
   UFC, boxeo, NCAA fútbol y NCAA básquetbol, y cualquier otro juego grabado que ESPN tenga (Liga MX).
-  Pendiente: las respuestas del dueño a las preguntas (espacio, empezar por el grabador) y revisar
-  qué datos trae ESPN de UFC y boxeo.
+  Contestado (23 dic, 9 AM): sin copia aparte (apuntan a la misma grabación), **sin UFC ni boxeo**,
+  empezar por el grabador. Pendiente: si al final de la jugada puede verse el principio del replay.
+- **Hecho del lado del servidor (23 dic):** grabador **1.11.0** en la rama `keyplays` de rctv-control
+  (falta instalarlo en el VPS): `clock.json` (la hora de cada pedazo, también después de reiniciar),
+  `keyplays.py` (escoge y coloca las jugadas, cada 30 s mientras graba y al final; `WINDOWS` por tipo de
+  jugada para que salgan completas), Skip Ads mide el atraso con los cortes del juego terminado y las
+  coloca otra vez; el atraso de cada canal se guarda para su próximo juego. `dvr-play` v5 con
+  `&keyplays=1` **ya publicado** (igual byte por byte al repo; 401 sin permiso). 13 pruebas con juegos
+  de verdad de ESPN y la prueba completa coloca dos jugadas. Lo que falta: la app (esta noche, con el
+  diseño del dueño: panel "Catch up with Key Plays", la lista, la foto del jugador arriba a la derecha,
+  puntitos en la barra, el modo de ver solo las jugadas, seguir donde se quedó al volver al juego).
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 
