@@ -138,7 +138,9 @@ class LiveTvPlayerViewModel @Inject constructor(
     /** RCTV Cloud DVR (owner): a TV show added to the Library is recorded (the Library's Events). */
     private val liveEventLibrary: com.nuvio.tv.ui.screens.livetv.LiveEventLibrary,
     /** RCTV Cloud DVR (owner: "el thumbnail como el Seekr"): the recordings' timeline pictures. */
-    private val dvrPictures: com.nuvio.tv.core.player.DvrPictureLoader
+    private val dvrPictures: com.nuvio.tv.core.player.DvrPictureLoader,
+    /** RCTV Key Plays (owner, 23 Dec 2026): the recorded games' key plays. */
+    private val dvrKeyPlays: com.nuvio.tv.core.player.DvrKeyPlaysLoader
 ) : ViewModel() {
 
     val guide: StateFlow<LiveTvPlayerSession.Guide> = session.guide
@@ -561,6 +563,27 @@ class LiveTvPlayerViewModel @Inject constructor(
         if (dvrPictures.isNone(recording.id)) return null
         val url = cloudPlayUrl(recording, now) ?: return null
         return dvrPictures.pictureAt(recording.id, url, recording.positionAt(atMs)).image
+    }
+
+    /**
+     * RCTV Key Plays (owner, 23 Dec 2026): the key plays of the game the account recorded on [channel]
+     * at [atMs], as moments of the channel's timeline (the same recording: no other connection). Null
+     * when that isn't a recorded game, or it has none yet. While it records they're asked again every
+     * half minute; [force] asks now (a new catch-up).
+     */
+    suspend fun cloudKeyPlays(channel: LiveTvChannel, atMs: Long, force: Boolean = false): LiveGameKeyPlays? {
+        val now = System.currentTimeMillis()
+        val recording = cloudRecordingAt(channel, atMs.coerceAtMost(now)) ?: return null
+        if (recording.espnEventId.isNullOrBlank() || !com.nuvio.tv.data.dvr.DvrKeyPlays.isSportWithKeyPlays(recording.espnLeague)) return null
+        val url = cloudPlayUrl(recording, now) ?: return null
+        val keyPlays = dvrKeyPlays.keyPlays(recording.id, url, force) ?: return null
+        if (keyPlays.plays.isEmpty()) return null
+        return LiveGameKeyPlays(
+            recordingId = recording.id,
+            recording = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING,
+            keyPlays = keyPlays,
+            moments = KeyPlaysRun.moments(keyPlays, recording.recordedFromMs)
+        )
     }
 
     private suspend fun cloudDvrStart(channel: LiveTvChannel, targetMs: Long): LiveDvrStart? {

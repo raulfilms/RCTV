@@ -1195,6 +1195,15 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   día: NBA, NFL, fútbol universitario, La Liga; todos con sus cortes encontrados), una vez, cada 5
   minutos con Skip Ads (`dvr-server` v9 `keyplays_todo`, publicado). Su reloj se rehace con la hora en
   que empezó a grabar y el atraso se mide con sus cortes.
+- **App, la parte de adentro (23 dic, tarde; todavía no se ve nada):** `data/dvr/DvrKeyPlays.kt` lee
+  las jugadas de `dvr-play &keyplays=1` (solo fotos https, sin jugadas raras);
+  `core/player/DvrKeyPlaysLoader.kt` las pide con el permiso de la grabación (cada 30 s mientras graba,
+  guardadas cuando termina, 404 = todavía no, sin logs); `LiveTvPlayerViewModel.cloudKeyPlays` las pone
+  en la hora del canal; `KeyPlaysRun` (en `LiveKeyPlays.kt`) es el "catch up": jugada 1, 2, 3… desde
+  donde se quedó, las nuevas entran al final, sin más = en vivo (o el final si el juego terminó), y
+  "11 of 38". 6 pruebas (`LiveKeyPlaysTest`) pasan solas con el arnés local (no es un build de Android).
+  Falta: lo que se ve (panel, la cajita de arriba con la foto, puntitos, ver solo jugadas) con el
+  diseño del dueño esta noche.
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 
