@@ -1190,6 +1190,11 @@ Center) y las grabaciones ya guardan `espn_event_id`, `started_at` y `ad_breaks`
   de verdad de ESPN y la prueba completa coloca dos jugadas. Lo que falta: la app (esta noche, con el
   diseño del dueño: panel "Catch up with Key Plays", la lista, la foto del jugador arriba a la derecha,
   puntitos en la barra, el modo de ver solo las jugadas, seguir donde se quedó al volver al juego).
+- **Los juegos grabados antes (dueño, 23 dic 4:30 PM: "que de una vez se pongan los key plays"):** al
+  instalar 1.11.0, el grabador le hace sus Key Plays a cada juego terminado que todavía está (16 ese
+  día: NBA, NFL, fútbol universitario, La Liga; todos con sus cortes encontrados), una vez, cada 5
+  minutos con Skip Ads (`dvr-server` v9 `keyplays_todo`, publicado). Su reloj se rehace con la hora en
+  que empezó a grabar y el atraso se mide con sus cortes.
 
 ### Solo inglés y español en las fuentes (22 dic 2026)
 
