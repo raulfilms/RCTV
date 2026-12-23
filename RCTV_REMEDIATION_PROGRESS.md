@@ -1118,6 +1118,19 @@ abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
 - En espera hasta que el dueño diga (23 dic, más tarde: "olvídate del time shift, olvídate de los
   key plays actualmente"). La rama `timeshift-wip` se queda como está.
 
+### Plan: control por voz con el botón del micrófono (para la versión nueva, 23 dic 2026)
+
+El dueño quiere que, dentro de RCTV, el botón del micrófono del control (Mi Box, Shield…) sea de la app
+y no de Google, y haga lo que se dice, como el control de DIRECTV Gemini. **No sale todavía**: es para
+la versión nueva de toda la app; él va a enseñar después cómo lo quiere. La lista de comandos (en inglés
+y español) está en el documento "RCTV — Control por voz"
+(https://claude.ai/artifact/EJ9QuyetEWKSjLN2Hf7Adq): canales, deportes, películas y series, grabar,
+el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
+
+- Cómo: el botón llega a la app como KEYCODE_SEARCH en muchos controles (se toma en la actividad antes
+  que Google); el botón de "Assistant" (KEYCODE_ASSIST) lo coge el sistema; en Fire TV no se puede.
+  La voz a texto con el SpeechRecognizer que ya usa Search. Falta probar qué manda cada control.
+
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
 Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,
