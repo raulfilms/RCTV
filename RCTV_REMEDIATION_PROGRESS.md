@@ -1098,6 +1098,24 @@ abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
   repetición, nuevo, pedido otra vez, sin datos de episodio, juego, quitado y vuelto a pedir) y en
   `supabase-dvr-series.sql` de rctv-control.
 
+### DVR: atrás y adelante en lo que se está grabando, otra vez (23 dic 2026, noche)
+
+Dueño (Beta 19.3, Bulls at Heat en vivo, "Start from beginning"): "no me está dando para adelante ni
+me está dando para atrás… lo mismo que antes".
+
+Causa: desde el 22 dic las grabaciones se ven en el player de TV en vivo (tipo "live"), no en el de
+grabaciones (tipo "dvr"). La regla que decía "una grabación que sigue grabando no es en vivo" solo
+miraba el tipo "dvr". En el player de TV en vivo la lista de una grabación que sigue grabando (HLS
+EVENT sin final) se ve "en vivo" para ExoPlayer, quedaba marcada en vivo (y pegada, aunque antes se
+estuviera viendo el canal en vivo) y el player rechazaba todo movimiento (`OnSeekTo` y los demás
+salen si `isLive`).
+
+Arreglo: `publishPlaybackTimeline` cuenta como grabación también `liveRecordingPlayback` (grabación de
+la cuenta o catch-up en el player de TV en vivo): nunca en vivo, y se despega lo pegado; al volver a
+en vivo se vuelve a marcar. Regla nueva `LivePlaybackUiPolicy.playerLiveSignal` con su prueba
+(`LivePlaybackUiPolicyTest`, 7 de 7 con el arnés local; no es un build de Android). Las grabaciones
+terminadas ya se portaban así (ExoPlayer no las ve en vivo). Nada del IPTV en vivo cambió.
+
 ### Library: Events solo para lo de una vez; lo grabado en DVR (23 dic 2026)
 
 Dueño: "en Events está todo lo que se está grabando… en YouTube TV, en Events, son solamente los eventos

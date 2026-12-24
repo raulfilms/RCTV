@@ -104,4 +104,21 @@ class LivePlaybackUiPolicyTest {
             clock.watchedDurationMs(isLive = false, isPlaying = true, nowElapsedMs = 10_000L)
         )
     }
+
+    @Test
+    fun `a recording still being recorded is never live, in any player`() {
+        // RCTV (owner, 23 Dec 2026): the live TV player plays the account's recordings; their playlist
+        // looks live to ExoPlayer while recording, yet back and forward must work.
+        val signal = LivePlaybackUiPolicy.playerLiveSignal(playerReportsLive = true, recordingPlaying = true)
+        assertFalse(signal)
+        assertFalse(
+            LivePlaybackUiPolicy.isLivePlayback(
+                playerReportsLive = signal,
+                contentType = "live",
+                latchedLive = LivePlaybackUiPolicy.nextLiveLatch(signal, previouslyLatched = false)
+            )
+        )
+        // A live channel is still live.
+        assertTrue(LivePlaybackUiPolicy.playerLiveSignal(playerReportsLive = true, recordingPlaying = false))
+    }
 }

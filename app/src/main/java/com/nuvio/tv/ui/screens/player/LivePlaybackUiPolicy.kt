@@ -21,6 +21,17 @@ object LivePlaybackUiPolicy {
         return isLiveContentType(contentType) || contentType.equals("live", ignoreCase = true)
     }
 
+    /**
+     * RCTV Cloud DVR: what the player's live signal counts for. A recording playing ([recordingPlaying]:
+     * the movies' DVR player, or a recording or catch-up in the live TV player) is a video, also while
+     * it's still being recorded (its playlist looks live to the player): back, forward, pause. RCTV
+     * (owner, 23 Dec 2026: "no me está dando para adelante ni para atrás… lo mismo que antes"): since
+     * recordings play in the live TV player (22 Dec), that player's recordings counted as live and
+     * every move was refused.
+     */
+    fun playerLiveSignal(playerReportsLive: Boolean, recordingPlaying: Boolean): Boolean =
+        playerReportsLive && !recordingPlaying
+
     fun nextLiveLatch(playerReportsLive: Boolean, previouslyLatched: Boolean): Boolean {
         return previouslyLatched || playerReportsLive
     }

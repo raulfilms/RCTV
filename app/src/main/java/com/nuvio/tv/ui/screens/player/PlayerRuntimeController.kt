@@ -372,8 +372,11 @@ class PlayerRuntimeController(
         isPlaying: Boolean
     ) {
         // RCTV Cloud DVR: a recording still being recorded looks live to the player, but it's a video:
-        // it goes back and forward (up to what's recorded so far), pauses and resumes.
-        val reportsLive = playerReportsLive && !isDvrPlayback
+        // it goes back and forward (up to what's recorded so far), pauses and resumes. Also in the live
+        // TV player (owner, 23 Dec 2026), whatever played live before it there: live again re-latches.
+        val recordingPlaying = isDvrPlayback || liveRecordingPlayback
+        if (recordingPlaying) livePlaybackLatched = false
+        val reportsLive = LivePlaybackUiPolicy.playerLiveSignal(playerReportsLive, recordingPlaying)
         livePlaybackLatched = LivePlaybackUiPolicy.nextLiveLatch(
             playerReportsLive = reportsLive,
             previouslyLatched = livePlaybackLatched
