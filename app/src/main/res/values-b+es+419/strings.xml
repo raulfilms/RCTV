@@ -3700,6 +3700,10 @@
     <string name="voice_mic_unavailable">El micrófono no está disponible en este equipo</string>
     <string name="mic_watcher_label">Botón del micrófono de RCTV</string>
     <string name="mic_watcher_description">Con RCTV abierto, el botón del micrófono del control le habla a RCTV en vez de a Google. Fuera de RCTV, Google funciona como siempre. RCTV solo ve qué app se abre, nunca lo que hay en la pantalla.</string>
+    <string name="mic_setup_title">Usa el micrófono del control con RCTV</string>
+    <string name="mic_setup_body">Prende \"Botón del micrófono de RCTV\" una sola vez: dale a Ir a Ajustes, escoge Botón del micrófono de RCTV, préndelo y dale OK. Así, con RCTV abierto, el botón del micrófono del control le habla a RCTV.</string>
+    <string name="mic_setup_go">Ir a Ajustes</string>
+    <string name="mic_setup_later">Ahora no</string>
     <string name="voice_mic_permission">Permite el micrófono para usar la voz</string>
     <string name="voice_put_channel_first">Pon un canal primero</string>
     <string name="voice_no_channel_number">No hay canal %1$s</string>

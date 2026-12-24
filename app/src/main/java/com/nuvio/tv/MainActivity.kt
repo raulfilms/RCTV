@@ -1689,6 +1689,47 @@ open class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            // RCTV (owner, 24 Dec 2026: "que la aplicación me lo diga, yo le doy Go to Settings"):
+                            // every TV whose RCTV Mic Button is off is asked on Home, once a day, and Go to
+                            // Settings opens the TV's Accessibility settings (MicButtonSetup). Never over
+                            // another message or the daily update.
+                            val micContext = androidx.compose.ui.platform.LocalContext.current
+                            var micAsk by remember { mutableStateOf(false) }
+                            LaunchedEffect(startupCovering) {
+                                micAsk = false
+                                if (startupCovering || !com.nuvio.tv.core.voice.VoiceControl.ENABLED) return@LaunchedEffect
+                                while (true) {
+                                    micAsk = runCatching { com.nuvio.tv.core.voice.MicButtonSetup.isDue(micContext) }.getOrDefault(false)
+                                    delay(UPDATE_CHECK_MS)
+                                }
+                            }
+                            if (micAsk && !updateDue && updatingProgress == null && rctvAnnouncement == null &&
+                                currentRoute == Screen.Home.route && !startupCovering
+                            ) {
+                                com.nuvio.tv.ui.components.NuvioDialog(
+                                    onDismiss = {
+                                        com.nuvio.tv.core.voice.MicButtonSetup.asked(micContext)
+                                        micAsk = false
+                                    },
+                                    title = stringResource(R.string.mic_setup_title),
+                                    subtitle = stringResource(R.string.mic_setup_body)
+                                ) {
+                                    androidx.tv.material3.Button(onClick = {
+                                        com.nuvio.tv.core.voice.MicButtonSetup.asked(micContext)
+                                        micAsk = false
+                                        com.nuvio.tv.core.voice.MicButtonSetup.openSettings(micContext)
+                                    }) {
+                                        androidx.tv.material3.Text(stringResource(R.string.mic_setup_go))
+                                    }
+                                    androidx.tv.material3.Button(onClick = {
+                                        com.nuvio.tv.core.voice.MicButtonSetup.asked(micContext)
+                                        micAsk = false
+                                    }) {
+                                        androidx.tv.material3.Text(stringResource(R.string.mic_setup_later))
+                                    }
+                                }
+                            }
+
                             // RCTV (owner, as YouTube TV): what goes on playing while the app is browsed:
                             // the Now Playing banner at the top of every page.
                             com.nuvio.tv.ui.components.NowPlayingBannerHost(

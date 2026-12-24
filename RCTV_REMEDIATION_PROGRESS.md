@@ -1342,6 +1342,12 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   - Riesgos dichos al dueño: puede que Google salga un instante; este tipo de apps ha puesto lentas
     algunas TVs (con Accesibilidad prendida, Compose prepara la info de la pantalla). Si se siente
     lenta, se apaga en Accessibility. Sin probar en la TV.
+- **El aviso para prenderlo (24 dic, para la 19.5):** dueño: "que la aplicación me lo diga, yo le doy Go
+  to Settings ... y ya". Android no deja que una app prenda su propia Accesibilidad. Escogió: en todas
+  las TVs, una vez al día hasta que esté prendido. `MicButtonSetup`: en Home (nunca encima de un
+  mensaje del website ni del update diario) sale "Use the remote's mic with RCTV" con **Go to
+  Settings** (abre Accesibilidad; en Android 11+ trata de abrir RCTV Mic Button mismo y si la TV no
+  tiene esa pantalla abre la lista) y **Not now**. Cualquiera de los dos cuenta como preguntado hoy.
 
 ### IPTV Status en el website (24 dic 2026)
 
