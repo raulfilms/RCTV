@@ -1125,8 +1125,10 @@ vuelve a donde estaba; solo en juegos grabados.
 - **Estado 24 dic, 1:47 AM (arreglo):** grabador 1.11.3 instalado (el servidor lo ve) y `dvr-server` v10
   en Supabase (permiso del dueño): acción `espn_summary`, Supabase le trae el juego a ESPN, deja solo lo
   que leen las Key Plays y lo manda comprimido. Logs de Supabase: el juego en vivo se pide cada 90 s y
-  los juegos ya grabados (unos 16) se pidieron a las 1:46 AM, todos con 200. **Falta confirmar** en el log
-  del VPS ("ESPN's plays came (through the website)" / "N key plays from its recording") y en la TV.
+  los juegos ya grabados (unos 16) se pidieron a las 1:46 AM, todos con 200. **Confirmado en el log del
+  VPS (foto del dueño, 1:49 AM):** Nuggets–Lakers "ESPN's plays came (through the website)" y 16 juegos
+  grabados con sus jugadas (NBA, NFL y Real Madrid–Deportivo: el fútbol también), de 3 a 26 cada uno.
+  Falta verlo en la TV (la pestaña y el panel nuevo necesitan el Beta 19.4).
 
 ### Panel de un juego grabado: el de la derecha, no pantalla completa (23 dic 2026, 10:52 PM)
 
