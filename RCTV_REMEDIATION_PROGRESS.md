@@ -1122,6 +1122,11 @@ vuelve a donde estaba; solo en juegos grabados.
   directo. **Pendiente:** otro camino para las jugadas de ESPN (que el servidor de la app las deje pasar
   cuando las pide el grabador, o un paso por otro servidor). Mientras tanto la app no enseña la llamita
   ni la pestaña (sin jugadas no salen). El Beta 19.4 todavía no se ha corrido.
+- **Estado 24 dic, 1:47 AM (arreglo):** grabador 1.11.3 instalado (el servidor lo ve) y `dvr-server` v10
+  en Supabase (permiso del dueño): acción `espn_summary`, Supabase le trae el juego a ESPN, deja solo lo
+  que leen las Key Plays y lo manda comprimido. Logs de Supabase: el juego en vivo se pide cada 90 s y
+  los juegos ya grabados (unos 16) se pidieron a las 1:46 AM, todos con 200. **Falta confirmar** en el log
+  del VPS ("ESPN's plays came (through the website)" / "N key plays from its recording") y en la TV.
 
 ### Panel de un juego grabado: el de la derecha, no pantalla completa (23 dic 2026, 10:52 PM)
 
