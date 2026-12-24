@@ -650,7 +650,6 @@ fun PlayerScreen(
     // The channel it's catching up on, and when the player was last sent to a play (elapsed time).
     var keyPlaysChannelId by remember { mutableStateOf<String?>(null) }
     val keyPlaysSentAt = remember { longArrayOf(0L) }
-    val keyPlaysScoresHidden = com.nuvio.tv.ui.screens.sports.rememberScoresHidden()
     val keyPlaysGoTo: (KeyPlaysRun) -> Unit = { run ->
         keyPlaysRun = run
         keyPlaysSentAt[0] = android.os.SystemClock.elapsedRealtime()
@@ -2765,7 +2764,6 @@ fun PlayerScreen(
                 KeyPlaysBadge(
                     run = badgeRun,
                     game = badgeGame,
-                    scoresHidden = keyPlaysScoresHidden,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = 26.dp, top = 24.dp)

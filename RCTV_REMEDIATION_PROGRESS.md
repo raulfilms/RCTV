@@ -1128,6 +1128,13 @@ próxima parte si hay otra grabación, si no se queda ahí con su nombre y su ba
 otra vez donde estaba (máx. 2) y si no, queda el error en pantalla. Solo "Go Live" va al vivo. Lo que
 se está grabando todavía sigue igual (al final de lo grabado, en vivo). Sin compilar todavía.
 
+**Cajita de Key Plays más pequeña (24 dic, dueño con foto de YouTube TV):** "Eso está muy grande y no se
+puede ver la pantalla… no tapa tanto la pantalla". Ahora es como la de YouTube TV: "1 of 9 key plays" y
+la foto redonda del jugador (o el logo del equipo, o la silueta de una persona), nada más
+(`KeyPlaysBadge`). El nombre, la jugada y el marcador siguen en la pestaña Key plays. En su primera foto la
+jugada de Okoro (1er cuarto 11:13) salía con el programa de antes del juego: la jugada está colocada antes
+de tiempo (pendiente de revisar, igual que en la NFL).
+
 **Key Plays cortadas (24 dic, dueño):** "cuando llega el touchdown, ya, se quita la jugada... que termine
 completo". Lo vio en Patriots–Chiefs (retraso medido ~23 s). Arreglo en el grabador 1.11.4 (rctv-control):
 cada jugada sigue bastante más después de la anotación (touchdown 32 s en vez de 18, triples 12 en vez de
