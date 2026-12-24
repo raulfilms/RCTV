@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -377,6 +378,14 @@ class PlayerViewModel @Inject constructor(
     /** RCTV (owner, 17 Dec): a recording opened from the DVR is the first thing played ([LiveDvrHandoff.Opening]). */
     fun startWithCloudRecording(start: LiveDvrStart, name: String, logo: String?) {
         controller.startWithCloudRecording(start.url, name, logo, start.startPositionMs, start.recordingId)
+    }
+
+    /**
+     * RCTV (owner, 24 Dec 2026): the recording's end was handled while it goes on playing (it had
+     * ended before its end): a later end is seen again.
+     */
+    fun recordingEndHandled() {
+        controller._uiState.update { it.copy(liveRecordingEnded = false) }
     }
 
     fun onEvent(event: PlayerEvent) {

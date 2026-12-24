@@ -58,7 +58,8 @@ import java.util.Locale
  *   there a moment after letting go, and shows the time there and how far behind live;
  * - pausing live and playing again goes on from where it was paused;
  * - behind live, "Go Live" goes back to live in one press (and reaching the end of the recording
- *   goes back to live by itself).
+ *   goes back to live by itself; RCTV, owner, 24 Dec 2026: not the account's finished recording,
+ *   which stays at its end).
  * RCTV Cloud DVR: a show the account is recording goes back the same way, through that recording
  * (the provider's catch-up stays for the rest).
  */
@@ -71,6 +72,19 @@ internal const val DVR_LIVE_EDGE_MS = 20_000L
  * saved in 6-second pieces): within this much of its end counts as live.
  */
 internal const val DVR_CLOUD_EDGE_MS = 12_000L
+
+/**
+ * RCTV (owner, 24 Dec 2026: "Cuando hay un recording, se queda con el nombre de recording"): the
+ * account's finished recording never goes live by itself. Ended farther than this from its end: a
+ * glitch, it goes on from there.
+ */
+internal const val DVR_RECORDING_END_SLACK_MS = 15_000L
+
+/** ...and (ended early, or an error) opened again by itself at most this many times. */
+internal const val DVR_RECOVER_MAX = 2
+
+/** An error: the recording is opened again where it was after this pause. */
+internal const val DVR_RECOVER_WAIT_MS = 1_500L
 
 /** A program on for longer than this offers "Watch From Beginning" when the channel opens. */
 internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L

@@ -1113,6 +1113,21 @@ cargan los canales. Sin compilar todavía; la próxima Beta es **19.5** (1.19.5 
 Pruebas: `LiveSpeechTapTest` y `SubtitleAlignerTest` pasan (15/15) en el arnés local de Kotlin (no es una
 compilación de Android).
 
+**Grabación que se iba sola al canal en vivo (24 dic, 1:55 PM, dueño con fotos):** Bulls–Heat abierto
+desde Home: a la 1:55 la grabación ("Chicago Bulls at Miami Heat", con su barra), a la 1:56 el canal en
+vivo "NBA 7: Chicago Bulls vs Miami Heat 7:30 PM ET", sin poder ir atrás ni adelante. Dueño: no hizo
+nada, no salió ningún mensaje. Logs de Supabase: la lista de la grabación se pidió a la 1:54 y a la 1:55
+y nunca más. Lo único que va al vivo sin mensaje: el aviso de "la grabación se acabó"
+(`liveRecordingEnded`) de una grabación de la cuenta ya terminada iba a `dvrPlayAtOrLive(fin + 1 s, true)`
+→ sin otra grabación después → `dvrGoLive()`. (El de un error también iba al vivo, con un aviso.)
+Causa exacta de que el reproductor diera "se acabó" a los 5 minutos: sin confirmar (no hay log de esa TV).
+Arreglo (dueño: "Cuando hay un recording, se queda con el nombre de recording"; al final "se queda al
+final"): una grabación de la cuenta ya terminada **nunca se va sola al vivo**: si "se acabó" lejos de su
+final, sigue desde donde estaba (máx. 2 veces, log "DVR: the recording ended at…"); en su final, la
+próxima parte si hay otra grabación, si no se queda ahí con su nombre y su barra; con un error se abre
+otra vez donde estaba (máx. 2) y si no, queda el error en pantalla. Solo "Go Live" va al vivo. Lo que
+se está grabando todavía sigue igual (al final de lo grabado, en vivo). Sin compilar todavía.
+
 **Key Plays cortadas (24 dic, dueño):** "cuando llega el touchdown, ya, se quita la jugada... que termine
 completo". Lo vio en Patriots–Chiefs (retraso medido ~23 s). Arreglo en el grabador 1.11.4 (rctv-control):
 cada jugada sigue bastante más después de la anotación (touchdown 32 s en vez de 18, triples 12 en vez de

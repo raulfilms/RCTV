@@ -826,14 +826,68 @@ fun PlayerScreen(
     // A recorded show chosen on Home's Catch Up: the channel opens on it, from its start.
     val dvrHandoffMs = remember(dvrChannel?.id) { dvrChannel?.let { LiveDvrHandoff.take(it.id) } }
     LaunchedEffect(dvrChannel?.id) { dvrHandoffMs?.let { dvrPlayAt(it) } }
+    // RCTV (owner, 24 Dec 2026): how many times the account's recording playing now was opened
+    // again by itself (ended before its end, or an error): twice at most.
+    val dvrRecoveries = remember(dvrState.segmentStartMs, dvrState.cloud) { intArrayOf(0) }
+    // RCTV (owner, 24 Dec 2026): the account's recording opened again from [atMs] (real time).
+    val dvrReopenAt: (com.nuvio.tv.domain.model.LiveTvChannel, Long) -> Unit = { channel, atMs ->
+        dvrJobs[1]?.cancel()
+        dvrJobs[1] = liveScope.launch {
+            kotlinx.coroutines.delay(DVR_RECOVER_WAIT_MS)
+            val start = liveTvViewModel.dvrStart(channel, atMs)
+            if (exitDispatched || start == null) return@launch
+            liveTvViewModel.dvrPlayingRecording(channel, start)
+            viewModel.playLiveRecording(
+                url = start.url,
+                name = channel.name,
+                logo = channel.logoUrl,
+                recording = true,
+                startPositionMs = start.startPositionMs,
+                cloud = start.cloud,
+                recordingId = start.recordingId
+            )
+        }
+    }
     // The end of the recording: live again, or (far behind) the next part of it.
     LaunchedEffect(uiState.liveRecordingEnded) {
         if (!uiState.liveRecordingEnded) return@LaunchedEffect
         val state = liveTvViewModel.dvr.value
-        if (!state.recording || dvrChannel == null) return@LaunchedEffect
+        val channel = dvrChannel
+        if (!state.recording || channel == null) return@LaunchedEffect
         if (state.segmentEndMs >= System.currentTimeMillis() - 90_000L) dvrGoLive()
-        // The account's recording over: what's next of it (another recording), else live.
-        else if (state.cloud) dvrPlayAtOrLive(state.segmentEndMs + 1_000L, true)
+        else if (state.cloud) {
+            // RCTV (owner, 24 Dec 2026: Bulls–Heat opened from Home went to the live channel by itself,
+            // its name and its timeline gone: "Cuando hay un recording, se queda con el nombre de
+            // recording"; at the end "se queda al final"): the account's finished recording never goes
+            // live by itself. Ended before its end (a glitch): it goes on from where it was. At its
+            // end: the next part of it (another recording) when there is one, else it stays there.
+            val timeline = viewModel.playbackTimeline.value
+            val atMs = timeline.currentPosition
+            if (timeline.duration > 0L && atMs < timeline.duration - DVR_RECORDING_END_SLACK_MS) {
+                if (dvrRecoveries[0] >= DVR_RECOVER_MAX) return@LaunchedEffect
+                dvrRecoveries[0]++
+                android.util.Log.w("PlayerScreen", "DVR: the recording ended at ${atMs / 1000} s of ${timeline.duration / 1000} s: on from there")
+                viewModel.recordingEndHandled()
+                viewModel.onEvent(PlayerEvent.OnSeekTo(atMs))
+                return@LaunchedEffect
+            }
+            dvrJobs[1]?.cancel()
+            dvrJobs[1] = liveScope.launch {
+                val next = liveTvViewModel.dvrStart(channel, state.segmentEndMs + 1_000L)
+                // Nothing after it: it stays at its end, with its name and its timeline.
+                if (exitDispatched || next == null) return@launch
+                liveTvViewModel.dvrPlayingRecording(channel, next)
+                viewModel.playLiveRecording(
+                    url = next.url,
+                    name = channel.name,
+                    logo = channel.logoUrl,
+                    recording = true,
+                    startPositionMs = next.startPositionMs,
+                    cloud = next.cloud,
+                    recordingId = next.recordingId
+                )
+            }
+        }
         else dvrPlayAt(state.segmentEndMs)
     }
     // Live paused and played again: it goes on from where it was paused (as a recording).
@@ -857,6 +911,18 @@ fun PlayerScreen(
     // saying so, instead of an error screen or trying it again and again.
     LaunchedEffect(uiState.error, dvrRecording) {
         if (uiState.error == null || !dvrRecording) return@LaunchedEffect
+        val state = liveTvViewModel.dvr.value
+        val channel = dvrChannel
+        if (state.cloud && channel != null) {
+            // RCTV (owner, 24 Dec 2026: "Cuando hay un recording, se queda con el nombre de
+            // recording"): the account's recording never goes live by itself: it's opened again where
+            // it was (twice at most); then its error stays on screen (try again, or Back).
+            if (dvrRecoveries[0] >= DVR_RECOVER_MAX) return@LaunchedEffect
+            dvrRecoveries[0]++
+            android.util.Log.w("PlayerScreen", "DVR: the recording failed: opened again where it was")
+            dvrReopenAt(channel, dvrPositionNow())
+            return@LaunchedEffect
+        }
         com.nuvio.tv.core.diagnostics.RctvToast.makeText(liveContext, liveContext.getString(R.string.player_live_dvr_unavailable), android.widget.Toast.LENGTH_SHORT).show()
         dvrGoLive()
     }
