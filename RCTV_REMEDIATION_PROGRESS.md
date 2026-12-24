@@ -1117,6 +1117,11 @@ vuelve a donde estaba; solo en juegos grabados.
   terminar vuelve a donde estaba (o a live).
 - Depende de que el grabador escriba las jugadas (hoy llegan vacías: el servidor de la app le quita
   las jugadas a ESPN; ver el arreglo del grabador).
+- **Estado 24 dic, 1:14 AM:** grabador 1.11.2 instalado (el servidor lo ve). Su log: "Denver Nuggets at
+  Los Angeles Lakers: Key Plays: ESPN's plays couldn't be had yet": ESPN sigue bloqueando al VPS
+  directo. **Pendiente:** otro camino para las jugadas de ESPN (que el servidor de la app las deje pasar
+  cuando las pide el grabador, o un paso por otro servidor). Mientras tanto la app no enseña la llamita
+  ni la pestaña (sin jugadas no salen). El Beta 19.4 todavía no se ha corrido.
 
 ### Panel de un juego grabado: el de la derecha, no pantalla completa (23 dic 2026, 10:52 PM)
 
