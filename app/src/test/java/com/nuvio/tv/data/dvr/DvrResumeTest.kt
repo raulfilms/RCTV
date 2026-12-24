@@ -85,4 +85,21 @@ class DvrResumeTest {
         // Key plays are always a choice: something is asked.
         assertNull(DvrResume.only(DvrResume.options(live = false, resume = false, startOver = true, keyPlays = true)))
     }
+
+    @Test
+    fun aRecordedGamesPanelInTheOwnersWords() {
+        val live = BeginOption.WATCH_LIVE
+        val resume = BeginOption.RESUME
+        val plays = BeginOption.KEY_PLAYS
+        val over = BeginOption.START_OVER
+        // On now: Join live, the flame, Start from beginning; started: Resume instead of Join live.
+        assertEquals(listOf(live, plays, over), DvrResume.gameOptions(live = true, resume = false, keyPlays = true))
+        assertEquals(listOf(resume, plays, over), DvrResume.gameOptions(live = true, resume = true, keyPlays = true))
+        // No key plays (yet, or a fight): the same without the flame.
+        assertEquals(listOf(live, over), DvrResume.gameOptions(live = true, resume = false, keyPlays = false))
+        assertEquals(listOf(resume, over), DvrResume.gameOptions(live = true, resume = true, keyPlays = false))
+        // Over: Watch Key Plays, Resume (started), Start from beginning.
+        assertEquals(listOf(plays, resume, over), DvrResume.gameOptions(live = false, resume = true, keyPlays = true))
+        assertEquals(listOf(over), DvrResume.gameOptions(live = false, resume = false, keyPlays = false))
+    }
 }

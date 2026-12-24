@@ -304,9 +304,12 @@ private fun GameDvrChoiceDialog(
     val keyPlaysAt = androidx.compose.runtime.remember(recording.id, keyPlays) {
         com.nuvio.tv.ui.screens.player.keyPlaysBeginAt(recording, keyPlays, live = false, resumeMs = null)
     }
-    val options = com.nuvio.tv.data.dvr.DvrResume.options(
-        live = false, resume = resumeMs != null, startOver = true, keyPlays = keyPlaysAt != null
-    )
+    val isGame = com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(recording)
+    val options = if (isGame) {
+        com.nuvio.tv.data.dvr.DvrResume.gameOptions(live = false, resume = resumeMs != null, keyPlays = keyPlaysAt != null)
+    } else {
+        com.nuvio.tv.data.dvr.DvrResume.options(live = false, resume = resumeMs != null, startOver = true)
+    }
     val onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit = { option ->
         when (option) {
             com.nuvio.tv.data.dvr.BeginOption.START_OVER -> onStartFromBeginning()
@@ -317,13 +320,14 @@ private fun GameDvrChoiceDialog(
             else -> onPlay()
         }
     }
-    if (com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(recording)) {
+    if (isGame) {
         val game = androidx.compose.runtime.remember(recording.id, event.id, keyPlays) {
             com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(recording, event, keyPlays)
         }
         com.nuvio.tv.ui.screens.livetv.RecordedGameChoicePanel(
             game = game,
             options = options,
+            live = false,
             onChoose = onChoose,
             onDismiss = onDismiss
         )

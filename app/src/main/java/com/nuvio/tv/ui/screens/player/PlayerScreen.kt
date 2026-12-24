@@ -2651,8 +2651,8 @@ fun PlayerScreen(
                 val resumeAt = dvrResumeAtMs
                 val keyPlaysFrom = resumeAt ?: promptGame.recordedFromMs
                 val keyPlaysOffered = promptKeyPlays?.let { KeyPlaysRun.from(it.recordingId, it.moments, keyPlaysFrom) } != null
-                val promptOptions = com.nuvio.tv.data.dvr.DvrResume.options(
-                    live = true, resume = resumeAt != null, startOver = true, keyPlays = keyPlaysOffered
+                val promptOptions = com.nuvio.tv.data.dvr.DvrResume.gameOptions(
+                    live = true, resume = resumeAt != null, keyPlays = keyPlaysOffered
                 )
                 val promptGameInfo = remember(promptGame.id, promptKeyPlays, watchingGame?.id) {
                     com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(promptGame, watchingGame, promptKeyPlays?.keyPlays)
@@ -2664,9 +2664,16 @@ fun PlayerScreen(
                     dvrPromptVisible = false
                     runCatching { containerFocusRequester.requestFocus() }
                 }
-                com.nuvio.tv.ui.screens.livetv.RecordedGameChoiceContent(
+                // RCTV Key Plays (owner, 23 Dec 2026, 10:52 PM): the app's side panel, not the whole screen.
+                Box(modifier = Modifier.fillMaxSize().zIndex(2.2f)) {
+                com.nuvio.tv.ui.screens.livetv.RecordedGameSidePanel(
                     game = promptGameInfo,
                     options = promptOptions,
+                    live = true,
+                    onDismiss = {
+                        dvrPromptVisible = false
+                        runCatching { containerFocusRequester.requestFocus() }
+                    },
                     onChoose = { option ->
                         dvrPromptVisible = false
                         runCatching { containerFocusRequester.requestFocus() }
@@ -2677,14 +2684,11 @@ fun PlayerScreen(
                             com.nuvio.tv.data.dvr.BeginOption.START_OVER -> dvrPlayAt(promptProgram.startMs)
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(2.2f),
                     onKey = { event ->
                         if (event.action == android.view.KeyEvent.ACTION_DOWN) promptPressed++
-                        false
                     }
                 )
+                }
             } else if (dvrPromptVisible && promptProgram != null && !uiState.showControls) {
                 LiveDvrStartPrompt(
                     programTitle = watchingGame?.let(LiveGameTitle::of)

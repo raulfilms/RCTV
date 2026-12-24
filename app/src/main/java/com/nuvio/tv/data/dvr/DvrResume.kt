@@ -59,6 +59,23 @@ object DvrResume {
      * it; [startOver]: it can be played from its start (a recording, or the provider's catch-up);
      * [keyPlays]: a recorded game with key plays (see [BeginOption.KEY_PLAYS]).
      */
+    /**
+     * RCTV Key Plays (owner, 23 Dec 2026, 10:52 PM): a recorded game's choices in its panel (YouTube
+     * TV's): on now, Join live, or "Resume from last watch" instead once this profile started it
+     * ("en vez de decir Join Live, dice Resume from Last Watch"), then the key plays, then Start from
+     * beginning; over: Watch Key Plays, Resume from last watch (started), Start from beginning.
+     */
+    fun gameOptions(live: Boolean, resume: Boolean, keyPlays: Boolean): List<BeginOption> = buildList {
+        if (live) {
+            add(if (resume) BeginOption.RESUME else BeginOption.WATCH_LIVE)
+            if (keyPlays) add(BeginOption.KEY_PLAYS)
+        } else {
+            if (keyPlays) add(BeginOption.KEY_PLAYS)
+            if (resume) add(BeginOption.RESUME)
+        }
+        add(BeginOption.START_OVER)
+    }
+
     fun options(live: Boolean, resume: Boolean, startOver: Boolean, keyPlays: Boolean = false): List<BeginOption> = buildList {
         if (live) add(BeginOption.WATCH_LIVE)
         // RCTV Key Plays (owner, 23 Dec 2026): a game over: "Watch Key Plays" first; on now, after

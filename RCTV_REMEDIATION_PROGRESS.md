@@ -1098,6 +1098,25 @@ abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
   repetición, nuevo, pedido otra vez, sin datos de episodio, juego, quitado y vuelto a pedir) y en
   `supabase-dvr-series.sql` de rctv-control.
 
+### Panel de un juego grabado: el de la derecha, no pantalla completa (23 dic 2026, 10:52 PM)
+
+Dueño (con foto del panel de YouTube TV): "yo no quiero la pantalla completa. Yo quiero lo mismo que
+tenemos en la aplicación, que es el tile de la derecha… con la foto… de los equipos… arriba y abajo…
+Join Live, Catch Up to Live Through Key Plays, Start from Beginning… Si ya yo empecé a ver el juego…
+en vez de decir Join Live, dice Resume from Last Watch".
+
+- `RecordedGameChoicePanel` ahora es el panel de la derecha de la app (`ChoiceSidePanel`, el mismo de
+  los shows): arriba la tarjeta del juego (los dos logos en sus colores, cortada en diagonal), debajo
+  el nombre del juego y "liga · día · canal", y luego "How would you like to begin watching?" con las
+  palabras e íconos de YouTube TV (Join live, la llamita, Start from beginning; Resume from last
+  watch). Dentro del player, el mismo panel a la derecha (`RecordedGameSidePanel` /
+  `ChoiceSidePanelBody`), sin pantalla completa.
+- Orden nuevo para juegos (`DvrResume.gameOptions`, prueba `aRecordedGamesPanelInTheOwnersWords`): en
+  vivo, Join live (o Resume from last watch si ya lo empezó, en vez de Join live), la llamita, Start from
+  beginning; terminado: Watch Key Plays, Resume (si lo empezó), Start from beginning. Los shows y lo
+  que no es juego siguen igual.
+- Solo sintaxis revisada y pruebas sueltas; no compilado ni probado en la TV.
+
 ### DVR: atrás y adelante en lo que se está grabando, otra vez (23 dic 2026, noche)
 
 Dueño (Beta 19.3, Bulls at Heat en vivo, "Start from beginning"): "no me está dando para adelante ni

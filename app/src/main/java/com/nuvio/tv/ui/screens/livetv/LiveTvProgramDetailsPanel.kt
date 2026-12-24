@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -469,7 +471,6 @@ fun TitleChoicePanel(
  * lines about it, its description, then the choices (Watch Live, Resume from last watch, Watch From
  * Beginning: the Guide's own words). Focus starts on the first choice; Back or the dimmed side closes it.
  */
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun ChoiceSidePanel(
     picture: @Composable () -> Unit,
@@ -478,10 +479,10 @@ fun ChoiceSidePanel(
     description: String?,
     options: List<com.nuvio.tv.data.dvr.BeginOption>,
     onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** RCTV Key Plays (owner, 23 Dec 2026): a recorded game's question and YouTube TV's words. */
+    game: ChoiceSidePanelGame? = null
 ) {
-    // The OK that opened it is let go here: it must not choose for the person.
-    var ready by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(
@@ -491,6 +492,35 @@ fun ChoiceSidePanel(
     ) {
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         androidx.compose.runtime.SideEffect { window?.setDimAmount(0f) }
+        ChoiceSidePanelBody(picture, detailsLine, infoLine, description, options, onChoose, onDismiss, game)
+    }
+}
+
+/**
+ * RCTV Key Plays (owner, 23 Dec 2026, his photo of YouTube TV's panel): a recorded game's choices:
+ * "How would you like to begin watching?" over them, YouTube TV's words and icons (Join live, the
+ * flame, Start from beginning). [live]: the game is still on (the flame's words).
+ */
+data class ChoiceSidePanelGame(val live: Boolean)
+
+/** The side panel itself (the player shows it over the game, without a dialog). */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ChoiceSidePanelBody(
+    picture: @Composable () -> Unit,
+    detailsLine: String?,
+    infoLine: String?,
+    description: String?,
+    options: List<com.nuvio.tv.data.dvr.BeginOption>,
+    onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit,
+    onDismiss: () -> Unit,
+    game: ChoiceSidePanelGame? = null,
+    /** Keys before the choices see them (the player: a press keeps it up longer). */
+    onKey: ((android.view.KeyEvent) -> Unit)? = null
+) {
+    // The OK that opened it is let go here: it must not choose for the person.
+    var ready by remember { mutableStateOf(false) }
+    run {
         Box(modifier = Modifier.fillMaxSize()) {
             // What's behind, dimmed, on the left; choosing it closes the panel (as in the Guide).
             Box(
@@ -556,9 +586,22 @@ fun ChoiceSidePanel(
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
+                if (game != null) {
+                    Text(
+                        text = stringResource(R.string.begin_watching_title),
+                        color = AppleTvColors.Label,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 10.dp)
+                    )
+                }
                 val actions = options.map { option ->
                     when (option) {
-                        com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> DetailsAction(
+                        // RCTV Key Plays (owner, 23 Dec 2026): a game in YouTube TV's words.
+                        com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE -> if (game != null) DetailsAction(
+                            Icons.Default.Sensors, stringResource(R.string.game_begin_join_live), { onChoose(option) }
+                        ) else DetailsAction(
                             Icons.Default.PlayArrow, stringResource(R.string.livetv_watch_live_btn), { onChoose(option) }
                         )
                         com.nuvio.tv.data.dvr.BeginOption.RESUME -> DetailsAction(
@@ -570,15 +613,18 @@ fun ChoiceSidePanel(
                             Icons.Default.Whatshot,
                             stringResource(
                                 when {
-                                    com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE !in options -> R.string.keyplays_watch
+                                    !(game?.live ?: (com.nuvio.tv.data.dvr.BeginOption.WATCH_LIVE in options)) -> R.string.keyplays_watch
                                     com.nuvio.tv.data.dvr.BeginOption.RESUME in options -> R.string.keyplays_catch_up
                                     else -> R.string.keyplays_catch_up_to_live
                                 }
                             ),
                             { onChoose(option) }
                         )
-                        // RCTV (owner, 22 Dec 2026): the Guide's words, "Watch From Beginning", everywhere.
-                        com.nuvio.tv.data.dvr.BeginOption.START_OVER -> DetailsAction(
+                        // RCTV (owner, 22 Dec 2026): the Guide's words, "Watch From Beginning", everywhere
+                        // (a game: YouTube TV's "Start from beginning", 23 Dec).
+                        com.nuvio.tv.data.dvr.BeginOption.START_OVER -> if (game != null) DetailsAction(
+                            Icons.Default.SkipPrevious, stringResource(R.string.dvr_start_from_beginning), { onChoose(option) }
+                        ) else DetailsAction(
                             Icons.Default.Replay, stringResource(R.string.livetv_watch_from_beginning_btn), { onChoose(option) }
                         )
                     }
@@ -596,6 +642,7 @@ fun ChoiceSidePanel(
                         .padding(horizontal = 16.dp)
                         .onPreviewKeyEvent { event ->
                             val native = event.nativeKeyEvent
+                            onKey?.invoke(native)
                             val select = native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                                 native.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
                                 native.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER

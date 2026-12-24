@@ -433,9 +433,12 @@ fun LibraryScreen(
         val keyPlaysAt = remember(recording.id, keyPlays, resumeAt, onNow) {
             com.nuvio.tv.ui.screens.player.keyPlaysBeginAt(recording, keyPlays, live = onNow, resumeMs = resumeAt)
         }
-        val options = com.nuvio.tv.data.dvr.DvrResume.options(
-            live = onNow, resume = canResume, startOver = true, keyPlays = keyPlaysAt != null
-        )
+        val isGame = com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(recording)
+        val options = if (isGame) {
+            com.nuvio.tv.data.dvr.DvrResume.gameOptions(live = onNow, resume = canResume, keyPlays = keyPlaysAt != null)
+        } else {
+            com.nuvio.tv.data.dvr.DvrResume.options(live = onNow, resume = canResume, startOver = true)
+        }
         val onChoose: (com.nuvio.tv.data.dvr.BeginOption) -> Unit = { option ->
             dvrChoice = null
             when (option) {
@@ -448,14 +451,15 @@ fun LibraryScreen(
                 com.nuvio.tv.data.dvr.BeginOption.START_OVER -> viewModel.playDvr(recording, fromBeginning = true, onRoute = onOpenRoute)
             }
         }
-        if (com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.isGame(recording)) {
-            // RCTV Key Plays (owner, 23 Dec 2026: "todo se cambia a ese panel"): YouTube TV's panel.
+        if (isGame) {
+            // RCTV Key Plays (owner, 23 Dec 2026): the app's side panel with the game's card on top.
             val game = remember(recording.id, keyPlays) {
                 com.nuvio.tv.ui.screens.livetv.RecordedGameInfo.of(recording, card.event, keyPlays)
             }
             com.nuvio.tv.ui.screens.livetv.RecordedGameChoicePanel(
                 game = game,
                 options = options,
+                live = onNow,
                 onChoose = onChoose,
                 onDismiss = { dvrChoice = null }
             )

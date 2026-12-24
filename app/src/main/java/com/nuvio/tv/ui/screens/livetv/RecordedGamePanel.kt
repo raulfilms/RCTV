@@ -134,174 +134,71 @@ data class RecordedGameInfo(
     }
 }
 
-/** The panel over the screen it was opened on (Back closes it). */
+/**
+ * RCTV Key Plays (owner, 23 Dec 2026, 10:52 PM: "yo no quiero la pantalla completa… lo mismo que
+ * tenemos en la aplicación, que es el tile de la derecha… con la foto… de los equipos arriba y abajo…
+ * Join live, Catch up to live through key plays, Start from beginning"): the app's panel on the right
+ * (as for shows), the game's card on top, then YouTube TV's question and choices. Back closes it.
+ */
 @Composable
 fun RecordedGameChoicePanel(
     game: RecordedGameInfo,
     options: List<BeginOption>,
+    /** The game is still on (the flame's words: catch up to live, or watch them all). */
+    live: Boolean,
     onChoose: (BeginOption) -> Unit,
     onDismiss: () -> Unit
 ) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        androidx.compose.runtime.SideEffect { window?.setDimAmount(0f) }
-        RecordedGameChoiceContent(game = game, options = options, onChoose = onChoose, modifier = Modifier.fillMaxSize())
-    }
+    ChoiceSidePanel(
+        picture = { RecordedGameCard(game = game, modifier = Modifier.fillMaxWidth(), corner = 0.dp) },
+        detailsLine = game.title,
+        infoLine = game.infoLine(),
+        description = null,
+        options = options,
+        onChoose = onChoose,
+        onDismiss = onDismiss,
+        game = ChoiceSidePanelGame(live = live)
+    )
 }
 
-/** The panel itself (the player shows it over the game, without a dialog). */
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** The same panel over the player (a game's channel opened while it's recorded), without a dialog. */
 @Composable
-fun RecordedGameChoiceContent(
+fun RecordedGameSidePanel(
     game: RecordedGameInfo,
     options: List<BeginOption>,
+    live: Boolean,
     onChoose: (BeginOption) -> Unit,
-    modifier: Modifier = Modifier,
-    /** Keys before the choices see them (the player: Up or Down leaves it live). */
-    onKey: ((android.view.KeyEvent) -> Boolean)? = null
+    onDismiss: () -> Unit,
+    onKey: ((android.view.KeyEvent) -> Unit)? = null
 ) {
-    // The OK that opened it is let go here: it must not choose for the person.
-    var ready by remember { mutableStateOf(false) }
-    val live = BeginOption.WATCH_LIVE in options
-    val resume = BeginOption.RESUME in options
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        repeat(12) {
-            withFrameNanos { }
-            if (runCatching { first.requestFocus(); true }.getOrDefault(false)) return@LaunchedEffect
-        }
-    }
-    Box(
-        modifier = modifier.background(
-            Brush.horizontalGradient(
-                0f to Color(0xF20B0C0F),
-                0.55f to Color(0xEB111216),
-                1f to Color(0xF2121318)
-            )
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 64.dp, vertical = 44.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // The game.
-            Column(modifier = Modifier.weight(0.46f)) {
-                if (game.league.isNotBlank()) {
-                    Text(
-                        text = game.league,
-                        color = AppleTvColors.LabelSecondary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-                RecordedGameCard(game = game, modifier = Modifier.fillMaxWidth())
-                Spacer(modifier = Modifier.height(12.dp))
-                val day = remember(game.startMs) { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(game.startMs)) }
-                Text(
-                    text = listOf(day, game.channelName).filter { it.isNotBlank() }.joinToString(" • "),
-                    color = AppleTvColors.LabelSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = game.title,
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (BeginOption.KEY_PLAYS in options) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(R.string.keyplays_available_note),
-                        color = AppleTvColors.LabelTertiary,
-                        fontSize = 12.sp,
-                        maxLines = 2
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(56.dp))
-            // How to begin.
-            Column(
-                modifier = Modifier
-                    .weight(0.54f)
-                    .onPreviewKeyEvent { event ->
-                        val native = event.nativeKeyEvent
-                        if (onKey?.invoke(native) == true) return@onPreviewKeyEvent true
-                        val select = native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                            native.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
-                            native.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-                        if (select) {
-                            if (native.action == android.view.KeyEvent.ACTION_DOWN && native.repeatCount == 0) ready = true
-                            if (!ready) return@onPreviewKeyEvent true
-                        }
-                        false
-                    },
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.begin_watching_title),
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    modifier = Modifier.padding(bottom = 12.dp, start = 4.dp)
-                )
-                options.forEachIndexed { index, option ->
-                    val (icon, label) = when (option) {
-                        BeginOption.WATCH_LIVE -> Icons.Default.Sensors to stringResource(R.string.game_begin_join_live)
-                        BeginOption.RESUME -> Icons.Default.History to stringResource(R.string.begin_watching_resume)
-                        BeginOption.KEY_PLAYS -> Icons.Default.Whatshot to stringResource(
-                            when {
-                                !live -> R.string.keyplays_watch
-                                resume -> R.string.keyplays_catch_up
-                                else -> R.string.keyplays_catch_up_to_live
-                            }
-                        )
-                        BeginOption.START_OVER -> Icons.Default.SkipPrevious to stringResource(R.string.dvr_start_from_beginning)
-                    }
-                    GameChoiceButton(
-                        icon = icon,
-                        label = label,
-                        onClick = { onChoose(option) },
-                        modifier = Modifier
-                            .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
-                            .focusProperties {
-                                left = FocusRequester.Cancel
-                                right = FocusRequester.Cancel
-                                if (index == 0) up = FocusRequester.Cancel
-                                if (index == options.lastIndex) down = FocusRequester.Cancel
-                            }
-                    )
-                }
-            }
-        }
-    }
+    ChoiceSidePanelBody(
+        picture = { RecordedGameCard(game = game, modifier = Modifier.fillMaxWidth(), corner = 0.dp) },
+        detailsLine = game.title,
+        infoLine = game.infoLine(),
+        description = null,
+        options = options,
+        onChoose = onChoose,
+        onDismiss = onDismiss,
+        game = ChoiceSidePanelGame(live = live),
+        onKey = onKey
+    )
+}
+
+/** "NBA · Wed, Dec 23 · Prime Video". */
+private fun RecordedGameInfo.infoLine(): String {
+    val day = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(startMs))
+    return listOf(league, day, channelName).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /** The game's card: the two teams' logos on their colors, split on a slant. */
 @Composable
-fun RecordedGameCard(game: RecordedGameInfo, modifier: Modifier = Modifier) {
+fun RecordedGameCard(game: RecordedGameInfo, modifier: Modifier = Modifier, corner: androidx.compose.ui.unit.Dp = 14.dp) {
     val leftColor = remember(game.left.color) { lerp(game.left.color, Color.Black, 0.18f) }
     val rightColor = remember(game.right.color) { lerp(game.right.color, Color.Black, 0.18f) }
     Box(
         modifier = modifier
-            .widthIn(max = 460.dp)
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(corner))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -347,37 +244,6 @@ private fun TeamMark(team: RecordedGameTeam, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
-        }
-    }
-}
-
-/** A choice: white when focused, like the app's menus. */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun GameChoiceButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
-            contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp))
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(text = label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
