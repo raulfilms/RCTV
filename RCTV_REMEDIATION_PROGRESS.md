@@ -1135,6 +1135,13 @@ la foto redonda del jugador (o el logo del equipo, o la silueta de una persona),
 jugada de Okoro (1er cuarto 11:13) salía con el programa de antes del juego: la jugada está colocada antes
 de tiempo (pendiente de revisar, igual que en la NFL).
 
+**Muchas más Key Plays, sin límite (24 dic, dueño):** "si el juego tiene 40 jugadas, pon 40, pon 50, pon
+60, no me pongas 16" (YouTube TV ~48 en la NFL). Grabador 1.11.5: NFL también terceras/cuartas
+convertidas, cuartas paradas y avances de 10+ yardas (Patriots–Chiefs 47, eran 17); NBA cada triple,
+clavada y tapón (Pistons–Thunder 62, eran 6); universidad 37 (eran 10); béisbol cada hit. Hockey y fútbol
+igual (ESPN no da más). Los keyplays.json viejos se rehacen solos. App: la etiqueta "4TH DOWN STOP"
+(`keyPlayTag`); las demás nuevas salen solas ("FIRST DOWN", "BIG PLAY", "BLOCK", "HIT").
+
 **Key Plays cortadas (24 dic, dueño):** "cuando llega el touchdown, ya, se quita la jugada... que termine
 completo". Lo vio en Patriots–Chiefs (retraso medido ~23 s). Arreglo en el grabador 1.11.4 (rctv-control):
 cada jugada sigue bastante más después de la anotación (touchdown 32 s en vez de 18, triples 12 en vez de

@@ -750,6 +750,8 @@ private fun keyPlayTag(kind: String): String = when (kind) {
     "three" -> "3-POINTER"
     "go_ahead" -> "GO-AHEAD"
     "buzzer" -> "BUZZER BEATER"
+    // RCTV (owner, 24 Dec 2026: many more plays, recorder 1.11.5): a fourth down stopped.
+    "stop" -> "4TH DOWN STOP"
     else -> kind.replace('_', ' ').uppercase(Locale.ROOT)
 }
 
