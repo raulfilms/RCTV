@@ -64,22 +64,6 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
                 )
                 persistedTrackPreference = loaded
             } ?: Log.d(PlayerRuntimeController.TAG, "TRACK_PREF load: skipped (contentId is null)")
-            // Subtitle delay is keyed per-videoId, so it is loaded separately
-            // from the track selection above. This happens before
-            // initializePlayer() because the renderers factory snapshots
-            // subtitleDelayUs from _uiState.value.subtitleDelayMs on build.
-            // RCTV (owner's rule): only this release's own correction (see subtitleCorrectionKey).
-            subtitleCorrectionKey()?.let { vid ->
-                val savedDelayMs = trackPreferenceDataStore.loadSubtitleDelayMs(vid)
-                if (savedDelayMs != null && savedDelayMs != 0) {
-                    subtitleDelayUs.set(savedDelayMs.toLong() * 1000L)
-                    _uiState.update { it.copy(subtitleDelayMs = savedDelayMs) }
-                    Log.d(
-                        PlayerRuntimeController.TAG,
-                        "TRACK_PREF load: restored subtitleDelayMs=$savedDelayMs for videoId=$vid"
-                    )
-                }
-            }
         } else {
             Log.d(
                 PlayerRuntimeController.TAG,
@@ -92,6 +76,30 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
                 message = "skipped=true reason=persisted-already-set " +
                     "audio=${persistedTrackPreference?.audio?.language}/${persistedTrackPreference?.audio?.name} " +
                     "subtitle=${persistedTrackPreference?.subtitle?.javaClass?.simpleName ?: "none"}"
+            )
+        }
+        // Subtitle delay is keyed per-videoId, so it is loaded separately
+        // from the track selection above. This happens before
+        // initializePlayer() because the renderers factory snapshots
+        // subtitleDelayUs from _uiState.value.subtitleDelayMs on build.
+        // RCTV (owner, 24 Dec 2026): another video (episode or release) starts with its own saved
+        // delay, or with none: Young Sheldon S3E13's own subtitles came out 6 s late, S3E12's sync
+        // shift kept on. The same one started again (a retry) keeps the delay it has.
+        val delayOwner = subtitleDelayOwnerNow()
+        if (delayOwner != subtitleDelayOwner) {
+            subtitleDelayOwner = delayOwner
+            // RCTV (owner's rule): only this release's own correction (see subtitleCorrectionKey).
+            val savedDelayMs = subtitleCorrectionKey()
+                ?.let { trackPreferenceDataStore.loadSubtitleDelayMs(it) }
+                ?.takeIf { it != 0 } ?: 0
+            subtitleDelayUs.set(savedDelayMs.toLong() * 1000L)
+            _uiState.update { it.copy(subtitleDelayMs = savedDelayMs) }
+            subtitleDelayByApp = savedDelayMs != 0
+            setSubtitleTimeScale(1.0)
+            Log.d(
+                PlayerRuntimeController.TAG,
+                "TRACK_PREF load: subtitleDelayMs=$savedDelayMs for this video " +
+                    if (savedDelayMs != 0) "(its saved one)" else "(none saved)"
             )
         }
         contentId?.takeIf { it.isNotBlank() }?.let { id ->

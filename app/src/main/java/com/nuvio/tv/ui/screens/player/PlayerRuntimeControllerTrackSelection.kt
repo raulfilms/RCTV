@@ -760,6 +760,13 @@ internal fun PlayerRuntimeController.captureCurrentAudioSelectionForSubtitleRefr
  * release (its torrent, or its file's name), never applied to another release of the same movie or
  * episode, whose timing differs. Null when the release isn't known: then nothing is kept.
  */
+/**
+ * RCTV (owner, 24 Dec 2026): the video the subtitle delay on now belongs to: its correction key, or
+ * (none: no release known) the episode and the address playing.
+ */
+internal fun PlayerRuntimeController.subtitleDelayOwnerNow(): String =
+    subtitleCorrectionKey() ?: "${currentVideoId.orEmpty()}|$currentStreamUrl"
+
 internal fun PlayerRuntimeController.subtitleCorrectionKey(): String? {
     val video = currentVideoId?.takeIf { it.isNotBlank() } ?: return null
     val release = currentInfoHash?.takeIf { it.isNotBlank() }?.lowercase()

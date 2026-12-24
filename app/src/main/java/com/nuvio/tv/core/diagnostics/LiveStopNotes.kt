@@ -1,11 +1,15 @@
 package com.nuvio.tv.core.diagnostics
 
+import android.os.Process
 import android.os.SystemClock
+import io.sentry.Attachment
 import io.sentry.Breadcrumb
+import io.sentry.Hint
 import io.sentry.Sentry
 import io.sentry.SentryEvent
 import io.sentry.SentryLevel
 import io.sentry.protocol.Message
+import java.util.concurrent.Executors
 
 /**
  * RCTV (owner: every channel that stalls noted in Sentry): a live channel's stop and what the app
@@ -56,9 +60,55 @@ object LiveStopNotes {
                 com.nuvio.tv.core.rctvcontrol.RctvIptvConnections.allowed?.let { setTag("rctv.iptv_connections", it.toString()) }
                 clean.forEach { (key, value) -> setExtra(key, value) }
             }
-            Sentry.captureEvent(event)
+            // RCTV (owner, 24 Dec 2026: "verifícate los canales en vivo"): with the TV's own log of
+            // that moment (what the provider answered), cleaned as bug reports' are; read off the
+            // player's thread. It changes nothing in how channels load.
+            sender.execute {
+                runCatching {
+                    // No log (the TV doesn't allow it): the note goes as before.
+                    val log = runCatching { ownLog() }.getOrDefault("")
+                    if (log.isBlank()) Sentry.captureEvent(event)
+                    else Sentry.captureEvent(event, Hint.withAttachment(Attachment(log.toByteArray(Charsets.UTF_8), "app-log.txt", "text/plain")))
+                }
+            }
         }
     }
+
+    /** One report at a time, in the background. */
+    private val sender = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "rctv-live-stop").apply { isDaemon = true }
+    }
+
+    /** The app's own last [LOG_LINES] log lines (Android lets an app read its own), each cleaned. */
+    private fun ownLog(): String {
+        val process = ProcessBuilder("logcat", "-d", "-v", "time", "-t", LOG_LINES.toString(), "--pid=${Process.myPid()}")
+            .redirectErrorStream(true)
+            .start()
+        return try {
+            val text = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    process.inputStream.bufferedReader().useLines { lines ->
+                        for (line in lines) {
+                            if (text.length > LOG_MAX_CHARS) break
+                            val clean = com.nuvio.tv.core.bugreport.BugReportRedactor.redact(line).take(LOG_LINE_MAX)
+                            synchronized(text) { text.append(clean).append('\n') }
+                        }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            // Never waits long: what was read by then goes.
+            reader.join(LOG_TIMEOUT_MS)
+            synchronized(text) { text.toString() }
+        } finally {
+            runCatching { process.destroy() }
+        }
+    }
+
+    private const val LOG_LINES = 300
+    private const val LOG_MAX_CHARS = 60_000
+    private const val LOG_LINE_MAX = 400
+    private const val LOG_TIMEOUT_MS = 3_000L
 
     @Synchronized
     private fun allowed(channel: String): Boolean {

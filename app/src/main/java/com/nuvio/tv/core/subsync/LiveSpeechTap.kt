@@ -43,27 +43,42 @@ class LiveSpeechTap {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Chunk>?): Boolean = size > MAX_CHUNKS
     }
 
-    /** Starts hearing afresh; the number to [stop] it with. */
-    fun start(): Int = synchronized(lock) {
+    /** The video ([start]) what's kept was heard from. */
+    private var heardFrom: String? = null
+
+    /**
+     * Starts hearing; the number to [stop] it with. RCTV (owner, 24 Dec 2026: Young Sheldon on the
+     * Mi Box, OK held on CC near the end threw away the minutes heard and it never synced again): on
+     * the same [video] what was heard is kept, so another subtitle (or OK held on CC) is synced at
+     * once instead of after another minute of listening. Another video (or none named): afresh.
+     */
+    fun start(video: String? = null): Int = synchronized(lock) {
         session++
-        chunks.clear()
+        if (video == null || video != heardFrom) {
+            chunks.clear()
+            hearsPcm = false
+        }
+        heardFrom = video
         filter.reset()
         expectedNextUs = NO_TIME
-        hearsPcm = false
         listening = true
         session
     }
 
-    /** Stops hearing (when [session] is still the one started last). */
+    /**
+     * Stops hearing (when [session] is still the one started last). RCTV (owner, 24 Dec 2026): what
+     * was heard stays for the next subtitle on the same video (at most [MAX_CHUNKS] stretches).
+     */
     fun stop(session: Int) = synchronized(lock) {
         if (session != this.session) return@synchronized
         listening = false
-        chunks.clear()
     }
 
     /** The sound the player is about to send: decoded ([pcm], 16-bit or [isFloat]) or not. */
     fun configure(pcm: Boolean, sampleRate: Int, channels: Int, isFloat: Boolean) = synchronized(lock) {
         this.pcm = pcm && sampleRate > 0 && channels > 0
+        // RCTV: the sound goes out undecoded from now on: nothing more is heard (what was is kept).
+        if (!this.pcm) hearsPcm = false
         this.isFloat = isFloat
         this.sampleRate = sampleRate.coerceAtLeast(8_000)
         this.channels = channels.coerceAtLeast(1)

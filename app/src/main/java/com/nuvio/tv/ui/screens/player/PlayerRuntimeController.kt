@@ -436,6 +436,17 @@ class PlayerRuntimeController(
     internal var subtitleAutoAlignJob: Job? = null
     /** RCTV: subtitle lines show at this times their file's times (another frame rate's subtitle). */
     @Volatile internal var subtitleTimeScale: Double = 1.0
+    /**
+     * RCTV (owner, 24 Dec 2026: Young Sheldon S3E13's own subtitles came out 6 s late, the sync's
+     * shift of S3E12 kept): the video (episode and release) the subtitle delay on now belongs to.
+     * Another one starting gets its own saved delay, or none.
+     */
+    internal var subtitleDelayOwner: String? = null
+    /**
+     * RCTV (owner, 24 Dec 2026): the subtitle delay on now was set by the app (the sync, or saved from
+     * before), not by the person in this playback: another subtitle put on starts without it.
+     */
+    @Volatile internal var subtitleDelayByApp: Boolean = false
     /** RCTV: the next episode made ready ~7 minutes before the end (see NextEpisodePrefetch). */
     internal var nextEpisodePrefetch: NextEpisodePrefetch? = null
     /** RCTV: the other audio language's source, found and opened while the title plays (instant switch). */

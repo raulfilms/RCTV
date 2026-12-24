@@ -1125,6 +1125,8 @@ internal fun PlayerRuntimeController.setSubtitleDelayMs(targetMs: Int, showOverl
     val currentState = _uiState.value
     val keepInlineInSubtitleOverlay = showOverlay && currentState.showSubtitleOverlay
 
+    // RCTV (owner): set by the person: kept when another subtitle is put on.
+    subtitleDelayByApp = false
     subtitleDelayUs.set(newDelayMs.toLong() * 1000L)
     if (isUsingMpvEngine()) {
         mpvView?.setSubtitleDelayMs(newDelayMs)

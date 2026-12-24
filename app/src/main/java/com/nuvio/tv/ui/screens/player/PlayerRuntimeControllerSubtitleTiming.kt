@@ -85,6 +85,8 @@ internal fun PlayerRuntimeController.applySubtitleAutoSyncCue(cueStartTimeMs: Lo
         .toInt()
         .coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
 
+    // RCTV (owner): set by the person (the line they marked): kept when another subtitle is put on.
+    subtitleDelayByApp = false
     subtitleDelayUs.set(newDelayMs.toLong() * 1000L)
     _uiState.update {
         it.copy(

@@ -1069,6 +1069,50 @@ inglés (incluidos de BluRay, como sus fuentes). Desde aquí no se ve qué hizo 
 - Lo que se sospecha (sin confirmar): en la Mi Box la sincronización solo oye el sonido que el
   reproductor decodifica; con audio Dolby/DD+ que pasa directo a la TV no hay nada que oír.
 
+### Subtítulos y canales en vivo: lo que dijeron los reportes de la 19.4 (24 dic 2026)
+
+Dueño: "Verifícate los subtítulos, verifícate los canales en vivo y arréglame esos errores".
+Reportes RC-KMPK4Y y RC-DN3MYV (Young Sheldon T3E12 y T3E13, Mi Box, 19.4, 2:51 a 2:57 AM):
+
+- **E12:** la app puso unos de AIOStreams (los escogidos antes en ese episodio) que iban ~6 s fuera.
+  La Mi Box tardó 2 minutos en encontrar unos de OpenSubtitles que sí cuadraban (+6150 ms): tiene que
+  oír ~45 s del reproductor, y OpenSubtitles rechazó 10 archivos ("too many requests") porque se
+  pedían 6 a la vez; esos no se compararon. El dueño aguantó OK en CC cerca del final y la app botó
+  lo que había oído: el episodio se acabó antes de volver a cuadrar.
+- **E13:** la app puso los subtítulos que vienen dentro del video, pero salieron ~6 s fuera (dueño:
+  "estaban fuera de tiempo"). **Causa:** el ajuste de +6150 ms de E12 se quedaba puesto al pasar al
+  próximo episodio (`subtitleDelayMs` del estado nunca volvía a cero; solo se cargaba el guardado si
+  había uno). También al cambiar de subtítulos en el mismo video se quedaba el del archivo anterior.
+
+Arreglos (los tres con el OK del dueño):
+1. **El ajuste es de su video:** al empezar otro video (episodio o fuente) se pone el ajuste guardado
+   de ese video, o ninguno (`subtitleDelayOwner`, `subtitleDelayOwnerNow()` en
+   `preparePlaybackBeforeStart`). Un reintento del mismo video lo deja como está.
+2. **Otro subtítulo empieza sin el ajuste que la app puso para el anterior** (`subtitleDelayByApp`,
+   `clearAppSubtitleDelay`); el que la persona puso a mano en esta reproducción se respeta. El guardado
+   de ese video se borra para que no vuelva.
+3. **Lo oído se queda para el mismo video** (`LiveSpeechTap.start(video)`; `stop` ya no lo bota): otro
+   subtítulo, o OK en CC, cuadra enseguida con lo ya oído. Otro video empieza de cero. Prueba nueva en
+   `LiveSpeechTapTest`.
+4. **Otros archivos del idioma: 2 a la vez** (eran 6) y los que no se pudieron bajar se piden otra vez
+   después de 3 s (`SIBLINGS_AT_ONCE`, `SIBLINGS_RETRY_PAUSE_MS`).
+
+Queda: en la TV del dueño, T3E13 (esa fuente) puede tener guardado el ajuste malo de +6150 ms de
+anoche; con el arreglo 2 se quita solo al cambiar de subtítulo, o con "reset" en el control del ajuste.
+
+**Canales en vivo** (Sentry RCTV-TV-4 y RCTV-TV-B): no es nuevo de la 19.4 (112 veces desde el 7 de
+diciembre, todas las versiones y varias TVs). Siempre "no picture on first start": el canal no da imagen
+en 15 s (8 s si tiene otra versión) y la app se reconecta sola. Anoche en la Mi Box: A&E (2:50 AM) el
+servidor del proveedor rechazó la conexión segura 9 veces en sus dos versiones (SSLHandshakeException;
+la app no se salta la conexión segura); Cooking Channel nunca dio imagen en 3 intentos (una sola
+versión: caído en el proveedor); Food Network, Bravo, Game Show Network y REELZ una reconexión cada
+uno. **Arreglo (OK del dueño):** esos avisos ahora llevan las últimas 300 líneas del log de la TV,
+limpias como las de los reportes (`LiveStopNotes`, leído fuera del hilo del reproductor). No cambia cómo
+cargan los canales. Sin compilar todavía; la próxima Beta es **19.5** (1.19.5 sería menor que 19.4).
+
+Pruebas: `LiveSpeechTapTest` y `SubtitleAlignerTest` pasan (15/15) en el arnés local de Kotlin (no es una
+compilación de Android).
+
 ### Add to Library en el reproductor: graba enseguida y se puede ir para atrás (23 dic 2026)
 
 El dueño: "le doy a tu library el juego, rápidamente se graba automáticamente. Y automáticamente en el

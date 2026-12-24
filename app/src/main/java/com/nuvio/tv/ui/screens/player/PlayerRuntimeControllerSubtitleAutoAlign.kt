@@ -101,8 +101,14 @@ private const val AHEAD_EVERY_MS = 6L * 60 * 1000
 /** Files of the chosen language compared at most (each a small download), each given this long. */
 private const val MAX_SIBLINGS = 20
 private const val SIBLING_TIMEOUT_MS = 15_000L
-/** RCTV (owner, faster sync): downloaded this many at a time (it was one by one). */
-private const val SIBLINGS_AT_ONCE = 6
+/**
+ * RCTV (owner, faster sync): downloaded this many at a time (it was one by one). RCTV (owner, 24 Dec
+ * 2026: OpenSubtitles refused 10 of Young Sheldon's asked 6 at a time, "too many requests", and
+ * those were never compared): 2 at a time.
+ */
+private const val SIBLINGS_AT_ONCE = 2
+/** RCTV (owner, 24 Dec 2026): the ones that couldn't be had are asked once more after this pause. */
+private const val SIBLINGS_RETRY_PAUSE_MS = 3_000L
 /** Another file is put on when it stands out this much more clearly than the one chosen. */
 private const val SWITCH_MARGIN = 1.0
 
@@ -221,9 +227,17 @@ private object HeardSpeech {
 /** Watches the subtitle chosen: each external one is synced to the audio as soon as it's on. */
 internal fun PlayerRuntimeController.startSubtitleAutoAlignWatch() {
     scope.launch {
+        // RCTV (owner, 24 Dec 2026): the subtitle on before, and the video it was on.
+        var before: Subtitle? = null
+        var beforeOwner: String? = null
         _uiState.map { it.selectedAddonSubtitle }.distinctUntilChanged().collect { subtitle ->
             subtitleAutoAlignJob?.cancel()
             setSubtitleTimeScale(1.0)
+            val owner = subtitleDelayOwnerNow()
+            // Another subtitle on the same video: the app's delay for the one before goes.
+            if (before != null && beforeOwner == owner) clearAppSubtitleDelay(owner)
+            before = subtitle
+            beforeOwner = owner
             if (subtitle == null) return@collect
             subtitleAutoAlignJob = scope.launch {
                 try {
@@ -291,8 +305,9 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
     }
     val sync = SubtitleSync(subtitle, streamUrl, headers, cues)
     sync.appliedDelayMs = _uiState.value.subtitleDelayMs
-    // The sound ExoPlayer decodes is heard from now on (mpv plays its own).
-    val tapSession = if (isUsingMpvEngine()) null else liveSpeechTap.start()
+    // The sound ExoPlayer decodes is heard from now on (mpv plays its own). RCTV (owner, 24 Dec
+    // 2026): on the same video, with what was heard already (another subtitle, OK held on CC).
+    val tapSession = if (isUsingMpvEngine()) null else liveSpeechTap.start(streamUrl)
     try {
         // Put on by the sync itself (the best file of its language): its match is known.
         subtitleChoice.takePicked(streamUrl, subtitle)?.let { picked ->
@@ -542,15 +557,25 @@ private suspend fun PlayerRuntimeController.switchToBestOfLanguage(
         .take(MAX_SIBLINGS)
     var best: Subtitle? = null
     var bestFound: SubtitleAlignment? = null
-    // RCTV (owner, faster sync): the files not downloaded yet, several at a time.
-    others.filterNot { sync.siblingCues.containsKey(it.url) }.chunked(SIBLINGS_AT_ONCE).forEach { batch ->
-        if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return false
-        val got = kotlinx.coroutines.coroutineScope {
-            batch.map { other ->
-                async { other.url to withTimeoutOrNull(SIBLING_TIMEOUT_MS) { subtitleCueSpans(other) } }
-            }.map { it.await() }
+    // RCTV (owner, faster sync): the files not downloaded yet, several at a time. RCTV (owner, 24 Dec
+    // 2026): the ones that couldn't be had (refused: too many asked) once more, after a pause.
+    val toGet = others.filterNot { sync.siblingCues.containsKey(it.url) }
+    for (round in 0..1) {
+        val pending = if (round == 0) toGet else toGet.filter { sync.siblingCues[it.url] == null }
+        if (pending.isEmpty()) break
+        if (round == 1) {
+            Log.i(TAG, "${pending.size} subtitle files couldn't be had: asked once more")
+            delay(SIBLINGS_RETRY_PAUSE_MS)
         }
-        got.forEach { (url, cues) -> sync.siblingCues[url] = cues }
+        for (batch in pending.chunked(SIBLINGS_AT_ONCE)) {
+            if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return false
+            val got = kotlinx.coroutines.coroutineScope {
+                batch.map { other ->
+                    async { other.url to withTimeoutOrNull(SIBLING_TIMEOUT_MS) { subtitleCueSpans(other) } }
+                }.map { it.await() }
+            }
+            got.forEach { (url, cues) -> sync.siblingCues[url] = cues }
+        }
     }
     for (other in others) {
         if (!stillOn(sync.subtitle, sync.streamUrl) || handChanged(sync)) return false
@@ -715,8 +740,31 @@ internal fun PlayerRuntimeController.setSubtitleTimeScale(scale: Double) {
     }
 }
 
+/**
+ * RCTV (owner, 24 Dec 2026: "el ajuste... vuelve a cero al cambiar de subtítulos; el que tú pongas a
+ * mano se respeta"): the delay the app set for the subtitle that was on (the sync's, or one saved
+ * before) doesn't go with another one; that one's own sync finds its own. One the person set in this
+ * playback stays. Only on the video the delay belongs to ([owner]); another video starting gets its
+ * own where it's prepared (preparePlaybackBeforeStart).
+ */
+private fun PlayerRuntimeController.clearAppSubtitleDelay(owner: String) {
+    if (!subtitleDelayByApp || owner != subtitleDelayOwner) return
+    subtitleDelayByApp = false
+    if (_uiState.value.subtitleDelayMs == 0) return
+    Log.i(TAG, "Another subtitle on: the delay the app set for the one before is taken off")
+    noteSubtitleStep("sync: the shift for the subtitle before taken off")
+    subtitleDelayUs.set(0L)
+    if (isUsingMpvEngine()) mpvView?.setSubtitleDelayMs(0)
+    _uiState.update { it.copy(subtitleDelayMs = 0) }
+    refreshActiveSubtitleTrackAfterTimingChange()
+    // Not this release's correction any more (only the delay: the subtitle choice is saved as it was).
+    subtitleCorrectionKey()?.let { key -> scope.launch { trackPreferenceDataStore.saveSubtitleDelayMs(key, null) } }
+}
+
 /** The found delay, set like the delay control sets it (without showing the control). */
 private fun PlayerRuntimeController.applyAutoAlignedDelay(delayMs: Int) {
+    // RCTV (owner, 24 Dec 2026): the app's: it doesn't go with another subtitle.
+    subtitleDelayByApp = true
     subtitleDelayUs.set(delayMs.toLong() * 1000L)
     if (isUsingMpvEngine()) mpvView?.setSubtitleDelayMs(delayMs)
     _uiState.update { it.copy(subtitleDelayMs = delayMs) }

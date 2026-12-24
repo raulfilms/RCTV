@@ -120,4 +120,38 @@ class LiveSpeechTapTest {
         tap.stop(second)
         assertFalse(tap.listening)
     }
+
+    @Test
+    fun `another subtitle on the same video keeps what was heard, another video starts afresh`() {
+        // RCTV (owner, 24 Dec 2026): OK held on CC on the Mi Box threw away the minutes heard.
+        val dialogue = dialogue(9, 0, 30L * 60 * 1000)
+        val tap = LiveSpeechTap()
+        val first = tap.start("episode-12")
+        tap.configure(pcm = true, sampleRate = rate, channels = 6, isFloat = false)
+        play(tap, dialogue, 13L * 60 * 1000, 90_000, channels = 6, seed = 10)
+        tap.stop(first)
+        assertFalse(tap.listening)
+        // Another subtitle (or OK held on CC) on the same video: ready at once.
+        tap.start("episode-12")
+        assertTrue(tap.listening)
+        assertTrue(tap.hearsPcm)
+        assertEquals(90_000L, tap.heardMs())
+        val speech = tap.speech()
+        assertNotNull(speech)
+        val subtitle = dialogue.map { CueSpan(it.startMs - 6_150, it.endMs - 6_150) }
+        val found = SubtitleAligner.align(subtitle, speech!!)
+        assertNotNull(found)
+        assertTrue("offset ${found!!.offsetMs}", abs(found.offsetMs - 6_150) <= 60)
+        // The next episode: nothing of the one before.
+        tap.start("episode-13")
+        assertEquals(0L, tap.heardMs())
+        assertFalse(tap.hearsPcm)
+        // The sound going out undecoded: nothing more is heard (what was is kept).
+        tap.configure(pcm = true, sampleRate = rate, channels = 2, isFloat = false)
+        play(tap, dialogue, 0, 50_000, channels = 2, seed = 11)
+        assertTrue(tap.hearsPcm)
+        tap.configure(pcm = false, sampleRate = rate, channels = 2, isFloat = false)
+        assertFalse(tap.hearsPcm)
+        assertEquals(50_000L, tap.heardMs())
+    }
 }
