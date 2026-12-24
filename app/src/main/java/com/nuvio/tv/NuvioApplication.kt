@@ -118,8 +118,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // RCTV: the subtitle sync's sound reader runs in a process of its own (":speech"); none of
         // the app's start-up (crash screen, memory guard, channels, plugins) belongs there. Its
-        // crash is kept for bug reports (it never closes the app): see attachBaseContext.
-        if (isSpeechProcess()) return
+        // crash is kept for bug reports (it never closes the app): see attachBaseContext. RCTV (owner,
+        // 24 Dec 2026): the remote's mic button watcher (":mic") likewise needs none of it.
+        if (isSpeechProcess() || isMicProcess()) return
         // Built now, in the app's own process (as when they were injected): see the fields.
         startupSyncService.get()
         androidTvChannelSyncService.get()
@@ -167,12 +168,15 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         LocaleCache.localeTag = tag ?: ""
     }
 
-    private fun isSpeechProcess(): Boolean {
-        val name = runCatching {
-            java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000').substringBefore('\u0000')
-        }.getOrNull().orEmpty()
-        return name.endsWith(com.nuvio.tv.core.subsync.SpeechAnalysisService.PROCESS_SUFFIX)
-    }
+    private fun isSpeechProcess(): Boolean =
+        currentProcessName().endsWith(com.nuvio.tv.core.subsync.SpeechAnalysisService.PROCESS_SUFFIX)
+
+    private fun isMicProcess(): Boolean =
+        currentProcessName().endsWith(com.nuvio.tv.core.voice.MicButtonWatcher.PROCESS_SUFFIX)
+
+    private fun currentProcessName(): String = runCatching {
+        java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000').substringBefore('\u0000')
+    }.getOrNull().orEmpty()
 
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         val imageOkHttpClient by lazy {

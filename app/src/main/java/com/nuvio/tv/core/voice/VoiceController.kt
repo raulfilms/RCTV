@@ -102,9 +102,22 @@ class VoiceController @Inject constructor(
     private var listening = false
     private var work: Job? = null
     private var hide: Job? = null
+    private var listenStartedAt = 0L
+    /** A start that came from Google's window: once more if Google still holds the microphone. */
+    private var googleRetries = 0
+
+    /**
+     * RCTV (owner, 24 Dec 2026): the remote's Google button while RCTV is open, taken back from
+     * Google ([MicButtonWatcher]). A Google window that opened from RCTV's own listening (some TVs
+     * show one) isn't a new press.
+     */
+    fun onMicFromGoogle() {
+        if (listening && android.os.SystemClock.elapsedRealtime() - listenStartedAt < OWN_WINDOW_MS) return
+        onMicPressed(fromGoogle = true)
+    }
 
     /** The remote's microphone button (or [onMicPressed] again: stop listening). */
-    fun onMicPressed() {
+    fun onMicPressed(fromGoogle: Boolean = false) {
         if (!VoiceControl.ENABLED) return
         if (listening) {
             stopListening()
@@ -127,6 +140,7 @@ class VoiceController @Inject constructor(
         }
         work?.cancel()
         hide?.cancel()
+        googleRetries = if (fromGoogle) 1 else 0
         startListening()
     }
 
@@ -148,6 +162,18 @@ class VoiceController @Inject constructor(
             override fun onError(error: Int) {
                 listening = false
                 Log.i(TAG, "VOICE_ERROR: $error")
+                // Google was just closed and may still hold the microphone: once more, a moment later.
+                if (googleRetries > 0 && error in GOOGLE_BUSY_ERRORS) {
+                    googleRetries--
+                    scope.launch {
+                        delay(GOOGLE_RETRY_WAIT_MS)
+                        if (listening) return@launch
+                        runCatching { recognizer?.destroy() }
+                        recognizer = null
+                        startListening()
+                    }
+                    return
+                }
                 val message = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> context.getString(R.string.voice_not_understood)
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> context.getString(R.string.voice_mic_permission)
@@ -168,6 +194,7 @@ class VoiceController @Inject constructor(
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
         listening = true
+        listenStartedAt = android.os.SystemClock.elapsedRealtime()
         _bubble.value = VoiceBubble.Listening
         runCatching { speech.startListening(intent) }.onFailure {
             listening = false
@@ -425,6 +452,16 @@ class VoiceController @Inject constructor(
         const val TEAMS_KEEP_MS = 12L * 60 * 60 * 1000
         const val DONE_SHOWN_MS = 2_500L
         const val MESSAGE_SHOWN_MS = 5_000L
+        /** Google's window this soon after RCTV began listening came from RCTV's own listening. */
+        const val OWN_WINDOW_MS = 4_000L
+        const val GOOGLE_RETRY_WAIT_MS = 700L
+        /** Google still holding the microphone (or its recognizer) right after its window closed. */
+        val GOOGLE_BUSY_ERRORS = setOf(
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+            SpeechRecognizer.ERROR_AUDIO,
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED
+        )
         /** The leagues whose teams are known by name, the biggest first (a shared nickname goes to the first). */
         val TEAM_LEAGUES = listOf(
             "football:nfl", "basketball:nba", "baseball:mlb", "hockey:nhl", "basketball:wnba", "soccer:usa.1", "baseball:lidom"

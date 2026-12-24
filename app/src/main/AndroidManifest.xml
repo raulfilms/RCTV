@@ -104,6 +104,23 @@
             android:exported="false"
             android:process=":speech" />
 
+        <!-- RCTV (owner, 24 Dec 2026): the remote's mic button for RCTV while it's open (Android TV
+             gives it to Google first). Off until turned on in the TV's Accessibility settings; it
+             sees only which app's window opens. In a small process of its own. -->
+        <service
+            android:name=".core.voice.MicButtonWatcher"
+            android:exported="true"
+            android:label="@string/mic_watcher_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:process=":mic">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/mic_button_watcher" />
+        </service>
+
         <service
             android:name=".core.player.ExternalPlaybackKeepAliveService"
             android:exported="false"

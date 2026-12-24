@@ -3698,6 +3698,8 @@
     <string name="voice_not_found">No encontré \"%1$s\"</string>
     <string name="voice_failed">No funcionó. Intenta otra vez.</string>
     <string name="voice_mic_unavailable">El micrófono no está disponible en este equipo</string>
+    <string name="mic_watcher_label">Botón del micrófono de RCTV</string>
+    <string name="mic_watcher_description">Con RCTV abierto, el botón del micrófono del control le habla a RCTV en vez de a Google. Fuera de RCTV, Google funciona como siempre. RCTV solo ve qué app se abre, nunca lo que hay en la pantalla.</string>
     <string name="voice_mic_permission">Permite el micrófono para usar la voz</string>
     <string name="voice_put_channel_first">Pon un canal primero</string>
     <string name="voice_no_channel_number">No hay canal %1$s</string>

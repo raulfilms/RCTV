@@ -4230,6 +4230,8 @@
     <string name="voice_not_found">Couldn\'t find \"%1$s\"</string>
     <string name="voice_failed">That didn\'t work. Try again.</string>
     <string name="voice_mic_unavailable">The microphone isn\'t available on this device</string>
+    <string name="mic_watcher_label">RCTV Mic Button</string>
+    <string name="mic_watcher_description">While RCTV is open, the remote\'s mic button talks to RCTV instead of Google. Outside RCTV, Google works as always. RCTV only sees which app opens, never what\'s on the screen.</string>
     <string name="voice_mic_permission">Allow the microphone to use your voice</string>
     <string name="voice_put_channel_first">Put a channel on first</string>
     <string name="voice_no_channel_number">There\'s no channel %1$s</string>

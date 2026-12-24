@@ -374,6 +374,27 @@ open class MainActivity : ComponentActivity() {
     }
 
     /**
+     * RCTV (owner, 24 Dec 2026): the remote's Google button while RCTV is open. Android TV gives it
+     * to Google first; the "RCTV Mic Button" (turned on in the TV's Accessibility settings) brings
+     * RCTV back in front and says so here, and RCTV listens. Which Google window it was goes to the
+     * log and to Sentry (MicButtonNotes). Only this app can send it (not exported).
+     */
+    private val micFromGoogleReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val sent = intent ?: return
+            val action = sent.action ?: return
+            val taken = action == com.nuvio.tv.core.voice.MicButtonWatcher.ACTION_MIC
+            if (!taken && action != com.nuvio.tv.core.voice.MicButtonWatcher.ACTION_SEEN) return
+            val from = sent.getStringExtra(com.nuvio.tv.core.voice.MicButtonWatcher.EXTRA_FROM).orEmpty()
+            val window = sent.getStringExtra(com.nuvio.tv.core.voice.MicButtonWatcher.EXTRA_WINDOW).orEmpty()
+            val moved = sent.getBooleanExtra(com.nuvio.tv.core.voice.MicButtonWatcher.EXTRA_MOVED, false)
+            Log.i("RctvVoice", "MIC_KEY: google window ${if (taken) "taken" else "seen"} $from/$window moved=$moved")
+            com.nuvio.tv.core.voice.MicButtonNotes.note(taken, from, window, moved)
+            if (taken && com.nuvio.tv.core.voice.VoiceControl.ENABLED) voiceController.get().onMicFromGoogle()
+        }
+    }
+
+    /**
      * RCTV (owner): the TV turned off with the box left on can't be seen by the app: after 4 hours
      * without a button press while something plays, "Are you still watching?"; no answer in 60
      * seconds and everything stops and the app closes (as with the box off).
@@ -517,6 +538,16 @@ open class MainActivity : ComponentActivity() {
                 this,
                 screenOffReceiver,
                 android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                micFromGoogleReceiver,
+                android.content.IntentFilter(com.nuvio.tv.core.voice.MicButtonWatcher.ACTION_MIC).apply {
+                    addAction(com.nuvio.tv.core.voice.MicButtonWatcher.ACTION_SEEN)
+                },
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }
@@ -1966,6 +1997,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenOffReceiver) }
+        runCatching { unregisterReceiver(micFromGoogleReceiver) }
         super.onDestroy()
         PluginRuntimeHooks.onActivityDestroy()
     }

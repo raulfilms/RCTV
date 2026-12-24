@@ -1324,6 +1324,24 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   `LiveProgramLibrary.findSpokenTitle`, `LiveTvPlayerViewModel.recordWhatsOn`. 10 pruebas en
   `VoiceCommandsTest` (con los ejemplos del dueño).
 - Sin probar en una TV: compila solo en el build; para probarlo hay que prender el switch en un Beta.
+- **24 dic 2026, en la Mi Box el botón sigue abriendo Google** (dueño: "Le doy al micrófono y sigue
+  saliendo Google"). Ningún `MIC_KEY:` en los logs: el botón de Google nunca llega a la app (Android TV
+  se lo da a Google antes que a cualquier app, y en la TV solo acepta el asistente que viene de fábrica).
+  El dueño aprobó probar el truco de las apps que cambian botones ("Perfecto si hazlo"):
+  - `core/voice/MicButtonWatcher.kt`: servicio de Accesibilidad "RCTV Mic Button" (se prende una vez en
+    Settings → Device Preferences → Accessibility). Solo ve qué ventana se abre (nunca lo que hay en la
+    pantalla ni las teclas). Si la voz de Google se abre justo encima de RCTV, pone a RCTV al frente
+    (la ventana de Google queda detrás) y le avisa a la app, que escucha. Fuera de RCTV, Google normal.
+    Proceso propio (`:mic`) para no cargar la memoria de la app; `NuvioApplication` no arranca nada ahí.
+  - `MicWindowRule.kt` (la regla, 8 pruebas en `MicWindowRuleTest`): una presión = una vez; si RCTV no
+    vuelve al frente, no lo repite hasta 5 s (nunca en loop); las barras del sistema no cuentan.
+  - `VoiceController.onMicFromGoogle`: si Google todavía tiene el micrófono, lo intenta una vez más a
+    los 0.7 s.
+  - Aviso a Sentry una vez por sesión: "Mic button: RCTV took it from Google" (de qué app era la
+    ventana y si RCTV pudo ponerse al frente), o "a voice window opened over RCTV" si fue otra.
+  - Riesgos dichos al dueño: puede que Google salga un instante; este tipo de apps ha puesto lentas
+    algunas TVs (con Accesibilidad prendida, Compose prepara la info de la pantalla). Si se siente
+    lenta, se apaga en Accessibility. Sin probar en la TV.
 
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
