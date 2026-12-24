@@ -656,14 +656,24 @@ fun PlayerScreen(
         keyPlaysSentAt[0] = android.os.SystemClock.elapsedRealtime()
         run.current?.let { dvrPlayAt(it.startAtMs) }
     }
+    // RCTV Key Plays tab (owner, 23 Dec 2026): one play chosen there plays, then back to where it was
+    // (Long.MAX_VALUE: live).
+    var keyPlaysReturnTo by remember { mutableStateOf<Long?>(null) }
     val keyPlaysStop: () -> Unit = {
         keyPlaysRun = null
         keyPlaysGame = null
         keyPlaysChannelId = null
+        keyPlaysReturnTo = null
     }
     // No play after: live (the game was on), else (owner: "para y vuelve a la página del juego") the
     // player closes, back to where the game was opened.
-    val keyPlaysFinish: () -> Unit = {
+    val keyPlaysFinish: () -> Unit = finish@{
+        val back = keyPlaysReturnTo
+        if (back != null) {
+            keyPlaysStop()
+            if (back == Long.MAX_VALUE) dvrGoLive() else dvrPlayAt(back)
+            return@finish
+        }
         val wasOn = keyPlaysGame?.recording == true
         keyPlaysStop()
         if (wasOn) {
@@ -707,7 +717,9 @@ fun PlayerScreen(
             if (now - keyPlaysSentAt[0] < KEYPLAYS_ARRIVE_WAIT_MS && !KeyPlaysRun.reached(moment, position)) continue
             // The game still on: the plays the recorder found since ("que se vaya siempre updating").
             val game = keyPlaysGame
-            if (game != null && game.recording && now - refreshedAt >= com.nuvio.tv.data.dvr.DvrKeyPlays.REFRESH_MS) {
+            if (game != null && game.recording && keyPlaysReturnTo == null &&
+                now - refreshedAt >= com.nuvio.tv.data.dvr.DvrKeyPlays.REFRESH_MS
+            ) {
                 refreshedAt = now
                 val fresh = keyPlaysChannel?.let { liveTvViewModel.cloudKeyPlays(it, moment.startAtMs) }
                 val current = keyPlaysRun
@@ -733,6 +745,35 @@ fun PlayerScreen(
         val on = keyPlaysChannelId ?: return@LaunchedEffect
         val playing = playingLiveChannel?.id ?: return@LaunchedEffect
         if (playing != on) keyPlaysStop()
+    }
+    // RCTV Key Plays tab (owner, 23 Dec 2026, YouTube TV; only recorded games): the game the account
+    // records on this channel, and the plays that have played here (hidden until then).
+    var keyPlaysTabGame by remember { mutableStateOf<LiveGameKeyPlays?>(null) }
+    var keyPlaysSeenVersion by remember { mutableStateOf(0) }
+    LaunchedEffect(dvrChannel?.id) {
+        keyPlaysTabGame = null
+        val channel = dvrChannel ?: return@LaunchedEffect
+        if (!com.nuvio.tv.data.dvr.KeyPlaysFeature.ENABLED) return@LaunchedEffect
+        var askedAt = 0L
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (askedAt == 0L || now - askedAt >= com.nuvio.tv.data.dvr.DvrKeyPlays.REFRESH_MS) {
+                askedAt = now
+                keyPlaysTabGame = try {
+                    liveTvViewModel.cloudKeyPlays(channel, dvrPositionNow())
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    keyPlaysTabGame
+                }
+            }
+            keyPlaysTabGame?.let { game ->
+                if (KeyPlaysSeen.mark(game.recordingId, KeyPlaysTabState.playingAt(game.moments, dvrPositionNow()))) {
+                    keyPlaysSeenVersion++
+                }
+            }
+            kotlinx.coroutines.delay(KEYPLAYS_SEEN_TICK_MS)
+        }
     }
     // Right is the next play, left the one before (the last one's next: done).
     val keyPlaysJump: (Boolean) -> Unit = { forward ->
@@ -2021,13 +2062,41 @@ fun PlayerScreen(
                 .fillMaxHeight()
                 .zIndex(3f)
         ) {
+            val tabGame = keyPlaysTabGame
+            val tabChannel = dvrChannel
+            val tabKeyPlays = remember(tabGame, keyPlaysSeenVersion, tabChannel?.id) {
+                if (tabGame == null || tabChannel == null) {
+                    null
+                } else {
+                    GameCenterKeyPlays(
+                        tab = KeyPlaysTabState.of(tabGame.moments, KeyPlaysSeen.of(tabGame.recordingId)),
+                        teams = tabGame.keyPlays.teams,
+                        onCatchUp = {
+                            showGameCenter = false
+                            runCatching { containerFocusRequester.requestFocus() }
+                            KeyPlaysTabState.of(tabGame.moments, KeyPlaysSeen.of(tabGame.recordingId)).firstHiddenAtMs
+                                ?.let { from -> keyPlaysStart(tabChannel, from, false) }
+                        },
+                        onPlay = { moment ->
+                            showGameCenter = false
+                            runCatching { containerFocusRequester.requestFocus() }
+                            val state = liveTvViewModel.dvr.value
+                            keyPlaysReturnTo = if (state.recording && state.channelId == tabChannel.id) dvrPositionNow() else Long.MAX_VALUE
+                            keyPlaysGame = tabGame
+                            keyPlaysChannelId = tabChannel.id
+                            keyPlaysGoTo(KeyPlaysRun(tabGame.recordingId, listOf(moment), 0))
+                        }
+                    )
+                }
+            }
             LiveGameCenterPanel(
                 state = gameCenterState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = 32.dp, end = 32.dp),
                 onChooseGame = openOtherGame,
-                focusTabSignal = gameCenterTabSignal
+                focusTabSignal = gameCenterTabSignal,
+                keyPlays = tabKeyPlays
             )
         }
 

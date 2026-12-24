@@ -4823,6 +4823,11 @@
     <string name="keyplays_available_note">Key Plays is available when watching the game live or with DVR</string>
     <string name="keyplays_count">%1$d of %2$d key plays</string>
     <string name="keyplays_exit">Exit Key Plays</string>
+    <string name="keyplays_catch_up_via">Catch up via key plays</string>
+    <plurals name="keyplays_hidden">
+        <item quantity="one">%1$d hidden key play</item>
+        <item quantity="other">%1$d hidden key plays</item>
+    </plurals>
     <!-- RCTV (owner): a Library game's reminder, 10, 5 and 2 minutes before it starts. -->
     <string name="game_reminder_watch">Watch</string>
     <string name="game_reminder_close">Close</string>

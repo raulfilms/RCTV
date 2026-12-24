@@ -155,3 +155,6 @@ internal fun DvrKeyPlaysExitButton(onClick: () -> Unit, modifier: Modifier = Mod
 
 /** A recorded game's panel in the player, with nothing pressed: live goes on (as the prompt it replaces). */
 internal const val DVR_GAME_PROMPT_TIMEOUT_MS = 15_000L
+
+/** How often the Key plays tab looks which play is playing (a play played here is seen). */
+internal const val KEYPLAYS_SEEN_TICK_MS = 1_000L

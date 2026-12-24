@@ -132,4 +132,23 @@ class LiveKeyPlaysTest {
         assertEquals("b", (step as KeyPlaysRun.Step.Play).run.current!!.play.id)
         assertEquals("a", run.next()!!.previous().current!!.play.id)
     }
+
+    @Test
+    fun theTabHidesWhatWasNotSeenAndListsTheNewestFirst() {
+        // Nothing seen: all 3 hidden, catching up from the first.
+        var tab = KeyPlaysTabState.of(moments, emptySet())
+        assertEquals(3, tab.hidden)
+        assertTrue(tab.seen.isEmpty())
+        assertEquals(recordedFrom + 600_000L, tab.firstHiddenAtMs)
+        // Playing through the first and the second: seen, the newest on top.
+        assertEquals(listOf("a"), KeyPlaysTabState.playingAt(moments, recordedFrom + 610_000L))
+        assertTrue(KeyPlaysTabState.playingAt(moments, recordedFrom + 700_000L).isEmpty())
+        assertTrue(KeyPlaysSeen.mark("tab", listOf("a")))
+        assertFalse(KeyPlaysSeen.mark("tab", listOf("a")))
+        KeyPlaysSeen.mark("tab", listOf("b"))
+        tab = KeyPlaysTabState.of(moments, KeyPlaysSeen.of("tab"))
+        assertEquals(1, tab.hidden)
+        assertEquals(listOf("b", "a"), tab.seen.map { it.play.id })
+        assertEquals(recordedFrom + 1_400_000L, tab.firstHiddenAtMs)
+    }
 }

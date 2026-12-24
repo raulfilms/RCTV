@@ -134,3 +134,45 @@ object LiveKeyPlaysHandoff {
 
     private const val MAX_AGE_NANOS = 60_000_000_000L
 }
+
+/**
+ * RCTV Key Plays tab (owner, 23 Dec 2026, his photos of YouTube TV: "cada Keyplay sigue subiendo y se
+ * sigue viendo"): a recorded game's plays as the game center shows them. Like YouTube TV, a play stays
+ * hidden until it has played on this TV (owner: always hidden until seen); the ones seen are listed,
+ * the newest on top, and the rest counted ("9 hidden key plays").
+ */
+data class KeyPlaysTabState(
+    val hidden: Int,
+    /** Seen, the newest first. */
+    val seen: List<KeyPlayMoment>,
+    /** Where catching up starts: the first play not seen yet. */
+    val firstHiddenAtMs: Long?
+) {
+    companion object {
+        fun of(moments: List<KeyPlayMoment>, seenIds: Set<String>): KeyPlaysTabState {
+            val (seen, hidden) = moments.partition { it.play.id in seenIds }
+            return KeyPlaysTabState(
+                hidden = hidden.size,
+                seen = seen.sortedByDescending { it.startAtMs },
+                firstHiddenAtMs = hidden.minOfOrNull { it.startAtMs }
+            )
+        }
+
+        /** The plays playing at the real time [positionMs] (a play is seen once it has played here). */
+        fun playingAt(moments: List<KeyPlayMoment>, positionMs: Long): List<String> =
+            moments.filter { positionMs >= it.startAtMs && positionMs < it.endAtMs }.map { it.play.id }
+    }
+}
+
+/** The plays each recorded game has played on this TV (while the app runs). */
+object KeyPlaysSeen {
+    private val seen = HashMap<String, MutableSet<String>>()
+
+    /** True when one of [playIds] wasn't seen before. */
+    @Synchronized
+    fun mark(recordingId: String, playIds: Collection<String>): Boolean =
+        playIds.isNotEmpty() && seen.getOrPut(recordingId) { HashSet() }.addAll(playIds)
+
+    @Synchronized
+    fun of(recordingId: String): Set<String> = seen[recordingId]?.toSet().orEmpty()
+}

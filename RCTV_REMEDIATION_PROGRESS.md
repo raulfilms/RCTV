@@ -1098,6 +1098,26 @@ abajo a la derecha, "recording" arriba en rojo y "you can go back now" abajo.
   repetición, nuevo, pedido otra vez, sin datos de episodio, juego, quitado y vuelto a pedir) y en
   `supabase-dvr-series.sql` de rctv-control.
 
+### Pestaña Key plays en el player (23 dic 2026, 11 PM)
+
+Dueño (fotos de YouTube TV): Scores, Stats y **Key plays**; arriba "Catch up via key plays" con cuántas
+quedan escondidas, debajo las ya vistas, la más nueva arriba, "cada Keyplay sigue subiendo". Respuestas:
+siempre escondidas hasta que se vean (sin importar el switch de marcadores); escoger una la pone y
+vuelve a donde estaba; solo en juegos grabados.
+
+- `LiveGameCenterPanel`: la pestaña Key plays sale solo con `GameCenterKeyPlays` (un juego que la cuenta
+  graba en ese canal). Tarjeta "Catch up via key plays · N hidden key plays" (la llamita) y las jugadas
+  vistas: foto del jugador sobre el color de su equipo con el logo, el texto de ESPN, la etiqueta
+  (TOUCHDOWN, 3-POINTER…) y "1ST · 14:52".
+- `KeyPlaysTabState` / `KeyPlaysSeen` (en `LiveKeyPlays.kt`, prueba
+  `theTabHidesWhatWasNotSeenAndListsTheNewestFirst`): una jugada se ve cuando se reproduce en esta TV
+  (en vivo, grabado o en el catch up); se recuerda mientras la app está abierta.
+- PlayerScreen: cada 30 s pide las jugadas del juego del canal (`cloudKeyPlays`), cada segundo marca la
+  que se está viendo. Catch up empieza en la primera escondida; una jugada escogida se pone y al
+  terminar vuelve a donde estaba (o a live).
+- Depende de que el grabador escriba las jugadas (hoy llegan vacías: el servidor de la app le quita
+  las jugadas a ESPN; ver el arreglo del grabador).
+
 ### Panel de un juego grabado: el de la derecha, no pantalla completa (23 dic 2026, 10:52 PM)
 
 Dueño (con foto del panel de YouTube TV): "yo no quiero la pantalla completa. Yo quiero lo mismo que

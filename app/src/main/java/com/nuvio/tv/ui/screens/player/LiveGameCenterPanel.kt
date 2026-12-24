@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,8 +68,20 @@ import java.util.Locale
 /** The game center's tabs, as YouTube TV's. */
 enum class GameCenterTab { SCORES, STATS, KEY_PLAYS }
 
-/** RCTV (owner): the tabs shown; Key plays is off for now. */
-private val SHOWN_TABS = listOf(GameCenterTab.SCORES, GameCenterTab.STATS)
+/** RCTV (owner): the tabs shown; Key plays only for a game the account records ([GameCenterKeyPlays]). */
+private val BASE_TABS = listOf(GameCenterTab.SCORES, GameCenterTab.STATS)
+
+/**
+ * RCTV Key Plays tab (owner, 23 Dec 2026, his photos of YouTube TV; "nada más los grabados"): a game the
+ * account records: "Catch up via key plays" (with how many are still hidden), then the plays already
+ * seen here, the newest on top. OK on a play plays it and goes back to where it was.
+ */
+class GameCenterKeyPlays(
+    val tab: KeyPlaysTabState,
+    val teams: Map<String, com.nuvio.tv.data.dvr.DvrKeyPlayTeam>,
+    val onCatchUp: () -> Unit,
+    val onPlay: (KeyPlayMoment) -> Unit
+)
 
 private val CardColor = Color(0xFF2B2B2F)
 private val CardShape = RoundedCornerShape(16.dp)
@@ -88,8 +101,11 @@ fun LiveGameCenterPanel(
     /** RCTV (owner, as YouTube TV): OK on another live game's card: watch it. */
     onChooseGame: (SportsEvent) -> Unit = {},
     /** RCTV (owner): changed (from the video, Right): the focus back on the tab shown. */
-    focusTabSignal: Int = 0
+    focusTabSignal: Int = 0,
+    /** RCTV Key Plays (owner, 23 Dec 2026): a recorded game's plays (null: no Key plays tab). */
+    keyPlays: GameCenterKeyPlays? = null
 ) {
+    val SHOWN_TABS = if (keyPlays != null) BASE_TABS + GameCenterTab.KEY_PLAYS else BASE_TABS
     var savedTab by rememberSaveable { mutableStateOf(GameCenterTab.SCORES) }
     // A tab that isn't shown (Key plays, kept from before) opens on Scores.
     val tab = savedTab.takeIf { it in SHOWN_TABS } ?: GameCenterTab.SCORES
@@ -140,7 +156,7 @@ fun LiveGameCenterPanel(
             when (tab) {
                 GameCenterTab.SCORES -> scoresItems(state, listEntry, onChooseGame)
                 GameCenterTab.STATS -> statsItems(state, listEntry)
-                GameCenterTab.KEY_PLAYS -> playsItems(state, listEntry)
+                GameCenterTab.KEY_PLAYS -> if (keyPlays != null) recordedPlaysItems(keyPlays, listEntry) else playsItems(state, listEntry)
             }
         }
     }
@@ -592,6 +608,164 @@ private fun PlayCard(play: GameCenterPlay, modifier: Modifier) {
         }
     }
 }
+
+// ---------------------------------------------------------------------- Key plays (recorded games)
+
+private fun LazyListScope.recordedPlaysItems(keyPlays: GameCenterKeyPlays, entry: FocusRequester) {
+    val tab = keyPlays.tab
+    if (tab.hidden > 0) {
+        item(key = "keyplays_catch_up") {
+            PanelCard(modifier = Modifier.entryIf(true, entry), onClick = keyPlays.onCatchUp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width(KEY_PLAY_THUMB_WIDTH)
+                            .height(KEY_PLAY_THUMB_HEIGHT)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF16171A)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.tv.material3.Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.Whatshot,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            stringResource(R.string.keyplays_catch_up_via),
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            androidx.compose.ui.res.pluralStringResource(R.plurals.keyplays_hidden, tab.hidden, tab.hidden),
+                            color = Dim,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (tab.seen.isEmpty() && tab.hidden == 0) {
+        message(R.string.game_center_no_plays)
+        return
+    }
+    itemsIndexed(tab.seen, key = { _, moment -> "keyplay_${moment.play.id}" }) { index, moment ->
+        RecordedPlayCard(
+            moment = moment,
+            team = keyPlays.teams[moment.play.teamId],
+            modifier = Modifier.entryIf(tab.hidden == 0 && index == 0, entry),
+            onClick = { keyPlays.onPlay(moment) }
+        )
+    }
+}
+
+@Composable
+private fun RecordedPlayCard(
+    moment: KeyPlayMoment,
+    team: com.nuvio.tv.data.dvr.DvrKeyPlayTeam?,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val play = moment.play
+    PanelCard(modifier = modifier, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // The player on his team's color, the team's logo in the corner (as YouTube TV).
+            Box(
+                modifier = Modifier
+                    .width(KEY_PLAY_THUMB_WIDTH)
+                    .height(KEY_PLAY_THUMB_HEIGHT)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(teamColor(team?.color, Color(0xFF3A3A40)))
+            ) {
+                val photo = play.athlete?.photoUrl
+                if (photo != null) {
+                    AsyncImage(
+                        model = photo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .size(KEY_PLAY_THUMB_HEIGHT)
+                    )
+                }
+                team?.logoUrl?.let { logo ->
+                    AsyncImage(
+                        model = logo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .align(if (photo != null) Alignment.TopStart else Alignment.Center)
+                            .padding(5.dp)
+                            .size(if (photo != null) 20.dp else 34.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = play.text.ifBlank { play.athlete?.name ?: team?.name.orEmpty() },
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val kind = keyPlayTag(play.kind)
+                    if (kind.isNotBlank()) {
+                        Text(
+                            text = kind,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    val whenInGame = listOf(shortPeriod(play.periodText, play.period), play.clock)
+                        .filter { it.isNotBlank() }.joinToString(" · ")
+                    if (whenInGame.isNotBlank()) {
+                        Text(whenInGame, color = Dim, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "touchdown" → "TOUCHDOWN", "three" → "3-POINTER" (the recorder's kind of play). */
+private fun keyPlayTag(kind: String): String = when (kind) {
+    "three" -> "3-POINTER"
+    "go_ahead" -> "GO-AHEAD"
+    "buzzer" -> "BUZZER BEATER"
+    else -> kind.replace('_', ' ').uppercase(Locale.ROOT)
+}
+
+/** "1st Quarter" → "1ST" (as YouTube TV), else the period's number. */
+private fun shortPeriod(text: String, number: Int): String {
+    val first = text.trim().substringBefore(' ')
+    return when {
+        first.isNotBlank() && first.any { it.isDigit() } -> first.uppercase(Locale.ROOT)
+        text.isNotBlank() -> text.uppercase(Locale.ROOT)
+        number > 0 -> number.toString()
+        else -> ""
+    }
+}
+
+private val KEY_PLAY_THUMB_WIDTH = 112.dp
+private val KEY_PLAY_THUMB_HEIGHT = 63.dp
 
 // ---------------------------------------------------------------------- Helpers
 

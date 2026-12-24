@@ -2123,6 +2123,11 @@
     <string name="keyplays_available_note">Las jugadas clave están disponibles al ver el juego en vivo o grabado</string>
     <string name="keyplays_count">%1$d de %2$d jugadas clave</string>
     <string name="keyplays_exit">Salir de las jugadas clave</string>
+    <string name="keyplays_catch_up_via">Ponerte al día con las jugadas clave</string>
+    <plurals name="keyplays_hidden">
+        <item quantity="one">%1$d jugada clave escondida</item>
+        <item quantity="other">%1$d jugadas clave escondidas</item>
+    </plurals>
     <!-- RCTV (owner): a Library game's reminder, 10, 5 and 2 minutes before it starts. -->
     <string name="game_reminder_watch">Ver</string>
     <string name="game_reminder_close">Cerrar</string>
