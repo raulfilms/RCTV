@@ -231,7 +231,14 @@ object LiveVersionScores {
     /** [url] played [ms] more (the watchdog, once a second while the picture moves). */
     @Synchronized
     fun played(context: Context, url: String, ms: Long) {
-        if (ms <= 0L || LiveTvChannelVersions.of(url).size < 2) return
+        if (ms <= 0L) return
+        if (LiveTvChannelVersions.of(url).size < 2) {
+            // RCTV IPTV Status (owner, 24 Dec 2026: "lo que la TV ve"): a channel with one version is
+            // told to the website too (its IPTV Status page); only told, nothing to rank here.
+            LiveVersionShare.attach(context)
+            LiveVersionShare.notePlayed(url, ms)
+            return
+        }
         load(context)
         val now = clock()
         val score = current(keyOf(url), now)
@@ -244,7 +251,19 @@ object LiveVersionScores {
     /** [url] stopped (a reconnect or a handover); the same stop noted twice counts once. */
     @Synchronized
     fun stopped(context: Context, url: String) {
-        if (LiveTvChannelVersions.of(url).size < 2) return
+        if (LiveTvChannelVersions.of(url).size < 2) {
+            // RCTV IPTV Status (owner: "si no quiere load o load rápido y se para rápido, es que no sirve
+            // el canal"): a channel with one version that didn't load or stopped is told too.
+            val now = clock()
+            val key = keyOf(url)
+            val last = lastStopAtMs[key]
+            if (last != null && now - last in 0 until SAME_STOP_MS) return
+            lastStopAtMs[key] = now
+            if (lastStopAtMs.size > MAX_KEPT) lastStopAtMs.clear()
+            LiveVersionShare.attach(context)
+            LiveVersionShare.noteStop(url)
+            return
+        }
         load(context)
         val now = clock()
         val key = keyOf(url)

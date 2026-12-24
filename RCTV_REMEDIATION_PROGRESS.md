@@ -1343,6 +1343,23 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
     algunas TVs (con Accesibilidad prendida, Compose prepara la info de la pantalla). Si se siente
     lenta, se apaga en Accessibility. Sin probar en la TV.
 
+### IPTV Status en el website (24 dic 2026)
+
+Dueño: "para yo poder saber cómo está la condición del IPTV service sin llamar a ellos ... qué canales
+están bien, qué canales no están bien". Escogió: lo que ven las TVs ("si no quiere load o load rápido y
+se para rápido, es que no sirve el canal") más un robot a las 4:00 AM de Puerto Rico, y email cuando el
+IPTV se caiga y cuando vuelva.
+
+- App (esta parte): `LiveVersionScores.played/stopped` ahora también le cuentan a la web los canales de
+  una sola versión (antes solo los de 2 o más). Solo se reportan (`LiveVersionShare`, con el beat de
+  playback que ya existe): no cambia cómo la TV escoge la versión ni cómo carga el canal.
+- Lo demás está en rctv-control: `supabase-iptv-status.sql`, `dvr-server` (iptv_status, channel_checks),
+  función pública `iptv-health` (solo UP/DOWN, para el email de Sentry), recorder 1.12.0
+  (`iptvwatch.py`) y la página **IPTV Status** del website.
+- Sentry hoy (24 dic): 17 paradas de canales, casi todas "no picture on first start" (el canal abre y
+  no manda imagen en 15 s; la app se reconecta sola). Cooking Channel 7 veces. Bravo y FOX no abrieron
+  a las 12:46–12:49 PM. Es del proveedor (el dueño dice que lo están arreglando); nada que arreglar en la app.
+
 ### Plan: Key Plays como YouTube TV (después del time-shift)
 
 Revisado el 22 dic 2026 con juegos reales en ESPN (Patriots–Chiefs, 76ers–Hornets, Capitals–Leafs,
