@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import java.time.LocalDate
@@ -12,8 +11,8 @@ import java.time.LocalDate
 /**
  * RCTV (owner, 24 Dec 2026: "que la aplicación me lo diga, yo le doy Go to Settings ... y ya"): Android
  * lets no app turn its own Accessibility service on, so RCTV asks on Home ("Turn on the mic button",
- * every TV, once a day until it's on) and opens the TV's Accessibility settings, at RCTV Mic Button
- * itself when the TV can (Android 11 and later). The person turns it on there once.
+ * every TV, once a day until it's on) and opens the TV's Accessibility settings, where the person
+ * chooses RCTV Mic Button and turns it on, once.
  */
 object MicButtonSetup {
     private const val PREFS = "rctv_mic_button"
@@ -47,16 +46,9 @@ object MicButtonSetup {
         prefs(context).edit().putString(KEY_ASKED_DAY, today).apply()
     }
 
-    /** The TV's Accessibility settings: at RCTV Mic Button when the TV can, else its list, else Settings. */
+    /** The TV's Accessibility settings (where RCTV Mic Button is listed), else the TV's Settings. */
     fun openSettings(context: Context): Boolean {
-        val component = ComponentName(context, MicButtonWatcher::class.java).flattenToString()
-        val tries = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                add(Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(Intent.EXTRA_COMPONENT_NAME, component))
-            }
-            add(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            add(Intent(Settings.ACTION_SETTINGS))
-        }
+        val tries = listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
         for (intent in tries) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             // A TV without that screen says so (ActivityNotFoundException): the next one is tried.

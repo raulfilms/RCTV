@@ -1346,8 +1346,8 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   to Settings ... y ya". Android no deja que una app prenda su propia Accesibilidad. Escogió: en todas
   las TVs, una vez al día hasta que esté prendido. `MicButtonSetup`: en Home (nunca encima de un
   mensaje del website ni del update diario) sale "Use the remote's mic with RCTV" con **Go to
-  Settings** (abre Accesibilidad; en Android 11+ trata de abrir RCTV Mic Button mismo y si la TV no
-  tiene esa pantalla abre la lista) y **Not now**. Cualquiera de los dos cuenta como preguntado hoy.
+  Settings** (abre la lista de Accesibilidad de la TV; la pantalla de un servicio solo no la puede
+  abrir una app) y **Not now**. Cualquiera de los dos cuenta como preguntado hoy.
 
 ### IPTV Status en el website (24 dic 2026)
 
