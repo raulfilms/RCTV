@@ -1113,6 +1113,12 @@ cargan los canales. Sin compilar todavía; la próxima Beta es **19.5** (1.19.5 
 Pruebas: `LiveSpeechTapTest` y `SubtitleAlignerTest` pasan (15/15) en el arnés local de Kotlin (no es una
 compilación de Android).
 
+**Key Plays cortadas (24 dic, dueño):** "cuando llega el touchdown, ya, se quita la jugada... que termine
+completo". Lo vio en Patriots–Chiefs (retraso medido ~23 s). Arreglo en el grabador 1.11.4 (rctv-control):
+cada jugada sigue bastante más después de la anotación (touchdown 32 s en vez de 18, triples 12 en vez de
+6, gol 20 en vez de 10...) y los keyplays.json viejos se rehacen solos. La app no cambia. Sin confirmar si
+además el retraso medido se queda corto en la NFL (las jugadas empiezan bastante antes del snap).
+
 ### Add to Library en el reproductor: graba enseguida y se puede ir para atrás (23 dic 2026)
 
 El dueño: "le doy a tu library el juego, rápidamente se graba automáticamente. Y automáticamente en el
