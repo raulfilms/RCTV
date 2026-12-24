@@ -181,6 +181,35 @@ object DvrLinks {
         )
     }
 
+    /**
+     * RCTV (owner, 24 Dec 2026: "todo el tiempo que está recording o que tenga live o lo que sea en un
+     * juego, tiene que tener este simbolito de los scores, stats y key plays"): a recorded game ESPN
+     * knows, as the game the player's stats button and its panel show (ESPN's own id, as Sports'
+     * games: "espn:basketball:nba:401…"). Null: not a game ESPN knows.
+     */
+    fun espnGameOf(rec: DvrRecording): SportsEvent? {
+        val espnId = rec.espnEventId?.trim()?.takeIf { it.isNotEmpty() && ':' !in it } ?: return null
+        val league = rec.espnLeague?.trim().orEmpty()
+        val sport = league.substringBefore('/', "")
+        val path = league.substringAfter('/', "")
+        if (sport.isBlank() || path.isBlank() || ':' in league || '/' in path) return null
+        // The teams (home first), else from the title ("Chicago Bulls at Miami Heat": away at home).
+        val (home, away) = when {
+            rec.teams.size >= 2 -> rec.teams[0] to rec.teams[1]
+            " at " in rec.title -> rec.title.substringAfter(" at ").trim() to rec.title.substringBefore(" at ").trim()
+            else -> "" to ""
+        }
+        return game(
+            id = "espn:$sport:$path:$espnId",
+            name = rec.title,
+            home = home,
+            away = away,
+            league = league,
+            startMs = rec.startMs,
+            recorded = rec.status == DvrStatus.RECORDED
+        )
+    }
+
     private fun gameOf(info: DvrEventInfo): SportsEvent? {
         if (info.kind != DvrRules.KIND_SPORTS || info.teams.size < 2) return null
         return game(info.eventKey, info.title, info.teams[0], info.teams[1], info.espnLeague, info.startMs, recorded = false)

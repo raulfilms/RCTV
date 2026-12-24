@@ -1135,6 +1135,14 @@ la foto redonda del jugador (o el logo del equipo, o la silueta de una persona),
 jugada de Okoro (1er cuarto 11:13) salía con el programa de antes del juego: la jugada está colocada antes
 de tiempo (pendiente de revisar, igual que en la NFL).
 
+**Botón de stats en las grabaciones de juegos y sin "Exit Key Plays" (24 dic, dueño con fotos):** "todo
+el tiempo que está recording o que tenga live o lo que sea en un juego, tiene que tener este simbolito de
+los scores, stats y key plays. Y quita el key plays abajo". En una grabación el panel buscaba el juego de
+lo que el canal da ahora (no el grabado), así que no salía el botón. Ahora la grabación de un juego que
+ESPN conoce le da su juego al panel (`DvrLinks.espnGameOf`: "espn:basketball:nba:401…", `recordingGame`
+en PlayerScreen) y sale el botón con Scores, Stats y Key plays. Quitado el botón "Exit Key Plays" de los
+controles; para salir de las Key Plays: mover la barra a mano (sigue desde ahí, `dvrScrub`) o Go Live.
+
 **Muchas más Key Plays, sin límite (24 dic, dueño):** "si el juego tiene 40 jugadas, pon 40, pon 50, pon
 60, no me pongas 16" (YouTube TV ~48 en la NFL). Grabador 1.11.5: NFL también terceras/cuartas
 convertidas, cuartas paradas y avances de 10+ yardas (Patriots–Chiefs 47, eran 17); NBA cada triple,

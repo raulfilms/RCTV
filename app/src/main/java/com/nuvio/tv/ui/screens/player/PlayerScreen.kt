@@ -783,6 +783,9 @@ fun PlayerScreen(
     }
     val dvrScrub: (Long) -> Unit = dvrScrub@{ deltaMs ->
         val channel = dvrChannel ?: return@dvrScrub
+        // RCTV (owner, 24 Dec 2026: no "Exit Key Plays" button): the timeline moved by hand leaves the
+        // key plays; it plays on from there, as any recording.
+        if (keyPlaysRun != null) keyPlaysStop()
         val now = System.currentTimeMillis()
         val oldest = if (channel.archiveDays > 0) {
             now - channel.archiveDays * 24L * 60 * 60 * 1000 + 60_000L
@@ -961,10 +964,20 @@ fun PlayerScreen(
     val liveNowProgram = remember(isLiveTvChannel, playingLiveChannel, liveGuide, liveMinute) {
         playingLiveChannel?.takeIf { isLiveTvChannel }?.let { liveGuide.programAt(it, System.currentTimeMillis()) }
     }
-    LaunchedEffect(isLiveTvChannel, gameMatchup?.eventId, playingLiveChannel?.id, liveNowProgram?.startMs) {
-        gameCenterViewModel.bindSportsGame(gameMatchup?.event.takeIf { isLiveTvChannel })
+    // RCTV (owner, 24 Dec 2026, his photo of a recorded game without it: "todo el tiempo que está
+    // recording o que tenga live o lo que sea en un juego, tiene que tener este simbolito de los
+    // scores, stats y key plays"): the account's recording playing is a game ESPN knows: that game,
+    // not what the channel shows now.
+    val recordingGame = remember(recordedShow?.id, dvrRecording, dvrState.cloud, dvrState.segmentStartMs, playingLiveChannel?.id, cloudRecordings) {
+        val recording = recordedShow ?: playingLiveChannel?.takeIf { dvrRecording && dvrState.cloud }
+            ?.let { liveTvViewModel.cloudRecordingAt(it, dvrState.segmentStartMs + 1_000L) }
+        recording?.let { com.nuvio.tv.data.dvr.DvrLinks.espnGameOf(it) }
+    }
+    LaunchedEffect(isLiveTvChannel, gameMatchup?.eventId, recordingGame?.id, playingLiveChannel?.id, liveNowProgram?.startMs) {
+        val opened = gameMatchup?.event ?: recordingGame
+        gameCenterViewModel.bindSportsGame(opened.takeIf { isLiveTvChannel })
         gameCenterViewModel.bindChannel(
-            playingLiveChannel.takeIf { isLiveTvChannel && gameMatchup?.event == null },
+            playingLiveChannel.takeIf { isLiveTvChannel && opened == null },
             liveNowProgram,
             liveGuide.epgByChannel
         )
@@ -1681,7 +1694,7 @@ fun PlayerScreen(
                 if (panelOrDialogOpen) return@onKeyEvent false
 
                 // RCTV Key Plays (owner, 23 Dec 2026): catching up, right is the next play, left the
-                // one before, and OK opens the controls (with "Exit Key Plays").
+                // one before, and OK opens the controls (their timeline moved by hand leaves them).
                 if (keyPlaysRun != null && isLiveTvChannel && !uiState.showControls && !uiState.showPauseOverlay) {
                     val native = keyEvent.nativeKeyEvent
                     when (native.keyCode) {
@@ -2642,7 +2655,9 @@ fun PlayerScreen(
                                 dvrGoLive()
                             },
                             picture = dvrPicture,
-                            onExitKeyPlays = if (keyPlaysRun != null) keyPlaysStop else null
+                            // RCTV (owner, 24 Dec 2026: "quita el key plays abajo, quita eso"): no
+                            // "Exit Key Plays" button; moving the timeline by hand, or Go Live, leaves them.
+                            onExitKeyPlays = null
                         )
                     } else {
                         null
