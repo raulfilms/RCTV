@@ -1355,6 +1355,32 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: la página de cada equipo (25 dic 2026, rama `redesign`)
+
+Dueño, con sus diseños (Mets): "Vas hacerlo igualito menos el background de atrás de la izquierda".
+
+- Arriba: el nombre, "NEXT GAME VS. ..." (amarillo) | "TOMORROW AT 1:00 PM" (celeste), el estadio;
+  Record Team, In My Teams y Notify Me; a la derecha el color del equipo cortado en diagonal con su
+  logo grande, y el logo de la liga arriba. El fondo de la izquierda es el de toda la app.
+- Record Team va con In My Teams (dueño: "Como ahora": My Teams graba sus juegos); sale solo con
+  Cloud DVR encendido.
+- Pestañas: Live & Upcoming (un juego en vivo se pone; uno más adelante abre su página), My
+  Recordings (los juegos grabados del equipo; se ponen como siempre), Roster y Stats. News, Videos y
+  History se quitaron (dueño: "Quítalas").
+- Roster: Active Roster, Injured List (los que ESPN marca con lesión) y Coaching Staff (ESPN da solo
+  el entrenador principal / manager). Cada tarjeta: foto, nombre, APELLIDO • POS (RHP/LHP en los
+  pitchers), #número y dos números de la temporada (por deporte y posición).
+- Stats, cada deporte con lo suyo (`TeamStatsProfiles`): béisbol Batting / Pitching, NFL Passing /
+  Rushing / Receiving / Defense, NBA Players / Shooting, NHL Skaters / Goalies, fútbol Players /
+  Goalkeepers; más Team Leaders y Season Stats. A la izquierda la tabla, a la derecha el jugador
+  escogido y los líderes de la otra tabla.
+  - Los números de cada jugador vienen del API "core" de ESPN, uno por jugador (4 a la vez, máximo
+    90), y salen a medida que llegan. La temporada del roster; si no tiene nada todavía, la anterior.
+- **Notify Me** (dueño: "avísame en la TV", "15 minutos antes", "Botón Watch now"): por perfil.
+  15 minutos antes y cuando empieza sale un aviso abajo, en cualquier pantalla de RCTV; OK es Watch
+  now (en vivo se pone en su canal), Back lo cierra, y se quita solo en 15 s. La pantalla de atrás
+  no pierde su foco. Solo con RCTV abierta (Android TV no deja salir encima de otras apps).
+
 ### Rediseño: pantalla del código, Welcome y personalizar (25 dic 2026, rama `redesign`)
 
 Dueño: "Vamos a rediseñar la app completa", pantalla por pantalla con sus diseños (fondo, botones,

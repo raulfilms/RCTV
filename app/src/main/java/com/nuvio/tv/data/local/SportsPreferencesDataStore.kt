@@ -35,6 +35,8 @@ class SportsPreferencesDataStore @Inject constructor(
 
     private val favoriteSportsKey = stringPreferencesKey("sports_favorite_sports")
     private val favoriteTeamIdsKey = stringPreferencesKey("sports_favorite_team_ids")
+    /** RCTV redesign (owner: "Notify Me" on a team's page): the teams whose games this profile is told of. */
+    private val notifyTeamKeysKey = stringPreferencesKey("sports_notify_team_keys")
 
     val favoriteSports: StateFlow<Set<String>> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs -> prefs[favoriteSportsKey]?.toSet() ?: emptySet() }
@@ -43,6 +45,22 @@ class SportsPreferencesDataStore @Inject constructor(
     val favoriteTeamIds: StateFlow<Set<String>> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs -> prefs[favoriteTeamIdsKey]?.toSet() ?: emptySet() }
     }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    /**
+     * RCTV redesign (owner, team page "Notify Me"): the teams ("football:nfl/18", the league always:
+     * [com.nuvio.tv.ui.screens.sports.TeamGameAlerts.keyOf]) whose games show a notice on the TV 15
+     * minutes before they start and when they start.
+     */
+    val notifyTeamKeys: StateFlow<Set<String>> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { prefs -> prefs[notifyTeamKeysKey]?.toSet() ?: emptySet() }
+    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    suspend fun toggleNotifyTeam(teamKey: String) {
+        store().edit { prefs ->
+            val current = prefs[notifyTeamKeysKey]?.toSet() ?: emptySet()
+            prefs[notifyTeamKeysKey] = (if (teamKey in current) current - teamKey else current + teamKey).serialize()
+        }
+    }
 
     /**
      * RCTV: [profileId]'s My Teams as its store has them now (not a list still loading); null when

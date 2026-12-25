@@ -1900,6 +1900,8 @@ private fun PlaybackNavHost(
             val openGame = rememberGameOpener(navController)
             TeamDetailScreen(
                 onOpenGame = openGame,
+                // RCTV redesign (owner, My Recordings): a recorded game plays.
+                onOpenRoute = { route -> navController.navigate(route) },
                 // Another team of the league: in place of this one (Back goes where this one came from).
                 onOpenTeam = { team ->
                     teamDetailRoute(team)?.let { route ->

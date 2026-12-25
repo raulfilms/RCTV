@@ -24,7 +24,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,8 +35,11 @@ import java.net.URLDecoder
 import java.util.Locale
 import javax.inject.Inject
 
-/** The tabs under a team page's header. */
-enum class TeamPageTab { SCHEDULE, ROSTER, STATS, NEWS, VIDEOS, HISTORY }
+/**
+ * The tabs under a team page's header. RCTV redesign (owner, 25 Dec 2026, his team page): Live &
+ * Upcoming, My Recordings, Roster and Stats (News, Videos and History out: "Quítalas").
+ */
+enum class TeamPageTab { UPCOMING, RECORDINGS, ROSTER, STATS }
 
 /** Loading, loaded (maybe empty) or failed: one tab's data. */
 data class TeamTabData<T>(val items: List<T> = emptyList(), val isLoading: Boolean = false, val loaded: Boolean = false)
@@ -62,11 +67,44 @@ data class TeamDetailUiState(
     val isInLibrary: Boolean = false,
     val favoriteTeamIds: Set<String> = emptySet(),
     val favoriteSportNames: Set<String> = emptySet(),
-    val libraryEventIds: Set<String> = emptySet()
+    val libraryEventIds: Set<String> = emptySet(),
+    // RCTV redesign (owner's team page).
+    /** "Notify Me" is on for this team (this profile). */
+    val isNotifying: Boolean = false,
+    /** The account records (Cloud DVR on): Record Team shows. */
+    val dvrOn: Boolean = false,
+    /** This team's recorded games (and the one recording now), newest first. */
+    val recordings: List<com.nuvio.tv.data.dvr.DvrRecording> = emptyList(),
+    /** The head coach (the manager in baseball). */
+    val coaches: List<com.nuvio.tv.domain.model.SportsCoach> = emptyList(),
+    /** Each player's season numbers, by ESPN's id (they come in as they're read). */
+    val playerSeasons: Map<String, com.nuvio.tv.domain.model.SportsPlayerSeason> = emptyMap(),
+    /** The team's leaders in each stat. */
+    val leaders: List<com.nuvio.tv.domain.model.SportsLeaderCategory> = emptyList(),
+    val isLoadingPlayers: Boolean = false,
+    /** The season the players' numbers are for (2026). */
+    val playersSeasonYear: Int? = null
 )
 
 /** How long the roster's photos wait for the team's name from its profile (it's asked for at the same time). */
 private const val PROFILE_WAIT_MS = 8_000L
+
+/** RCTV redesign: the players' season numbers read at once (one request each), and at most how many players. */
+private const val PLAYER_READS_AT_ONCE = 4
+private const val MAX_PLAYERS_READ = 90
+
+/**
+ * RCTV redesign (owner, "My Recordings"): the account's recordings of [teamName]'s games (recorded,
+ * or recording now), newest first.
+ */
+internal fun teamRecordingsOf(recordings: List<com.nuvio.tv.data.dvr.DvrRecording>, teamName: String): List<com.nuvio.tv.data.dvr.DvrRecording> {
+    val name = teamName.trim()
+    if (name.isBlank()) return emptyList()
+    return recordings.filter { rec ->
+        (rec.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED || rec.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) &&
+            (rec.teams.any { it.equals(name, ignoreCase = true) } || rec.title.contains(name, ignoreCase = true))
+    }.sortedByDescending { it.startMs }
+}
 
 /**
  * Backs a team's page: its header (city, name, record, standing), its schedule (the whole season,
@@ -81,6 +119,8 @@ class TeamDetailViewModel @Inject constructor(
     private val sportsLibraryStore: SportsLibraryStore,
     private val playerPhotos: com.nuvio.tv.data.remote.sportsdb.PlayerPhotoFinder,
     private val bananaBallLive: BananaBallLive,
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
+    private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -116,6 +156,19 @@ class TeamDetailViewModel @Inject constructor(
         }
         viewModelScope.launch {
             preferences.favoriteSports.collect { sports -> _uiState.update { it.copy(favoriteSportNames = sports) } }
+        }
+        viewModelScope.launch {
+            preferences.notifyTeamKeys.collect { keys ->
+                _uiState.update { it.copy(isNotifying = TeamGameAlerts.keyOf(leagueId, teamId) in keys) }
+            }
+        }
+        viewModelScope.launch { cloudDvr.enabled.collect { on -> _uiState.update { it.copy(dvrOn = on) } } }
+        // RCTV redesign (owner, "My Recordings"): this team's games the account recorded.
+        viewModelScope.launch {
+            val names = _uiState.map { it.profile?.displayName ?: initialName }.distinctUntilChanged()
+            kotlinx.coroutines.flow.combine(cloudDvr.recordings, names) { recordings, name ->
+                teamRecordingsOf(recordings, name)
+            }.collect { list -> _uiState.update { if (it.recordings == list) it else it.copy(recordings = list) } }
         }
         viewModelScope.launch {
             libraryPreferences.libraryItems.collect { items ->
@@ -193,10 +246,11 @@ class TeamDetailViewModel @Inject constructor(
     fun onTabShown(tab: TeamPageTab) {
         when (tab) {
             TeamPageTab.ROSTER -> loadRoster()
-            TeamPageTab.STATS -> loadStats()
-            TeamPageTab.NEWS -> loadNews()
-            TeamPageTab.HISTORY -> loadHistory()
-            TeamPageTab.SCHEDULE, TeamPageTab.VIDEOS -> Unit
+            TeamPageTab.STATS -> {
+                loadRoster()
+                loadStats()
+            }
+            TeamPageTab.UPCOMING, TeamPageTab.RECORDINGS -> Unit
         }
     }
 
@@ -206,9 +260,75 @@ class TeamDetailViewModel @Inject constructor(
         if (state.isLoading || state.loaded) return
         _uiState.update { it.copy(roster = it.roster.copy(isLoading = true)) }
         viewModelScope.launch {
-            val roster = withContext(Dispatchers.IO) { runCatching { client.fetchTeamRoster(feed, teamId) }.getOrDefault(emptyList()) }
-            _uiState.update { it.copy(roster = TeamTabData(items = roster, isLoading = false, loaded = true)) }
+            val page = withContext(Dispatchers.IO) {
+                runCatching { client.fetchTeamRosterPage(feed, teamId) }.getOrDefault(com.nuvio.tv.domain.model.SportsTeamRoster(emptyList()))
+            }
+            val roster = page.athletes
+            _uiState.update {
+                it.copy(roster = TeamTabData(items = roster, isLoading = false, loaded = true), coaches = page.coaches)
+            }
+            launch { loadPlayerSeasons(feed, roster, page.seasonYear) }
             fillRosterPhotos(roster)
+        }
+    }
+
+    /**
+     * RCTV redesign (owner: the stat on each roster card, the Stats tables): the team's leaders and
+     * every player's season numbers, a few at a time, shown as they come. The season the roster is for;
+     * the one before when that one has nothing yet (it hasn't started).
+     */
+    private suspend fun loadPlayerSeasons(feed: EspnSportsClient.Feed, roster: List<SportsAthlete>, rosterYear: Int?) {
+        val profile = TeamStatsProfiles.of(feed.sportPath) ?: return
+        if (roster.isEmpty()) return
+        _uiState.update { it.copy(isLoadingPlayers = true) }
+        val type = profile.seasonType
+        val firstYear = rosterYear ?: java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        var year = firstYear
+        var leaders = withContext(Dispatchers.IO) { runCatching { client.fetchTeamLeaders(feed, teamId, year, type) }.getOrDefault(emptyList()) }
+        if (leaders.isEmpty()) {
+            val before = withContext(Dispatchers.IO) {
+                runCatching { client.fetchTeamLeaders(feed, teamId, firstYear - 1, type) }.getOrDefault(emptyList())
+            }
+            if (before.isNotEmpty()) {
+                year = firstYear - 1
+                leaders = before
+            }
+        }
+        _uiState.update { it.copy(leaders = leaders, playersSeasonYear = year) }
+        val gate = kotlinx.coroutines.sync.Semaphore(PLAYER_READS_AT_ONCE)
+        kotlinx.coroutines.coroutineScope {
+            roster.take(MAX_PLAYERS_READ).forEach { athlete ->
+                launch {
+                    gate.acquire()
+                    try {
+                        val season = withContext(Dispatchers.IO) {
+                            runCatching { client.fetchPlayerSeason(feed, athlete.id, year, type) }.getOrNull()
+                        } ?: return@launch
+                        _uiState.update { it.copy(playerSeasons = it.playerSeasons + (athlete.id to season)) }
+                    } finally {
+                        gate.release()
+                    }
+                }
+            }
+        }
+        _uiState.update { it.copy(isLoadingPlayers = false) }
+    }
+
+    /** "Notify Me" / "Stop Notifying Me": this team's games tell this profile when they start. */
+    fun toggleNotify() {
+        viewModelScope.launch { preferences.toggleNotifyTeam(TeamGameAlerts.keyOf(leagueId, teamId)) }
+    }
+
+    /**
+     * A recorded game of this team plays (RCTV, owner: on its channel in the live TV player, where
+     * this profile left it). [onRoute] opens it; false when it can't play.
+     */
+    fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, onRoute: (String) -> Unit, onFailed: () -> Unit) {
+        viewModelScope.launch {
+            val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, cloudDvr.resumeMs(recording), guideLoader.guide.value) {
+                cloudDvr.playUrl(it)
+            }
+            if (route == null) onFailed() else onRoute(route)
         }
     }
 
@@ -250,45 +370,6 @@ class TeamDetailViewModel @Inject constructor(
                     statsSeason = stats?.seasonLabel
                 )
             }
-        }
-    }
-
-    private fun loadNews() {
-        val feed = feed ?: return
-        val state = _uiState.value.news
-        if (state.isLoading || state.loaded) return
-        _uiState.update { it.copy(news = it.news.copy(isLoading = true)) }
-        viewModelScope.launch {
-            val news = withContext(Dispatchers.IO) { runCatching { client.fetchTeamNews(feed, teamId) }.getOrDefault(emptyList()) }
-            _uiState.update { it.copy(news = TeamTabData(items = news, isLoading = false, loaded = true)) }
-        }
-    }
-
-    private fun loadHistory() {
-        val state = _uiState.value
-        if (state.isLoadingHistory || state.historyLoaded) return
-        val name = state.profile?.displayName ?: initialName
-        if (name.isBlank()) return
-        _uiState.update { it.copy(isLoadingHistory = true) }
-        val titles = if (isSoccer) {
-            listOf(name, "$name F.C.", "$name FC", "$name CF", "$name C.F.")
-        } else {
-            listOf(name)
-        }
-        val keywords = when (feed?.sportPath) {
-            "football" -> listOf("football", "fútbol americano", "nfl")
-            "basketball" -> listOf("basketball", "baloncesto", "nba")
-            "baseball" -> listOf("baseball", "béisbol", "mlb")
-            "hockey" -> listOf("hockey", "nhl")
-            "soccer" -> listOf("football", "soccer", "fútbol", "club")
-            else -> listOf("team", "equipo", "club")
-        }
-        val language = Locale.getDefault().language.ifBlank { "en" }
-        viewModelScope.launch {
-            val history = withContext(Dispatchers.IO) {
-                runCatching { client.fetchTeamHistory(titles, language, keywords) }.getOrNull()
-            }
-            _uiState.update { it.copy(history = history, isLoadingHistory = false, historyLoaded = true) }
         }
     }
 

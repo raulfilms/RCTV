@@ -67,8 +67,45 @@ data class SportsAthlete(
     val experienceYears: Int? = null,
     val college: String? = null,
     /** The roster's group ("Offense", "Defense", "Pitchers"...), when it has groups. */
-    val group: String? = null
+    val group: String? = null,
+    /** RCTV redesign (team page cards): "Kodai" and "Senga", when ESPN gives them apart. */
+    val firstName: String? = null,
+    val lastName: String? = null,
+    /** ESPN's injury status ("Questionable", "Out", "Injured Reserve") while the player is hurt. */
+    val injuryStatus: String? = null,
+    /** The hand a baseball player throws with ("R", "L"): a pitcher is an RHP or an LHP. */
+    val throws: String? = null
 )
+
+/** A team's coach: ESPN gives the head coach (the manager in baseball) and his years. */
+data class SportsCoach(val name: String, val experienceYears: Int?)
+
+/** A team's roster as ESPN has it: its players, its coach and the season it's for. */
+data class SportsTeamRoster(
+    val athletes: List<SportsAthlete>,
+    val coaches: List<SportsCoach> = emptyList(),
+    val seasonYear: Int? = null
+)
+
+/** One of a player's season numbers ("homeRuns", "HR", "43"). */
+data class SportsPlayerStat(val name: String, val abbreviation: String, val displayValue: String, val value: Double?)
+
+/** A player's season numbers by group ("batting", "pitching", "passing"...), the group's name lowercased. */
+data class SportsPlayerSeason(val athleteId: String, val groups: Map<String, List<SportsPlayerStat>>) {
+    fun stat(group: String, name: String): SportsPlayerStat? =
+        groups[group.lowercase()]?.firstOrNull { it.name.equals(name, ignoreCase = true) }
+}
+
+/** A team's leaders in one stat ("Home Runs"), best first. */
+data class SportsLeaderCategory(
+    val name: String,
+    val displayName: String,
+    val abbreviation: String,
+    val leaders: List<SportsLeader>
+)
+
+/** One leader: the player (ESPN's id) and his number ("43", "Matches: 16, Goals: 6"). */
+data class SportsLeader(val athleteId: String, val displayValue: String, val value: Double?)
 
 /** One group of a team's season stats ("Passing": Completions 344, Yards 4,120...). */
 data class SportsTeamStatCategory(val name: String, val stats: List<SportsStandingStat>)

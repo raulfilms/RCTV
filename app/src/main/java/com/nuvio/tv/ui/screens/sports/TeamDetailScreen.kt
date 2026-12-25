@@ -1,52 +1,46 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class)
 
 package com.nuvio.tv.ui.screens.sports
 
-import com.nuvio.tv.domain.model.hasTeam
-import com.nuvio.tv.domain.model.SportsTeamKey
-import android.content.Intent
-import android.view.KeyEvent
-import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,586 +51,763 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.data.dvr.DvrRecording
+import com.nuvio.tv.data.dvr.DvrStatus
 import com.nuvio.tv.domain.model.SportsAthlete
 import com.nuvio.tv.domain.model.SportsEvent
 import com.nuvio.tv.domain.model.SportsEventStatus
-import com.nuvio.tv.domain.model.SportsNewsArticle
 import com.nuvio.tv.domain.model.SportsTeam
-import com.nuvio.tv.domain.model.SportsTeamGame
-import com.nuvio.tv.domain.model.SportsTeamProfile
-import com.nuvio.tv.ui.components.AppleTvColors
-import com.nuvio.tv.ui.components.AppleTvSpacing
-import com.nuvio.tv.ui.util.longPressable
+import com.nuvio.tv.ui.theme.RctvBackground
+import com.nuvio.tv.ui.theme.RctvDesign
+import com.nuvio.tv.ui.theme.rctvGlow
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import com.nuvio.tv.ui.components.tileSurfaceBorder
+import kotlin.math.max
+import kotlin.math.min
 
-private val PageMargin: Dp = AppleTvSpacing.SafeX
-private val GameCardHeight = 208.dp
-private val HeaderHeight = 236.dp
-
-/** A line of the schedule: a game, or a week the team doesn't play (NFL bye). */
-private sealed interface ScheduleRow {
-    val key: String
-
-    data class Game(val index: Int, val game: SportsTeamGame) : ScheduleRow {
-        override val key: String get() = game.event.id
-    }
-
-    data class Bye(val week: Int) : ScheduleRow {
-        override val key: String get() = "bye_$week"
-    }
-}
+private val PageStart = 60.dp
+private val Yellow = Color(0xFFF5C542)
+private val Cyan = Color(0xFF38BDF8)
+private val Amber = Color(0xFFF59E0B)
+private val CardWidth = 200.dp
+private val CardHeight = 86.dp
+private const val UPCOMING_MAX = 20
 
 /**
- * A team's page, the same for every team of every league: the logo, the city in gray over the name
- * in white (soccer clubs: the whole name in white), the record and standing, Add to Library, the
- * team's star; then Schedule, Roster, Stats, News, Videos and History. The schedule opens on the game
- * (or week) on now: down are the ones to come, up the ones played.
+ * A team's page. RCTV redesign (owner, 25 Dec 2026, his designs, "igualito" but on the app's
+ * background): the team's name, its next game (yellow) and when (cyan), where it's played; Record Team,
+ * In My Teams and Notify Me; on the right the team's logo on its color, the league's logo above. Then
+ * Live & Upcoming (a live game plays, a coming one opens its page), My Recordings (its recorded games
+ * play), Roster (Active Roster, Injured List, Coaching Staff) and Stats (by sport: Batting / Pitching,
+ * Passing / Rushing..., Team Leaders, Season Stats).
  */
 @Composable
 fun TeamDetailScreen(
     onOpenGame: (SportsEvent) -> Unit,
     onOpenTeam: (SportsTeam) -> Unit,
+    onOpenRoute: (String) -> Unit = {},
     viewModel: TeamDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     // While the page shows: a game goes live on time.
     LaunchedEffect(viewModel) { viewModel.keepCurrent() }
     val profile = uiState.profile
-    val teamColor = sportsTeamColor(profile?.color ?: viewModel.initialColor, viewModel.teamId)
+    val teamColor = vivid(sportsTeamColor(profile?.color ?: viewModel.initialColor, viewModel.teamId))
+    val teamName = profile?.displayName ?: viewModel.initialName
+    val logoUrl = profile?.logoUrl ?: viewModel.initialBadgeUrl
+    val sportPath = viewModel.leagueId.substringBefore(':')
+    val leagueLogo = leagueLogoOf(viewModel.leagueId) ?: uiState.games.firstNotNullOfOrNull { it.competitionLogoUrl }
+    val context = LocalContext.current
 
-    var selectedTabName by rememberSaveable { mutableStateOf(TeamPageTab.SCHEDULE.name) }
-    val selectedTab = TeamPageTab.entries.firstOrNull { it.name == selectedTabName } ?: TeamPageTab.SCHEDULE
-    var contentFocused by remember { mutableStateOf(false) }
-    var optionsEvent by remember { mutableStateOf<SportsEvent?>(null) }
-    // The header makes room for the lists, except the schedule's (one game at a time under it).
-    val headerVisible = !(contentFocused && selectedTab != TeamPageTab.SCHEDULE)
+    var tabName by rememberSaveable { mutableStateOf(TeamPageTab.UPCOMING.name) }
+    val tab = TeamPageTab.entries.firstOrNull { it.name == tabName } ?: TeamPageTab.UPCOMING
+    LaunchedEffect(tab) { viewModel.onTabShown(tab) }
+    val firstButton = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusSoon(firstButton) }
 
-    val libraryRequester = remember { FocusRequester() }
-    val tabRequesters = remember { TeamPageTab.entries.associateWith { FocusRequester() } }
-    val scheduleState = rememberLazyListState()
-    val gameRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    var positioned by rememberSaveable { mutableStateOf(false) }
-    var lastFocusedGameId by rememberSaveable { mutableStateOf<String?>(null) }
-    var libraryFocused by remember { mutableStateOf(false) }
+    val tabs: @Composable () -> Unit = {
+        TabsRow(selected = tab, onSelect = { tabName = it.name })
+    }
 
-    LaunchedEffect(selectedTab) { viewModel.onTabShown(selectedTab) }
-    // Something to focus while the schedule loads.
-    LaunchedEffect(Unit) { if (!positioned) requestFocusSoon(libraryRequester) }
-
-    val rows = remember(uiState.games) { scheduleRowsOf(uiState.games) }
-
-    Box(modifier = Modifier.fillMaxSize().background(AppleTvColors.Background)) {
-        TeamBackdrop(color = teamColor, venueImageUrl = profile?.venueImageUrl)
-
-        Column(modifier = Modifier.fillMaxSize()) {
-            AnimatedVisibility(
-                visible = headerVisible,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                TeamHeader(
-                    profile = profile,
-                    initialName = viewModel.initialName,
-                    initialBadgeUrl = viewModel.initialBadgeUrl,
-                    isSoccer = viewModel.isSoccer,
-                    sportPath = viewModel.leagueId.substringBefore(':'),
-                    isInLibrary = uiState.isInLibrary,
-                    libraryRequester = libraryRequester,
-                    onLibraryFocus = { libraryFocused = it },
-                    onToggleLibrary = viewModel::toggleLibrary
+    Box(modifier = Modifier.fillMaxSize()) {
+        RctvBackground()
+        TeamPanel(color = teamColor, logoUrl = logoUrl, showLogo = tab == TeamPageTab.UPCOMING || tab == TeamPageTab.RECORDINGS)
+        if (!leagueLogo.isNullOrBlank()) {
+            AsyncImage(
+                model = leagueLogo,
+                contentDescription = viewModel.leagueLabel,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 34.dp, end = 56.dp)
+                    .height(26.dp)
+                    .widthIn(max = 60.dp)
+            )
+        }
+        when (tab) {
+            TeamPageTab.UPCOMING, TeamPageTab.RECORDINGS -> {
+                val scroll = rememberScrollState()
+                var headerFocused by remember { mutableStateOf(false) }
+                var cardsFocused by remember { mutableStateOf(false) }
+                LaunchedEffect(headerFocused) { if (headerFocused) scroll.animateScrollTo(0) }
+                LaunchedEffect(cardsFocused) { if (cardsFocused) scroll.animateScrollTo(scroll.maxValue) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scroll)
+                ) {
+                    Column(modifier = Modifier.onFocusChanged { headerFocused = it.hasFocus }) {
+                        TeamHeader(
+                            teamName = teamName,
+                            teamId = viewModel.teamId,
+                            state = uiState,
+                            venueCity = profile?.venueCity,
+                            homeVenue = profile?.venueName,
+                            firstButton = firstButton,
+                            onRecord = viewModel::toggleLibrary,
+                            onMyTeams = viewModel::toggleLibrary,
+                            onNotify = viewModel::toggleNotify
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(54.dp))
+                    tabs()
+                    Spacer(modifier = Modifier.height(26.dp))
+                    Box(modifier = Modifier.onFocusChanged { cardsFocused = it.hasFocus }) {
+                        if (tab == TeamPageTab.UPCOMING) {
+                            UpcomingRow(uiState, viewModel.teamId, leagueLogo, onOpenGame)
+                        } else {
+                            RecordingsRow(
+                                recordings = uiState.recordings,
+                                leagueTeams = uiState.leagueTeams,
+                                leagueLogo = leagueLogo,
+                                onPlay = { recording ->
+                                    viewModel.playRecording(recording, onOpenRoute) {
+                                        com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                                            context, R.string.dvr_play_failed, android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(36.dp))
+                }
+            }
+            TeamPageTab.ROSTER -> Column(modifier = Modifier.fillMaxSize()) {
+                Spacer(modifier = Modifier.height(30.dp))
+                tabs()
+                RosterPage(
+                    state = uiState,
+                    teamName = teamName,
+                    logoUrl = logoUrl,
+                    sportPath = sportPath
                 )
             }
+            TeamPageTab.STATS -> Column(modifier = Modifier.fillMaxSize()) {
+                Spacer(modifier = Modifier.height(30.dp))
+                tabs()
+                StatsPage(
+                    state = uiState,
+                    teamName = teamName,
+                    logoUrl = logoUrl,
+                    sportPath = sportPath
+                )
+            }
+        }
+    }
+}
 
-            TeamTabsRow(
-                selected = selectedTab,
-                requesters = tabRequesters,
-                onSelect = { tab -> selectedTabName = tab.name }
+// ------------------------------------------------------------------ The team's color and logo
+
+/** His team pages' right side: the team's color, cut on a slant, its logo big on it. */
+@Composable
+private fun TeamPanel(color: Color, logoUrl: String?, showLogo: Boolean) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val panel = Path().apply {
+                moveTo(w * 0.645f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, h)
+                lineTo(w * 0.515f, h)
+                close()
+            }
+            drawPath(
+                path = panel,
+                brush = Brush.linearGradient(
+                    colors = listOf(lighter(color, 0.10f), color, darker(color, 0.30f)),
+                    start = Offset(w, 0f),
+                    end = Offset(w * 0.55f, h)
+                )
             )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .onFocusChanged { contentFocused = it.hasFocus }
-            ) {
-                when (selectedTab) {
-                    TeamPageTab.SCHEDULE -> ScheduleTab(
-                        uiState = uiState,
-                        rows = rows,
-                        listState = scheduleState,
-                        leagueLabel = viewModel.leagueLabel,
-                        ownTeamId = viewModel.teamId,
-                        requesterFor = { id -> gameRequesters.getOrPut(id) { FocusRequester() } },
-                        onGameFocused = { id -> lastFocusedGameId = id },
-                        onShowGame = viewModel::loadGamePlayers,
-                        onOpenGame = onOpenGame,
-                        onLongPressGame = { optionsEvent = it },
-                        // Left / Right on a game: up to the tabs (Left: Schedule; Right: the next tab, Roster).
-                        onSideFromGame = { toRight ->
-                            val tab = if (toRight) TeamPageTab.ROSTER else TeamPageTab.SCHEDULE
-                            runCatching { tabRequesters.getValue(tab).requestFocus() }
-                        },
-                        onOpenTeam = onOpenTeam
+            // A soft light across it, as in his design.
+            drawPath(
+                path = panel,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.07f), Color.Transparent, Color.White.copy(alpha = 0.05f), Color.Transparent),
+                    start = Offset(w * 0.6f, 0f),
+                    end = Offset(w, h * 0.8f)
+                )
+            )
+            if (showLogo) {
+                // The logo's shadow on the "floor".
+                scale(scaleX = 1f, scaleY = 0.22f, pivot = Offset(w * 0.79f, h * 0.64f)) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent),
+                            center = Offset(w * 0.79f, h * 0.64f),
+                            radius = w * 0.1f
+                        ),
+                        radius = w * 0.1f,
+                        center = Offset(w * 0.79f, h * 0.64f)
                     )
-                    TeamPageTab.ROSTER -> RosterTab(uiState = uiState, teamColor = teamColor)
-                    TeamPageTab.STATS -> StatsTab(uiState = uiState)
-                    TeamPageTab.NEWS -> NewsTab(uiState = uiState)
-                    TeamPageTab.VIDEOS -> TeamTabNote(stringResource(R.string.sports_team_videos_soon))
-                    TeamPageTab.HISTORY -> HistoryTab(uiState = uiState, leagueLabel = viewModel.leagueLabel)
                 }
             }
         }
-    }
-
-    // The schedule loaded: open it on the game on now. Back on this page (from a game), focus goes
-    // back to the game that was opened.
-    var restored by remember { mutableStateOf(false) }
-    LaunchedEffect(uiState.isLoadingSchedule, rows, selectedTab) {
-        if (uiState.isLoadingSchedule || selectedTab != TeamPageTab.SCHEDULE) return@LaunchedEffect
-        val currentId = uiState.games.getOrNull(uiState.currentGameIndex)?.event?.id
-        if (!positioned) {
-            positioned = true
-            restored = true
-            val targetId = currentId ?: return@LaunchedEffect
-            val rowIndex = rows.indexOfFirst { it.key == targetId }.coerceAtLeast(0)
-            runCatching { scheduleState.scrollToItem(rowIndex) }
-            // Only from the library button (where focus waits while it loads), not from where the person went.
-            if (libraryFocused) requestFocusSoon(gameRequesters.getOrPut(targetId) { FocusRequester() })
-        } else if (!restored) {
-            restored = true
-            val lastId = lastFocusedGameId?.takeIf { id -> rows.any { it.key == id } }
-            if (lastId != null) {
-                requestFocusSoon(gameRequesters.getOrPut(lastId) { FocusRequester() })
-            } else {
-                requestFocusSoon(libraryRequester)
-            }
-        }
-    }
-
-    optionsEvent?.let { event ->
-        SportsFavoriteOptionsDialog(
-            target = SportsFavoriteTarget.EventTarget(event),
-            favoriteTeamIds = uiState.favoriteTeamIds,
-            favoriteSportNames = uiState.favoriteSportNames,
-            onToggleTeam = viewModel::toggleFavoriteTeam,
-            onToggleSport = viewModel::toggleFavoriteSport,
-            onDismiss = { optionsEvent = null },
-            isEventInLibrary = event.id in uiState.libraryEventIds,
-            onToggleLibrary = { viewModel.toggleLibraryEvent(event) }
-        )
-    }
-}
-
-/** The schedule's lines: the games, with the NFL's bye weeks between them. */
-private fun scheduleRowsOf(games: List<SportsTeamGame>): List<ScheduleRow> {
-    val rows = ArrayList<ScheduleRow>(games.size + 2)
-    var lastRegularWeek: Int? = null
-    games.forEachIndexed { index, game ->
-        val week = game.weekNumber
-        if (game.seasonType == 2 && week != null) {
-            val previous = lastRegularWeek
-            if (previous != null && week > previous + 1) {
-                for (bye in (previous + 1) until week) rows += ScheduleRow.Bye(bye)
-            }
-            lastRegularWeek = week
-        }
-        rows += ScheduleRow.Game(index, game)
-    }
-    return rows
-}
-
-// ------------------------------------------------------------------ Backdrop and header
-
-/** The page's top: the team's stadium dimmed, its color, and lights like a stadium's at night. */
-@Composable
-private fun TeamBackdrop(color: Color, venueImageUrl: String?) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(360.dp)
-    ) {
-        if (!venueImageUrl.isNullOrBlank()) {
+        if (showLogo && !logoUrl.isNullOrBlank()) {
             AsyncImage(
-                model = venueImageUrl,
+                model = logoUrl,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.22f)
+                    .size(maxWidth * 0.22f)
+                    .offset(x = maxWidth * 0.68f, y = maxHeight * 0.13f)
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(color.copy(alpha = 0.55f), color.copy(alpha = 0.18f), Color.Transparent),
-                        center = Offset(220f, 40f),
-                        radius = 1300f
-                    )
-                )
-        )
-        // Stadium lights.
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val lights = listOf(0.12f to 0.06f, 0.24f to 0.03f, 0.46f to 0.05f, 0.63f to 0.02f, 0.78f to 0.07f, 0.92f to 0.04f)
-            lights.forEach { (x, y) ->
-                val center = Offset(size.width * x, size.height * y)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f), Color.Transparent),
-                        center = center,
-                        radius = 90f
-                    ),
-                    radius = 90f,
-                    center = center
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Transparent,
-                            0.55f to AppleTvColors.Background.copy(alpha = 0.35f),
-                            1f to AppleTvColors.Background
-                        )
-                    )
-                )
-        )
     }
 }
+
+// ------------------------------------------------------------------ Header
 
 @Composable
 private fun TeamHeader(
-    profile: SportsTeamProfile?,
-    initialName: String,
-    initialBadgeUrl: String?,
-    isSoccer: Boolean,
-    sportPath: String,
-    isInLibrary: Boolean,
-    libraryRequester: FocusRequester,
-    onLibraryFocus: (Boolean) -> Unit,
-    onToggleLibrary: () -> Unit
+    teamName: String,
+    teamId: String,
+    state: TeamDetailUiState,
+    venueCity: String?,
+    homeVenue: String?,
+    firstButton: FocusRequester,
+    onRecord: () -> Unit,
+    onMyTeams: () -> Unit,
+    onNotify: () -> Unit
 ) {
-    val displayName = profile?.displayName ?: initialName
-    // US teams: the city in gray, the team's name in white. Soccer clubs: the whole name in white.
-    val city = if (isSoccer) null else profile?.location ?: displayName.substringBeforeLast(' ', "").takeIf { it.isNotBlank() }
-    val name = if (isSoccer) displayName else profile?.nickname ?: displayName.substringAfterLast(' ')
-
-    Box(
+    val context = LocalContext.current
+    val next = state.games.firstOrNull { it.event.status == SportsEventStatus.LIVE }
+        ?: state.games.firstOrNull { it.event.status == SportsEventStatus.UPCOMING }
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(HeaderHeight)
+            .padding(start = PageStart, top = 54.dp)
+            .widthIn(max = 520.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = PageMargin, top = 14.dp, end = PageMargin),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TeamLogo(url = profile?.logoUrl ?: initialBadgeUrl, size = 128.dp)
-            Spacer(modifier = Modifier.width(26.dp))
-            Column {
-                // Like the layout: the city small and gray, the team's name big, white and bold.
-                if (!city.isNullOrBlank()) {
-                    Text(
-                        text = city.uppercase(),
-                        color = HeaderGray,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        Text(
+            text = teamName,
+            color = Color.White,
+            fontFamily = RctvDesign.TitleFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 38.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(22.dp))
+        if (next != null) {
+            val event = next.event
+            val opponent = if (event.homeTeamId == teamId) event.awayTeamName else event.homeTeamName
+            val live = event.status == SportsEventStatus.LIVE
+            val first = stringResource(if (live) R.string.rctv_team_live_vs else R.string.rctv_team_next_vs, opponent)
+                .uppercase(Locale.getDefault())
+            val second = if (live) stringResource(R.string.rctv_team_watch_now).uppercase(Locale.getDefault())
+            else event.startTimeMs?.let { whenLabel(context, it) }.orEmpty()
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = Yellow)) { append(first) }
+                    if (second.isNotBlank()) {
+                        withStyle(SpanStyle(color = Color.White.copy(alpha = 0.7f))) { append("  |  ") }
+                        withStyle(SpanStyle(color = Cyan)) { append(second) }
+                    }
+                },
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                letterSpacing = 0.3.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val venue = event.venue?.takeIf { it.isNotBlank() }
+            if (venue != null) {
+                val city = venueCity?.takeIf { it.isNotBlank() && homeVenue.equals(venue, ignoreCase = true) }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = name.uppercase(),
-                    color = Color.White,
-                    fontSize = when {
-                        name.length > 22 -> 28.sp
-                        name.length > 15 -> 34.sp
-                        else -> 44.sp
-                    },
-                    fontWeight = FontWeight.Bold,
+                    text = if (city != null) stringResource(R.string.rctv_team_from_in, venue, city)
+                    else stringResource(R.string.rctv_team_from, venue),
+                    color = RctvDesign.TextSoft,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                TeamStatsLine(profile = profile, isSoccer = isSoccer, sportPath = sportPath)
-                Spacer(modifier = Modifier.height(16.dp))
-                HeroPillButton(
-                    text = stringResource(if (isInLibrary) R.string.livetv_details_in_library else R.string.hero_add_to_library),
-                    icon = if (isInLibrary) Icons.Default.Check else Icons.Default.Add,
-                    primary = !isInLibrary,
-                    onClick = onToggleLibrary,
-                    modifier = Modifier
-                        .focusRequester(libraryRequester)
-                        .onFocusChanged { onLibraryFocus(it.isFocused) }
+            }
+        } else {
+            // No game coming: the team's record and standing.
+            val record = listOfNotNull(state.profile?.recordSummary, state.profile?.standingSummary).joinToString("  |  ")
+            if (record.isNotBlank()) {
+                Text(
+                    text = record.uppercase(Locale.getDefault()),
+                    color = Yellow,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
                 )
             }
+        }
+        Spacer(modifier = Modifier.height(50.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.width(256.dp)) {
+            if (state.dvrOn) {
+                ActionButton(
+                    icon = if (state.isInLibrary) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
+                    text = stringResource(R.string.rctv_team_record),
+                    onClick = onRecord,
+                    modifier = Modifier.focusRequester(firstButton)
+                )
+            }
+            ActionButton(
+                icon = if (state.isInLibrary) Icons.Default.Check else Icons.Default.Add,
+                text = stringResource(if (state.isInLibrary) R.string.rctv_team_in_my_teams else R.string.rctv_team_add_my_teams),
+                onClick = onMyTeams,
+                modifier = if (state.dvrOn) Modifier else Modifier.focusRequester(firstButton)
+            )
+            ActionButton(
+                icon = if (state.isNotifying) Icons.Default.NotificationsOff else Icons.Default.NotificationsNone,
+                text = stringResource(if (state.isNotifying) R.string.rctv_team_stop_notify else R.string.rctv_team_notify),
+                onClick = onNotify
+            )
         }
     }
 }
 
-/** The header's small gray lines (the city, the stats' names): gray on any team's colors. */
-private val HeaderGray = Color(0xFFA1A1A6)
-
-/** Record, conference rank and division rank (soccer: record, league rank and points). */
+/** One of his three: white text, a royal-blue bar with a glow when the remote is on it. */
 @Composable
-private fun TeamStatsLine(profile: SportsTeamProfile?, isSoccer: Boolean, sportPath: String) {
-    val standing = parseStanding(profile?.standingSummary)
-    val items = ArrayList<Pair<String, String>>()
-    items += stringResource(R.string.sports_team_record) to (profile?.recordSummary ?: "—")
-    if (isSoccer) {
-        standing?.let { items += stringResource(R.string.sports_team_league_rank) to ordinal(it.rank) }
-        profile?.points?.let { items += stringResource(R.string.sports_team_points) to it.toString() }
-    } else {
-        val conference = standing?.let { conferenceOf(sportPath, it.group) }
-        val seed = profile?.playoffSeed
-        if (conference != null && seed != null) {
-            items += stringResource(R.string.sports_team_conference_rank) to "$conference ${ordinal(seed)}"
-        }
-        standing?.let { items += stringResource(R.string.sports_team_division_rank) to "${it.group} ${ordinal(it.rank)}" }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        items.forEachIndexed { index, (label, value) ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp)
-                        .width(1.dp)
-                        .height(34.dp)
-                        .background(Color.White.copy(alpha = 0.22f))
+private fun ActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(5.dp)
+    Surface(
+        onClick = onClick,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = RctvDesign.Royal,
+            pressedContainerColor = RctvDesign.Royal,
+            contentColor = Color.White,
+            focusedContentColor = Color.White,
+            pressedContentColor = Color.White
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .rctvGlow(focused, 5.dp, spread = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    if (focused) Brush.horizontalGradient(listOf(RctvDesign.Royal, Color(0xFF5B6CF0))) else Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color.Transparent)
+                    )
                 )
-            }
-            Column {
-                Text(text = label, color = HeaderGray, fontSize = 12.sp, fontWeight = FontWeight.Normal, maxLines = 1)
-                Text(text = value, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text = text, fontFamily = RctvDesign.BodyFont, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1)
         }
     }
-}
-
-private data class Standing(val rank: Int, val group: String)
-
-/** "1st in AFC East" (compiled once, MEM-07). */
-private val STANDING = Regex("""^\s*(\d+)\D*\s+in\s+(.+?)\s*$""", RegexOption.IGNORE_CASE)
-
-/** "1st in AFC East" → 1, "AFC East"; "1st in Pacific Division" → 1, "Pacific". */
-private fun parseStanding(summary: String?): Standing? {
-    if (summary.isNullOrBlank()) return null
-    val match = STANDING.find(summary) ?: return null
-    val rank = match.groupValues[1].toIntOrNull() ?: return null
-    val group = match.groupValues[2].removeSuffix(" Division").removeSuffix(" division").trim()
-    return Standing(rank, group)
-}
-
-/** A division's conference: AFC/NFC, AL/NL, East/West. */
-private fun conferenceOf(sportPath: String, division: String): String? {
-    val d = division.lowercase(Locale.US)
-    return when {
-        d.startsWith("afc") -> "AFC"
-        d.startsWith("nfc") -> "NFC"
-        d.startsWith("al ") || d.startsWith("american") -> "AL"
-        d.startsWith("nl ") || d.startsWith("national") -> "NL"
-        sportPath == "basketball" && (d.startsWith("atlantic") || d.startsWith("central") || d.startsWith("southeast")) -> "East"
-        sportPath == "basketball" && (d.startsWith("northwest") || d.startsWith("pacific") || d.startsWith("southwest")) -> "West"
-        sportPath == "hockey" && (d.startsWith("atlantic") || d.startsWith("metropolitan")) -> "East"
-        sportPath == "hockey" && (d.startsWith("central") || d.startsWith("pacific")) -> "West"
-        else -> null
-    }
-}
-
-/** 1st, 2nd, 3rd... (Spanish: 1.º, 2.º...). */
-private fun ordinal(n: Int): String {
-    if (Locale.getDefault().language == "es") return "$n.º"
-    val suffix = if (n % 100 in 11..13) "th" else when (n % 10) {
-        1 -> "st"
-        2 -> "nd"
-        3 -> "rd"
-        else -> "th"
-    }
-    return "$n$suffix"
 }
 
 // ------------------------------------------------------------------ Tabs
 
 @Composable
-private fun TeamTabsRow(
-    selected: TeamPageTab,
-    requesters: Map<TeamPageTab, FocusRequester>,
-    onSelect: (TeamPageTab) -> Unit
+private fun TabsRow(selected: TeamPageTab, onSelect: (TeamPageTab) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(start = PageStart - 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TeamPageTab.entries.forEach { tab ->
+                UnderlineTab(
+                    text = stringResource(tabLabelOf(tab)),
+                    selected = tab == selected,
+                    onFocused = { onSelect(tab) },
+                    fontSize = 16
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .padding(start = PageStart, end = PageStart)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.14f))
+        )
+    }
+}
+
+/** A tab: white with a line under it when it's the one shown; it's shown as the remote reaches it. */
+@Composable
+private fun UnderlineTab(
+    text: String,
+    selected: Boolean,
+    onFocused: () -> Unit,
+    fontSize: Int,
+    lineColor: Color = Color.White
 ) {
-    Row(
-        modifier = Modifier
-            .padding(start = PageMargin, end = PageMargin, top = 4.dp, bottom = 14.dp)
-            .focusRestorer { requesters[selected] ?: FocusRequester.Default },
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onFocused,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.White.copy(alpha = 0.10f),
+            pressedContainerColor = Color.White.copy(alpha = 0.10f),
+            contentColor = if (selected) Color.White else RctvDesign.TextMuted,
+            focusedContentColor = Color.White,
+            pressedContentColor = Color.White
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        modifier = Modifier.onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused) onFocused()
+        }
     ) {
-        TeamPageTab.entries.forEach { tab ->
-            val isSelected = tab == selected
-            val shape = RoundedCornerShape(8.dp)
-            Surface(
-                onClick = { onSelect(tab) },
+        Column(
+            modifier = Modifier
+                .padding(start = 10.dp, end = 10.dp, top = 6.dp)
+                .width(androidx.compose.foundation.layout.IntrinsicSize.Max),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = text,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = fontSize.sp,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(7.dp))
+            Box(
                 modifier = Modifier
-                    .height(34.dp)
-                    .focusRequester(requesters.getValue(tab))
-                    // Like Apple TV's tabs: the one focused is the one shown.
-                    .onFocusChanged { if (it.isFocused && !isSelected) onSelect(tab) },
-                shape = ClickableSurfaceDefaults.shape(shape),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.1f),
-                    contentColor = if (isSelected) Color.Black else Color.White,
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black
-                ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f)
-            ) {
-                Box(modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(tabLabel(tab)).uppercase(),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    )
-                }
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(if (selected) lineColor else Color.Transparent, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+private fun tabLabelOf(tab: TeamPageTab): Int = when (tab) {
+    TeamPageTab.UPCOMING -> R.string.rctv_team_tab_upcoming
+    TeamPageTab.RECORDINGS -> R.string.rctv_team_tab_recordings
+    TeamPageTab.ROSTER -> R.string.rctv_team_tab_roster
+    TeamPageTab.STATS -> R.string.rctv_team_tab_stats
+}
+
+// ------------------------------------------------------------------ Live & Upcoming, My Recordings
+
+@Composable
+private fun UpcomingRow(state: TeamDetailUiState, teamId: String, leagueLogo: String?, onOpenGame: (SportsEvent) -> Unit) {
+    val context = LocalContext.current
+    val games = state.games.filter { it.event.status != SportsEventStatus.FINISHED }.take(UPCOMING_MAX)
+    when {
+        state.isLoadingSchedule -> RowMessage(stringResource(R.string.rctv_team_loading))
+        games.isEmpty() -> RowMessage(stringResource(R.string.rctv_team_no_upcoming))
+        else -> LazyRow(
+            contentPadding = PaddingValues(horizontal = PageStart),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            items(games, key = { it.event.id }) { game ->
+                val event = game.event
+                val logos = TeamSide(event.awayTeamBadgeUrl, event.awayTeamColor) to TeamSide(event.homeTeamBadgeUrl, event.homeTeamColor)
+                MatchCard(
+                    away = logos.first,
+                    home = logos.second,
+                    badgeUrl = game.competitionLogoUrl ?: leagueLogo,
+                    live = event.status == SportsEventStatus.LIVE,
+                    recorded = false,
+                    line1 = event.startTimeMs?.let { dayAndTime(context, it) }.orEmpty(),
+                    line2 = stringResource(R.string.rctv_team_card_matchup, shortTeamName(event.awayTeamName), shortTeamName(event.homeTeamName)),
+                    onClick = { onOpenGame(event) }
+                )
             }
         }
     }
 }
 
-private fun tabLabel(tab: TeamPageTab): Int = when (tab) {
-    TeamPageTab.SCHEDULE -> R.string.sports_team_tab_schedule
-    TeamPageTab.ROSTER -> R.string.sports_team_tab_roster
-    TeamPageTab.STATS -> R.string.sports_team_tab_stats
-    TeamPageTab.NEWS -> R.string.sports_team_tab_news
-    TeamPageTab.VIDEOS -> R.string.sports_team_tab_videos
-    TeamPageTab.HISTORY -> R.string.sports_team_tab_history
-}
-
-// ------------------------------------------------------------------ Schedule
-
 @Composable
-private fun ScheduleTab(
-    uiState: TeamDetailUiState,
-    rows: List<ScheduleRow>,
-    listState: LazyListState,
-    leagueLabel: String,
-    ownTeamId: String,
-    requesterFor: (String) -> FocusRequester,
-    onGameFocused: (String) -> Unit,
-    onShowGame: (SportsTeamGame) -> Unit,
-    onOpenGame: (SportsEvent) -> Unit,
-    onLongPressGame: (SportsEvent) -> Unit,
-    onSideFromGame: (toRight: Boolean) -> Unit,
-    onOpenTeam: (SportsTeam) -> Unit
+private fun RecordingsRow(
+    recordings: List<DvrRecording>,
+    leagueTeams: List<SportsTeam>,
+    leagueLogo: String?,
+    onPlay: (DvrRecording) -> Unit
 ) {
-    if (uiState.isLoadingSchedule) {
-        TeamTabNote(stringResource(R.string.sports_loading))
+    if (recordings.isEmpty()) {
+        RowMessage(stringResource(R.string.rctv_team_no_recordings))
         return
     }
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 2.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
-        modifier = Modifier.fillMaxSize()
+    val context = LocalContext.current
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = PageStart),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (rows.isEmpty()) {
-            item(key = "empty") { TeamTabNoteInline(stringResource(R.string.sports_team_no_games)) }
+        items(recordings, key = { it.id }) { recording ->
+            // ESPN's teams: home first.
+            val home = recording.teams.getOrNull(0)?.let { name -> leagueTeams.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+            val away = recording.teams.getOrNull(1)?.let { name -> leagueTeams.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+            val awayName = away?.nickname ?: recording.teams.getOrNull(1)?.let(::shortTeamName)
+            val homeName = home?.nickname ?: recording.teams.getOrNull(0)?.let(::shortTeamName)
+            val title = if (awayName != null && homeName != null) {
+                stringResource(R.string.rctv_team_card_matchup, awayName, homeName)
+            } else {
+                recording.title
+            }
+            val length = durationLabel(recording.durationSeconds)
+            MatchCard(
+                away = TeamSide(away?.badgeUrl, away?.color),
+                home = TeamSide(home?.badgeUrl, home?.color),
+                badgeUrl = leagueLogo,
+                live = false,
+                recorded = true,
+                pictureUrl = recording.imageUrl.takeIf { home == null && away == null },
+                line1 = if (recording.status == DvrStatus.RECORDING) stringResource(R.string.rctv_team_recording_now)
+                else stringResource(R.string.rctv_team_recorded_on, shortDay(context, recording.startMs)),
+                line2 = if (length.isNotBlank()) "$title • $length" else title,
+                onClick = { onPlay(recording) }
+            )
         }
-        items(rows.distinctBy { it.key }, key = { it.key }) { row ->
-            when (row) {
-                is ScheduleRow.Bye -> ScheduleLabel(
-                    text = stringResource(R.string.sports_team_week, row.week) + " · " + stringResource(R.string.sports_team_bye)
-                )
-                is ScheduleRow.Game -> {
-                    val game = row.game
-                    LaunchedEffect(game.event.id) { onShowGame(game) }
-                    Column {
-                        ScheduleLabel(text = gameLabel(game))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        TeamGameCard(
-                            game = game,
-                            label = gameLabel(game),
-                            players = uiState.gamePlayers[game.event.id] ?: game.leaders,
-                            isSaved = game.event.id in uiState.libraryEventIds,
-                            onClick = { onOpenGame(game.event) },
-                            onLongPress = { onLongPressGame(game.event) },
-                            modifier = Modifier
-                                .focusRequester(requesterFor(game.event.id))
-                                .onFocusChanged { if (it.isFocused) onGameFocused(game.event.id) }
-                                .onPreviewKeyEvent { event ->
-                                    val native = event.nativeKeyEvent
-                                    if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                                    when (native.keyCode) {
-                                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                            onSideFromGame(false)
-                                            true
-                                        }
-                                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                            onSideFromGame(true)
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
+    }
+}
+
+private data class TeamSide(val logoUrl: String?, val color: String?)
+
+/** A game's card: each team's color, split on a slant, its logo on it, the league's badge on top. */
+@Composable
+private fun MatchCard(
+    away: TeamSide,
+    home: TeamSide,
+    badgeUrl: String?,
+    live: Boolean,
+    recorded: Boolean,
+    line1: String,
+    line2: String,
+    onClick: () -> Unit,
+    pictureUrl: String? = null
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(7.dp)
+    val awayColor = vivid(sportsTeamColor(away.color, away.logoUrl))
+    val homeColor = vivid(sportsTeamColor(home.color, home.logoUrl))
+    Column(modifier = Modifier.width(CardWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = onClick,
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = RctvDesign.Glass,
+                focusedContainerColor = RctvDesign.Glass,
+                pressedContainerColor = RctvDesign.Glass
+            ),
+            border = ClickableSurfaceDefaults.border(
+                border = Border(border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), shape = shape),
+                focusedBorder = Border(border = BorderStroke(2.5.dp, Color.White), shape = shape)
+            ),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+            modifier = Modifier
+                .width(CardWidth)
+                .height(CardHeight)
+                .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (pictureUrl != null) {
+                    AsyncImage(model = pictureUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        drawRect(Brush.verticalGradient(listOf(lighter(awayColor, 0.06f), darker(awayColor, 0.18f))))
+                        drawPath(
+                            Path().apply {
+                                moveTo(w * 0.56f, 0f)
+                                lineTo(w, 0f)
+                                lineTo(w, h)
+                                lineTo(w * 0.44f, h)
+                                close()
+                            },
+                            Brush.verticalGradient(listOf(lighter(homeColor, 0.06f), darker(homeColor, 0.18f)))
+                        )
+                    }
+                    TeamLogo(away.logoUrl, Modifier.align(Alignment.CenterStart).padding(start = 30.dp, top = 12.dp))
+                    TeamLogo(home.logoUrl, Modifier.align(Alignment.CenterEnd).padding(end = 30.dp, top = 12.dp))
+                }
+                if (!badgeUrl.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 7.dp)
+                            .background(Color.White, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        AsyncImage(model = badgeUrl, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.height(14.dp).widthIn(max = 30.dp))
+                    }
+                }
+                if (live) {
+                    Text(
+                        text = stringResource(R.string.rctv_team_live),
+                        color = Color.White,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(7.dp)
+                            .background(Color(0xFFE5484D), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+                if (recorded) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .size(18.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = line1,
+            color = Color.White,
+            fontFamily = RctvDesign.BodyFont,
+            fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = line2,
+            color = RctvDesign.TextSoft,
+            fontFamily = RctvDesign.BodyFont,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun TeamLogo(url: String?, modifier: Modifier) {
+    if (url.isNullOrBlank()) return
+    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(42.dp))
+}
+
+@Composable
+private fun RowMessage(text: String) {
+    Text(
+        text = text,
+        color = RctvDesign.TextMuted,
+        fontFamily = RctvDesign.BodyFont,
+        fontSize = 15.sp,
+        modifier = Modifier.padding(start = PageStart, top = 18.dp, bottom = 40.dp)
+    )
+}
+
+// ------------------------------------------------------------------ Roster
+
+private enum class RosterPart { ACTIVE, INJURED, COACHES }
+
+@Composable
+private fun RosterPage(state: TeamDetailUiState, teamName: String, logoUrl: String?, sportPath: String) {
+    var part by rememberSaveable { mutableStateOf(RosterPart.ACTIVE) }
+    val roster = state.roster.items
+    SectionHeading(
+        logoUrl = logoUrl,
+        title = stringResource(R.string.rctv_team_roster_title, teamName).uppercase(Locale.getDefault()),
+        parts = listOf(
+            stringResource(R.string.rctv_team_roster_active),
+            stringResource(R.string.rctv_team_roster_injured),
+            stringResource(R.string.rctv_team_roster_coaches)
+        ),
+        selected = part.ordinal,
+        onSelect = { part = RosterPart.entries[it] }
+    )
+    val profile = TeamStatsProfiles.of(sportPath)
+    when {
+        state.roster.isLoading || !state.roster.loaded -> PageMessage(stringResource(R.string.rctv_team_loading))
+        part == RosterPart.COACHES -> {
+            if (state.coaches.isEmpty()) {
+                PageMessage(stringResource(R.string.rctv_team_nothing))
+            } else {
+                CardGrid {
+                    items(state.coaches, key = { it.name }) { coach ->
+                        CoachCard(
+                            name = coach.name,
+                            title = stringResource(profile?.coachTitle ?: R.string.rctv_team_coach_head),
+                            years = coach.experienceYears
                         )
                     }
                 }
             }
         }
-        val others = uiState.leagueTeams.filter { it.id != ownTeamId }
-        if (others.isNotEmpty()) {
-            item(key = "all_teams") {
-                Column(modifier = Modifier.padding(top = 10.dp)) {
-                    ScheduleLabel(text = stringResource(R.string.sports_team_all_teams, leagueLabel))
-                    Spacer(modifier = Modifier.height(12.dp))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(AppleTvSpacing.GridGap),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(others.distinctBy { it.id }, key = { it.id }) { team ->
-                            SportsLogoTile(
-                                name = team.name,
-                                logoUrl = team.badgeUrl,
-                                color = sportsTeamColor(team.color, team.id),
-                                isFavorite = uiState.favoriteTeamIds.hasTeam(team),
-                                onClick = { onOpenTeam(team) },
-                                onLongPress = null,
-                                prominentName = true
+        else -> {
+            val shown = if (part == RosterPart.INJURED) roster.filter { !it.injuryStatus.isNullOrBlank() } else roster
+            if (shown.isEmpty()) {
+                PageMessage(
+                    stringResource(if (part == RosterPart.INJURED) R.string.rctv_team_no_injured else R.string.rctv_team_nothing)
+                )
+            } else {
+                val groups = shown.groupBy { it.group?.takeIf { g -> g.isNotBlank() } ?: "" }
+                CardGrid {
+                    groups.forEach { (group, players) ->
+                        if (group.isNotBlank()) {
+                            item(key = "group_$group", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = group.uppercase(Locale.getDefault()),
+                                    color = Color.White,
+                                    fontFamily = RctvDesign.BodyFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 0.4.sp,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                        }
+                        items(players, key = { "p_${group}_${it.id}" }) { athlete ->
+                            PlayerCard(
+                                athlete = athlete,
+                                sportPath = sportPath,
+                                injured = part == RosterPart.INJURED,
+                                season = state.playerSeasons[athlete.id]
                             )
                         }
                     }
@@ -647,399 +818,162 @@ private fun ScheduleTab(
 }
 
 @Composable
-private fun ScheduleLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        color = Color.White,
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
-        maxLines = 1
+private fun CardGrid(content: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp),
+        contentPadding = PaddingValues(start = PageStart, end = PageStart, top = 4.dp, bottom = 32.dp),
+        modifier = Modifier.fillMaxSize(),
+        content = content
     )
 }
 
-/** "Week 5", "Wild Card", or the game's day ("Friday, Oct 16") where games aren't in weeks. */
+/** His roster card: the photo on the left; first name, LAST • POS, #number and two of his numbers. */
 @Composable
-private fun gameLabel(game: SportsTeamGame): String {
-    val week = game.weekNumber
-    if (game.seasonType == 2 && week != null) return stringResource(R.string.sports_team_week, week)
-    game.weekLabel?.let { return it }
-    val start = game.event.startTimeMs ?: return game.seasonTypeLabel.orEmpty()
-    return SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(start))
-}
-
-/**
- * A game: the teams' colors behind it, the away team on the left and the home team on the right
- * (logo, short name, score), how it's going in the middle (Final, the time, the channel), their
- * players at the corners, and Recap / Watch Live / Details.
- */
-@Composable
-private fun TeamGameCard(
-    game: SportsTeamGame,
-    label: String,
-    players: Map<String, List<SportsAthlete>>,
-    isSaved: Boolean,
-    onClick: () -> Unit,
-    onLongPress: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val event = game.event
-    val awayColor = sportsTeamColor(event.awayTeamColor, event.awayTeamId ?: event.awayTeamName)
-    val homeColor = sportsTeamColor(event.homeTeamColor, event.homeTeamId ?: event.homeTeamName)
-    val shape = RoundedCornerShape(14.dp)
-    val isLive = event.status == SportsEventStatus.LIVE
-    val isFinal = event.status == SportsEventStatus.FINISHED
-    // RCTV Cloud DVR (owner): a game being recorded shows "● REC"; over and recorded, "Recap · DVR".
-    val dvrRecording = com.nuvio.tv.ui.components.rememberGameRecording(event)
-    val recorded = dvrRecording != null && isFinal
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(GameCardHeight)
-            .longPressable(onLongPress),
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = Color.Transparent
-        ),
-        border = tileSurfaceBorder(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(shape)
-                .background(
-                    Brush.horizontalGradient(
-                        colorStops = arrayOf(
-                            0f to lerp(awayColor, Color.Black, 0.15f),
-                            0.42f to lerp(awayColor, Color.Black, 0.62f),
-                            0.58f to lerp(homeColor, Color.Black, 0.62f),
-                            1f to lerp(homeColor, Color.Black, 0.15f)
-                        )
-                    )
-                )
-        ) {
-            // The players, at the bottom corners (behind the rest).
-            CardPlayers(players[event.awayTeamId].orEmpty(), Alignment.BottomStart)
-            CardPlayers(players[event.homeTeamId].orEmpty(), Alignment.BottomEnd)
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isLive) {
-                    SportsLiveBadge()
-                    Spacer(modifier = Modifier.width(8.dp))
-                    if (dvrRecording != null) {
-                        com.nuvio.tv.ui.components.DvrMark(dvrRecording, fontSize = 11.sp, horizontalPadding = 5.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                } else {
-                    Box(modifier = Modifier.size(6.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.7f)))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(text = label.uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            Icon(
-                imageVector = if (isSaved) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 14.dp)
-                    .size(18.dp)
-            )
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "${event.awayTeamName} ${stringResource(R.string.sports_vs).lowercase()} ${event.homeTeamName}",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 520.dp)
-                )
-                // The competition: the league, the Champions League, a cup...
-                if (game.competitionName != null || game.competitionLogoUrl != null) {
-                    Spacer(modifier = Modifier.height(5.dp))
-                    CompetitionChip(name = game.competitionName, logoUrl = game.competitionLogoUrl)
-                    Spacer(modifier = Modifier.height(6.dp))
-                } else {
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // RCTV: with the scores hidden, neither who won.
-                    val scoresHidden = rememberScoresHidden()
-                    val awayWon = !scoresHidden && isFinal && (event.awayScore ?: 0) > (event.homeScore ?: 0)
-                    val homeWon = !scoresHidden && isFinal && (event.homeScore ?: 0) > (event.awayScore ?: 0)
-                    TeamLogo(url = event.awayTeamBadgeUrl, size = 62.dp)
-                    Spacer(modifier = Modifier.width(16.dp))
-                    CardTeamScore(
-                        abbreviation = event.awayTeamAbbreviation ?: event.awayTeamName.take(3).uppercase(),
-                        score = event.awayScore.takeUnless { scoresHidden },
-                        dimmed = homeWon,
-                        scoreFirst = false
-                    )
-                    CardMiddle(event = event, broadcast = game.broadcast)
-                    CardTeamScore(
-                        abbreviation = event.homeTeamAbbreviation ?: event.homeTeamName.take(3).uppercase(),
-                        score = event.homeScore.takeUnless { scoresHidden },
-                        dimmed = awayWon,
-                        scoreFirst = true
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    TeamLogo(url = event.homeTeamBadgeUrl, size = 62.dp)
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(Color.White)
-                    .padding(horizontal = 18.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = stringResource(
-                        when {
-                            isLive -> R.string.sports_watch_live
-                            recorded -> R.string.sports_team_recap_dvr
-                            isFinal -> R.string.sports_team_recap
-                            else -> R.string.sports_view_details
-                        }
-                    ).uppercase(),
-                    color = Color.Black,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-            }
-        }
-    }
-}
-
-/** The competition a game is in: its logo and its name, on a dark pill. */
-@Composable
-private fun CompetitionChip(name: String?, logoUrl: String?) {
-    Row(
-        modifier = Modifier
-            .height(22.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(Color.Black.copy(alpha = 0.35f))
-            .padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (!logoUrl.isNullOrBlank()) {
-            SportsLogoImage(
-                url = logoUrl,
-                background = SportsLogoDarkBackground,
-                contentDescription = name,
-                modifier = Modifier.size(16.dp)
-            )
-            if (!name.isNullOrBlank()) Spacer(modifier = Modifier.width(6.dp))
-        }
-        if (!name.isNullOrBlank()) {
-            Text(
-                text = name,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/** "JET 21" / "24 BUF": the short name, and the score once there is one. */
-@Composable
-private fun CardTeamScore(abbreviation: String, score: Int?, dimmed: Boolean, scoreFirst: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val abbreviationText: @Composable () -> Unit = {
-            Text(text = abbreviation, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-        val scoreText: @Composable () -> Unit = {
-            Text(
-                text = score?.toString().orEmpty(),
-                color = Color.White.copy(alpha = if (dimmed) 0.6f else 1f),
-                fontSize = 38.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
-        }
-        if (score == null) {
-            abbreviationText()
-        } else if (scoreFirst) {
-            scoreText()
-            Spacer(modifier = Modifier.width(12.dp))
-            abbreviationText()
-        } else {
-            abbreviationText()
-            Spacer(modifier = Modifier.width(12.dp))
-            scoreText()
-        }
-    }
-}
-
-/** Between the teams: Final (or the clock, or the day), then the time and the channel. */
-@Composable
-private fun CardMiddle(event: SportsEvent, broadcast: String?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(modifier = Modifier.width(16.dp))
-        Box(modifier = Modifier.width(1.dp).height(46.dp).background(Color.White.copy(alpha = 0.35f)))
-        Column(
-            modifier = Modifier.width(148.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val start = event.startTimeMs
-            val (first, second) = when (event.status) {
-                SportsEventStatus.LIVE -> sportsGameStatus(event) to null
-                SportsEventStatus.FINISHED -> (event.statusDetail ?: stringResource(R.string.sports_final)) to
-                    start?.let { SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(it)) }
-                SportsEventStatus.UPCOMING -> (start?.let { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(it)) } ?: "") to
-                    (if (event.startTimeTba()) "TBA" else start?.let { SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(it)) })
-            }
-            Text(text = first, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
-            if (!second.isNullOrBlank()) {
-                Text(text = second, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1)
-            }
-            if (!broadcast.isNullOrBlank()) {
-                Text(text = broadcast, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Box(modifier = Modifier.width(1.dp).height(46.dp).background(Color.White.copy(alpha = 0.35f)))
-        Spacer(modifier = Modifier.width(16.dp))
-    }
-}
-
-/** Two of a team's players, cut out, at a bottom corner of the game card (one partly behind the other). */
-@Composable
-private fun BoxScope.CardPlayers(players: List<SportsAthlete>, alignment: Alignment) {
-    val shown = players.filter { !it.headshotUrl.isNullOrBlank() }.take(2)
-    if (shown.isEmpty()) return
-    val photoHeight = 84.dp
-    val photoWidth = photoHeight * (350f / 254f)
-    val step = 72.dp
-    val atStart = alignment == Alignment.BottomStart
-    Box(
-        modifier = Modifier
-            .align(alignment)
-            .padding(horizontal = 4.dp)
-            .width(photoWidth + step * (shown.size - 1))
-            .height(photoHeight)
-    ) {
-        // The outer one first, so the one nearer the middle is in front.
-        shown.asReversed().forEachIndexed { reversedIndex, athlete ->
-            val index = shown.size - 1 - reversedIndex
-            val x = if (atStart) step * index else step * (shown.size - 1 - index)
-            AsyncImage(
-                model = athlete.headshotUrl,
-                contentDescription = athlete.name,
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.BottomCenter,
-                modifier = Modifier
-                    .offset(x = x)
-                    .width(photoWidth)
-                    .height(photoHeight)
-            )
-        }
-    }
-}
-
-// ------------------------------------------------------------------ Roster
-
-@Composable
-private fun RosterTab(uiState: TeamDetailUiState, teamColor: Color) {
-    val roster = uiState.roster
-    when {
-        roster.isLoading || !roster.loaded -> TeamTabNote(stringResource(R.string.sports_loading))
-        roster.items.isEmpty() -> TeamTabNote(stringResource(R.string.sports_team_roster_empty))
-        else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(5),
-            contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 4.dp, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            val groups = roster.items.groupBy { it.group }
-            groups.forEach { (group, athletes) ->
-                if (group != null && groups.size > 1) {
-                    item(key = "group_$group", span = { GridItemSpan(maxLineSpan) }) { ScheduleLabel(text = group) }
-                }
-                items(athletes.distinctBy { it.id }, key = { "${group}_${it.id}" }) { athlete -> PlayerCard(athlete = athlete, color = teamColor) }
-            }
-        }
-    }
-}
-
-/** A player: the photo on the team's color, the number behind it, the name and position under it. */
-@Composable
-private fun PlayerCard(athlete: SportsAthlete, color: Color) {
-    val shape = RoundedCornerShape(12.dp)
+private fun PlayerCard(athlete: SportsAthlete, sportPath: String, injured: Boolean, season: com.nuvio.tv.domain.model.SportsPlayerSeason?) {
+    val shape = RoundedCornerShape(8.dp)
+    val first = athlete.firstName ?: athlete.name.substringBefore(' ', "")
+    val last = athlete.lastName ?: athlete.name.substringAfter(' ', athlete.name)
+    val position = TeamStatsProfiles.positionLabel(sportPath, athlete)
     Surface(
         onClick = {},
-        modifier = Modifier.fillMaxWidth().height(206.dp),
-        shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = AppleTvColors.Surface2,
-            focusedContainerColor = AppleTvColors.Surface2
+            containerColor = RctvDesign.Glass.copy(alpha = 0.82f),
+            focusedContainerColor = RctvDesign.GlassFocused,
+            pressedContainerColor = RctvDesign.GlassFocused,
+            contentColor = Color.White,
+            focusedContentColor = Color.White,
+            pressedContentColor = Color.White
         ),
-        border = tileSurfaceBorder(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f)
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(border = BorderStroke(2.5.dp, Color.White), shape = shape)
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(80.dp)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.08f), lerp(color, Color.Black, 0.45f))))
+                    .width(68.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                athlete.jersey?.let { number ->
-                    Text(
-                        text = number,
-                        color = Color.White.copy(alpha = 0.18f),
-                        fontSize = 64.sp,
-                        fontWeight = FontWeight.Black,
-                        modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp)
-                    )
-                }
                 if (!athlete.headshotUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = athlete.headshotUrl,
                         contentDescription = athlete.name,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.BottomCenter,
-                        modifier = Modifier.fillMaxSize().padding(top = 10.dp)
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(72.dp)
                     )
                 }
             }
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)
+            ) {
+                if (first.isNotBlank()) {
+                    Text(text = first, fontFamily = RctvDesign.BodyFont, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(
-                    text = athlete.name,
-                    color = Color.White,
-                    fontSize = 14.sp,
+                    text = listOfNotNull(last, position).joinToString(" • "),
+                    fontFamily = RctvDesign.BodyFont,
                     fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                athlete.jersey?.takeIf { it.isNotBlank() }?.let { number ->
+                    Text(text = "#$number", color = RctvDesign.TextSoft, fontFamily = RctvDesign.BodyFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                }
+                if (injured) {
+                    Text(
+                        text = athlete.injuryStatus.orEmpty(),
+                        color = Amber,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                } else {
+                    val line = TeamStatsProfiles.cardLine(sportPath, athlete, season)
+                    if (line.isNotEmpty()) {
+                        Text(
+                            text = line.joinToString("    ") { (label, value) -> "$label: $value" },
+                            color = RctvDesign.TextMuted,
+                            fontFamily = RctvDesign.BodyFont,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoachCard(name: String, title: String, years: Int?) {
+    val shape = RoundedCornerShape(8.dp)
+    Surface(
+        onClick = {},
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = RctvDesign.Glass.copy(alpha = 0.82f),
+            focusedContainerColor = RctvDesign.GlassFocused,
+            contentColor = Color.White,
+            focusedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(border = BorderStroke(2.5.dp, Color.White), shape = shape)
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(80.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(RctvDesign.Royal.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = listOfNotNull(athlete.position, athlete.jersey?.let { "#$it" }).joinToString(" · "),
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
-                    maxLines = 1
+                    text = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) },
+                    fontFamily = RctvDesign.TitleFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
                 )
+            }
+            Column {
+                Text(text = name, fontFamily = RctvDesign.BodyFont, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = title, color = RctvDesign.TextSoft, fontFamily = RctvDesign.BodyFont, fontSize = 12.5.sp, maxLines = 1)
+                if (years != null) {
+                    Text(
+                        text = stringResource(R.string.rctv_team_coach_years, years),
+                        color = RctvDesign.TextMuted,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
     }
@@ -1048,53 +982,395 @@ private fun PlayerCard(athlete: SportsAthlete, color: Color) {
 // ------------------------------------------------------------------ Stats
 
 @Composable
-private fun StatsTab(uiState: TeamDetailUiState) {
-    val stats = uiState.stats
+private fun StatsPage(state: TeamDetailUiState, teamName: String, logoUrl: String?, sportPath: String) {
+    val profile = TeamStatsProfiles.of(sportPath)
+    val tables = profile?.tables.orEmpty()
+    val parts = tables.map { stringResource(it.title) } +
+        listOf(stringResource(R.string.rctv_team_stats_leaders), stringResource(R.string.rctv_team_stats_season))
+    var part by rememberSaveable { mutableStateOf(0) }
+    val current = part.coerceIn(0, parts.lastIndex)
+    SectionHeading(
+        logoUrl = logoUrl,
+        title = stringResource(R.string.rctv_team_stats_title, teamName).uppercase(Locale.getDefault()),
+        parts = parts,
+        selected = current,
+        onSelect = { part = it }
+    )
     when {
-        stats.isLoading || !stats.loaded -> TeamTabNote(stringResource(R.string.sports_loading))
-        stats.items.isEmpty() -> TeamTabNote(stringResource(R.string.sports_team_stats_empty))
-        else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 4.dp, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            // Which season these are ("2025-26 Regular Season" before this one starts).
-            uiState.statsSeason?.let { season ->
-                item(key = "season", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = season,
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(top = 4.dp)
+        current < tables.size -> {
+            if (!state.roster.loaded || (state.isLoadingPlayers && state.playerSeasons.isEmpty())) {
+                PageMessage(stringResource(R.string.rctv_team_loading))
+            } else {
+                PlayerTables(
+                    table = tables[current],
+                    beside = tables.getOrNull(if (current + 1 < tables.size) current + 1 else 0)?.takeIf { tables.size > 1 },
+                    state = state,
+                    sportPath = sportPath
+                )
+            }
+        }
+        current == tables.size -> LeadersGrid(state)
+        else -> SeasonStatsGrid(state)
+    }
+}
+
+/** His Stats tab: a table of the players on the left; on the right the one picked, and the other table's leaders. */
+@Composable
+private fun PlayerTables(
+    table: TeamStatsProfiles.Table,
+    beside: TeamStatsProfiles.Table?,
+    state: TeamDetailUiState,
+    sportPath: String
+) {
+    val roster = state.roster.items
+    val rows = remember(table, roster, state.playerSeasons) { TeamStatsProfiles.rows(table, roster, state.playerSeasons) }
+    var picked by remember(table) { mutableStateOf<String?>(null) }
+    val pickedPlayer = rows.firstOrNull { it.id == picked } ?: rows.firstOrNull()
+    if (rows.isEmpty()) {
+        PageMessage(stringResource(if (state.isLoadingPlayers) R.string.rctv_team_loading else R.string.rctv_team_no_stats))
+        return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = PageStart, end = PageStart, bottom = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        Column(modifier = Modifier.weight(0.5f)) {
+            SmallTitle(stringResource(R.string.rctv_team_leaders_of, stringResource(table.title)).uppercase(Locale.getDefault()))
+            TableHeader(table.columns.map { it.label }, withPosition = true)
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp, start = 2.dp, end = 2.dp)
+            ) {
+                items(rows, key = { it.id }) { athlete ->
+                    TableRow(
+                        athlete = athlete,
+                        position = TeamStatsProfiles.positionLabel(sportPath, athlete),
+                        values = table.columns.map { TeamStatsProfiles.valueOf(state.playerSeasons[athlete.id], it) },
+                        focusable = true,
+                        onFocused = { picked = athlete.id }
                     )
                 }
             }
-            stats.items.forEachIndexed { categoryIndex, category ->
-                item(key = "cat_$categoryIndex", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(modifier = Modifier.padding(top = 8.dp)) { ScheduleLabel(text = category.name) }
+        }
+        Column(modifier = Modifier.weight(0.5f)) {
+            SmallTitle(stringResource(R.string.rctv_team_player_stats).uppercase(Locale.getDefault()))
+            TableHeader(table.detail.map { it.label }, withPosition = false)
+            Spacer(modifier = Modifier.height(6.dp))
+            if (pickedPlayer != null) {
+                TableRow(
+                    athlete = pickedPlayer,
+                    position = TeamStatsProfiles.positionLabel(sportPath, pickedPlayer),
+                    values = table.detail.map { TeamStatsProfiles.valueOf(state.playerSeasons[pickedPlayer.id], it) },
+                    focusable = false,
+                    positionInName = true
+                )
+            }
+            if (beside != null) {
+                val sideRows = remember(beside, roster, state.playerSeasons) { TeamStatsProfiles.rows(beside, roster, state.playerSeasons).take(5) }
+                if (sideRows.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    SmallTitle(stringResource(R.string.rctv_team_leaders_of, stringResource(beside.title)).uppercase(Locale.getDefault()))
+                    TableHeader(beside.sideColumns.map { it.label }, withPosition = false, plain = true)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        sideRows.forEach { athlete ->
+                            TableRow(
+                                athlete = athlete,
+                                position = TeamStatsProfiles.positionLabel(sportPath, athlete),
+                                values = beside.sideColumns.map { TeamStatsProfiles.valueOf(state.playerSeasons[athlete.id], it) },
+                                focusable = false,
+                                positionInName = true
+                            )
+                        }
+                    }
                 }
-                items(category.stats.withIndex().toList(), key = { "stat_${categoryIndex}_${it.index}" }) { (_, stat) ->
-                    val shape = RoundedCornerShape(10.dp)
+            }
+        }
+    }
+}
+
+private val StatCellWidth = 46.dp
+
+@Composable
+private fun TableHeader(labels: List<String>, withPosition: Boolean, plain: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (plain) Color.Transparent else Color(0xFF1E2A40), RoundedCornerShape(6.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.rctv_team_player).uppercase(Locale.getDefault()),
+            color = RctvDesign.TextSoft,
+            fontFamily = RctvDesign.BodyFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.5.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (withPosition) HeaderCell(stringResource(R.string.rctv_team_pos))
+        labels.forEach { HeaderCell(it) }
+    }
+}
+
+@Composable
+private fun HeaderCell(text: String) {
+    Text(
+        text = text,
+        color = RctvDesign.TextSoft,
+        fontFamily = RctvDesign.BodyFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.5.sp,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = Modifier.width(StatCellWidth)
+    )
+}
+
+@Composable
+private fun TableRow(
+    athlete: SportsAthlete,
+    position: String?,
+    values: List<String>,
+    focusable: Boolean,
+    onFocused: () -> Unit = {},
+    positionInName: Boolean = false
+) {
+    val shape = RoundedCornerShape(6.dp)
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                if (!athlete.headshotUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = athlete.headshotUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                // The main table has its own POS column; the others say it after the name.
+                text = if (positionInName) listOfNotNull(athlete.name, position).joinToString(" • ") else athlete.name,
+                color = Color.White,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (focusable) {
+                Text(
+                    text = position.orEmpty(),
+                    color = Color.White,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.width(StatCellWidth)
+                )
+            }
+            values.forEach { value ->
+                Text(
+                    text = value,
+                    color = Color.White,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.width(StatCellWidth)
+                )
+            }
+        }
+    }
+    if (focusable) {
+        Surface(
+            onClick = {},
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = RctvDesign.Glass.copy(alpha = 0.72f),
+                focusedContainerColor = RctvDesign.GlassFocused,
+                contentColor = Color.White,
+                focusedContentColor = Color.White
+            ),
+            border = ClickableSurfaceDefaults.border(
+                focusedBorder = Border(border = BorderStroke(1.5.dp, Color.White), shape = shape)
+            ),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (it.isFocused) onFocused() }
+        ) { content() }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(RctvDesign.Glass.copy(alpha = 0.72f), shape)
+        ) { content() }
+    }
+}
+
+/** Team Leaders: each stat's best three players. */
+@Composable
+private fun LeadersGrid(state: TeamDetailUiState) {
+    val byId = remember(state.roster.items) { state.roster.items.associateBy { it.id } }
+    if (state.leaders.isEmpty()) {
+        PageMessage(stringResource(if (state.isLoadingPlayers || !state.roster.loaded) R.string.rctv_team_loading else R.string.rctv_team_no_stats))
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = PageStart, end = PageStart, top = 4.dp, bottom = 32.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(state.leaders, key = { it.name }) { category ->
+            val shape = RoundedCornerShape(8.dp)
+            Surface(
+                onClick = {},
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = RctvDesign.Glass.copy(alpha = 0.82f),
+                    focusedContainerColor = RctvDesign.GlassFocused,
+                    contentColor = Color.White,
+                    focusedContentColor = Color.White
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+                    focusedBorder = Border(border = BorderStroke(2.dp, Color.White), shape = shape)
+                ),
+                shape = ClickableSurfaceDefaults.shape(shape),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = category.displayName.uppercase(Locale.getDefault()),
+                        color = RctvDesign.TextSoft,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    category.leaders.take(3).forEach { leader ->
+                        val athlete = byId[leader.athleteId]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.size(28.dp).clip(RoundedCornerShape(4.dp))) {
+                                if (!athlete?.headshotUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = athlete?.headshotUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        alignment = Alignment.TopCenter,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = athlete?.name ?: "—",
+                                fontFamily = RctvDesign.BodyFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = leader.displayValue,
+                                fontFamily = RctvDesign.BodyFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 120.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Season Stats: the team's own numbers, by group. */
+@Composable
+private fun SeasonStatsGrid(state: TeamDetailUiState) {
+    val categories = state.stats.items
+    when {
+        state.stats.isLoading || !state.stats.loaded -> PageMessage(stringResource(R.string.rctv_team_loading))
+        categories.isEmpty() -> PageMessage(stringResource(R.string.rctv_team_no_stats))
+        else -> LazyVerticalGrid(
+            columns = GridCells.Fixed(5),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = PageStart, end = PageStart, top = 4.dp, bottom = 32.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            state.statsSeason?.takeIf { it.isNotBlank() }?.let { season ->
+                item(key = "season", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(text = season, color = RctvDesign.TextMuted, fontFamily = RctvDesign.BodyFont, fontSize = 13.sp)
+                }
+            }
+            categories.forEach { category ->
+                item(key = "c_${category.name}", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = category.name.uppercase(Locale.getDefault()),
+                        color = Color.White,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                items(category.stats, key = { "s_${category.name}_${it.label}" }) { stat ->
+                    val shape = RoundedCornerShape(8.dp)
                     Surface(
                         onClick = {},
-                        modifier = Modifier.fillMaxWidth().height(78.dp),
-                        shape = ClickableSurfaceDefaults.shape(shape),
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = AppleTvColors.Surface2,
-                            focusedContainerColor = Color.White.copy(alpha = 0.18f)
+                            containerColor = RctvDesign.Glass.copy(alpha = 0.82f),
+                            focusedContainerColor = RctvDesign.GlassFocused,
+                            contentColor = Color.White,
+                            focusedContentColor = Color.White
                         ),
-                        border = tileSurfaceBorder(shape),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
+                        border = ClickableSurfaceDefaults.border(
+                            focusedBorder = Border(border = BorderStroke(2.dp, Color.White), shape = shape)
+                        ),
+                        shape = ClickableSurfaceDefaults.shape(shape),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 62.dp)
                     ) {
-                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            Text(text = stat.value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(text = stat.value, fontFamily = RctvDesign.TitleFont, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
                             Text(
                                 text = stat.label,
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 12.sp,
+                                color = RctvDesign.TextMuted,
+                                fontFamily = RctvDesign.BodyFont,
+                                fontSize = 11.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1106,172 +1382,138 @@ private fun StatsTab(uiState: TeamDetailUiState) {
     }
 }
 
-// ------------------------------------------------------------------ News
+// ------------------------------------------------------------------ Pieces
 
+/** "NEW YORK METS ROSTER" with the team's logo, and its parts under it (Active Roster, Injured List...). */
 @Composable
-private fun NewsTab(uiState: TeamDetailUiState) {
-    val news = uiState.news
-    when {
-        news.isLoading || !news.loaded -> TeamTabNote(stringResource(R.string.sports_loading))
-        news.items.isEmpty() -> TeamTabNote(stringResource(R.string.sports_team_news_empty))
-        else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 4.dp, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(AppleTvSpacing.GridGap),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(news.items.distinctBy { it.id }, key = { it.id }) { article -> TeamNewsCard(article) }
-        }
-    }
-}
-
-@Composable
-private fun TeamNewsCard(article: SportsNewsArticle) {
-    val context = LocalContext.current
-    val shape = RoundedCornerShape(12.dp)
-    Column {
-        Surface(
-            onClick = {
-                val link = article.link ?: return@Surface
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-            },
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            shape = ClickableSurfaceDefaults.shape(shape),
-            colors = ClickableSurfaceDefaults.colors(containerColor = AppleTvColors.Surface2, focusedContainerColor = AppleTvColors.Surface2),
-            border = tileSurfaceBorder(shape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
-        ) {
-            if (!article.imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = article.imageUrl,
-                    contentDescription = article.headline,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = article.headline,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        article.publishedMs?.let { published ->
-            Text(
-                text = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(published)),
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 12.sp
-            )
-        }
-    }
-}
-
-// ------------------------------------------------------------------ History
-
-@Composable
-private fun HistoryTab(uiState: TeamDetailUiState, leagueLabel: String) {
-    val profile = uiState.profile
-    val history = uiState.history
-    if (uiState.isLoadingHistory || (!uiState.historyLoaded && history == null)) {
-        TeamTabNote(stringResource(R.string.sports_loading))
-        return
-    }
-    val facts = buildList {
-        profile?.venueName?.let { venue ->
-            add(stringResource(R.string.sports_team_venue) to listOfNotNull(venue, profile?.venueCity).joinToString(" · "))
-        }
-        add(stringResource(R.string.sports_team_league) to leagueLabel)
-        profile?.standingSummary?.let { add(stringResource(R.string.sports_team_standing) to it) }
-        profile?.recordSummary?.let { add(stringResource(R.string.sports_team_record) to it) }
-    }
-    LazyColumn(
-        contentPadding = PaddingValues(start = PageMargin, end = PageMargin, top = 4.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize()
+private fun SectionHeading(logoUrl: String?, title: String, parts: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.padding(start = PageStart, top = 26.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        item(key = "summary") {
-            val shape = RoundedCornerShape(14.dp)
-            Surface(
-                onClick = {},
-                modifier = Modifier.fillMaxWidth(),
-                shape = ClickableSurfaceDefaults.shape(shape),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = AppleTvColors.Surface2,
-                    focusedContainerColor = AppleTvColors.Surface2
-                ),
-                border = tileSurfaceBorder(shape),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
-            ) {
-                Row(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                    val image = history?.imageUrl ?: profile?.logoUrl
-                    if (!image.isNullOrBlank()) {
-                        AsyncImage(
-                            model = image,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.width(220.dp).height(160.dp)
-                        )
-                        Spacer(modifier = Modifier.width(22.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = history?.title ?: profile?.displayName.orEmpty(),
-                            color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = history?.summary ?: stringResource(R.string.sports_team_history_empty),
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 16.sp,
-                            lineHeight = 23.sp
-                        )
-                    }
-                }
-            }
+        if (!logoUrl.isNullOrBlank()) {
+            AsyncImage(model = logoUrl, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(56.dp))
+            Spacer(modifier = Modifier.width(20.dp))
         }
-        item(key = "facts") {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-                facts.forEach { (label, value) ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AppleTvColors.Surface2)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1)
-                        Text(
-                            text = value,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+        Column {
+            Text(
+                text = title,
+                color = Color.White,
+                fontFamily = RctvDesign.TitleFont,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 25.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.offset(x = (-10).dp)) {
+                parts.forEachIndexed { index, part ->
+                    UnderlineTab(
+                        text = part,
+                        selected = index == selected,
+                        onFocused = { onSelect(index) },
+                        fontSize = 14,
+                        lineColor = RctvDesign.Royal
+                    )
                 }
             }
         }
     }
 }
 
-// ------------------------------------------------------------------ Notes
-
-/** A tab with nothing to show (yet): a line of text. */
 @Composable
-private fun TeamTabNote(text: String) {
-    Box(modifier = Modifier.fillMaxSize().padding(start = PageMargin, end = PageMargin, top = 12.dp)) {
-        TeamTabNoteInline(text)
-    }
+private fun SmallTitle(text: String) {
+    Text(
+        text = text,
+        color = Color.White,
+        fontFamily = RctvDesign.BodyFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        letterSpacing = 0.3.sp,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
 }
 
 @Composable
-private fun TeamTabNoteInline(text: String) {
-    Text(text = text, color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
+private fun PageMessage(text: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = PageStart, top = 30.dp)
+    ) {
+        Text(text = text, color = RctvDesign.TextMuted, fontFamily = RctvDesign.BodyFont, fontSize = 15.sp)
+    }
+}
+
+/** RCTV: the league's own logo, for the leagues ESPN keeps one at a known place. */
+private fun leagueLogoOf(leagueId: String?): String? {
+    val league = leagueId?.substringAfter(':')?.takeIf { it.isNotBlank() } ?: return null
+    return if (league in setOf("nba", "nfl", "mlb", "nhl", "wnba", "mls")) {
+        "https://a.espncdn.com/i/teamlogos/leagues/500/$league.png"
+    } else {
+        null
+    }
+}
+
+/** A team's color as bright as his designs show it (a gray or black one stays as it is). */
+private fun vivid(color: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    if (hsv[1] < 0.25f) return color
+    hsv[2] = max(hsv[2], 0.62f)
+    hsv[1] = min(1f, hsv[1] * 1.05f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun lighter(color: Color, amount: Float): Color = Color(
+    red = color.red + (1f - color.red) * amount,
+    green = color.green + (1f - color.green) * amount,
+    blue = color.blue + (1f - color.blue) * amount,
+    alpha = color.alpha
+)
+
+private fun darker(color: Color, amount: Float): Color = Color(
+    red = color.red * (1f - amount),
+    green = color.green * (1f - amount),
+    blue = color.blue * (1f - amount),
+    alpha = color.alpha
+)
+
+/** "Monday, Apr 14 • 7:10 PM". */
+private fun dayAndTime(context: android.content.Context, ms: Long): String {
+    val locale = Locale.getDefault()
+    val day = SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMd"), locale).format(Date(ms))
+    val time = android.text.format.DateFormat.getTimeFormat(context).format(Date(ms))
+    return "$day • $time"
+}
+
+/** "Wed, Apr 9". */
+private fun shortDay(context: android.content.Context, ms: Long): String {
+    val locale = Locale.getDefault()
+    return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale).format(Date(ms))
+}
+
+/** "TOMORROW AT 1:00 PM", "TODAY AT 7:10 PM", "SAT, APR 18 AT 1:00 PM". */
+private fun whenLabel(context: android.content.Context, ms: Long): String {
+    val time = android.text.format.DateFormat.getTimeFormat(context).format(Date(ms))
+    val today = Calendar.getInstance()
+    val then = Calendar.getInstance().apply { timeInMillis = ms }
+    val sameDay = today.get(Calendar.YEAR) == then.get(Calendar.YEAR) && today.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    val tomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+    val isTomorrow = tomorrow.get(Calendar.YEAR) == then.get(Calendar.YEAR) && tomorrow.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    val text = when {
+        sameDay -> context.getString(R.string.rctv_team_when_today, time)
+        isTomorrow -> context.getString(R.string.rctv_team_when_tomorrow, time)
+        else -> context.getString(R.string.rctv_team_when_day, shortDay(context, ms), time)
+    }
+    return text.uppercase(Locale.getDefault())
+}
+
+/** "3h 12m". */
+private fun durationLabel(seconds: Long): String {
+    if (seconds <= 0L) return ""
+    val minutes = seconds / 60
+    val h = minutes / 60
+    val m = minutes % 60
+    return if (h > 0) "${h}h ${m.toString().padStart(2, '0')}m" else "${m}m"
 }

@@ -458,6 +458,10 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var rctvPublicFiles: com.nuvio.tv.core.rctvcontrol.RctvPublicFiles
 
+    /** RCTV redesign (owner, team page "Notify Me"): the notice when a team's game is about to start. */
+    @Inject
+    lateinit var teamGameAlerts: com.nuvio.tv.ui.screens.sports.TeamGameAlerts
+
     @Inject
     lateinit var rctvHomeBanners: com.nuvio.tv.core.rctvcontrol.RctvHomeBanners
 
@@ -553,6 +557,7 @@ open class MainActivity : ComponentActivity() {
         }
         watchForNobodyThere()
         watchForAnnouncements()
+        teamGameAlerts.start(lifecycleScope)
 
         // The Live TV guide loads in the background, so the Guide and the channels' pages (from
         // Home's Top Channels) open at once.
@@ -1523,12 +1528,31 @@ open class MainActivity : ComponentActivity() {
                             hasSelectedProfileThisSession = false
                         }
                         val onPlayerScreen = actualRoute == Screen.Player.route
+                        // RCTV redesign (owner: "Watch now" on a team's game notice): the game plays
+                        // (on its channel when it's on; its page when it hasn't started).
+                        val watchTeamGame = com.nuvio.tv.ui.screens.sports.rememberSportsGameOpener(
+                            onOpenGamePage = { event -> navController.navigate(com.nuvio.tv.ui.navigation.gameDetailRoute(event)) },
+                            onPlayChannel = { channel ->
+                                navController.navigate(
+                                    Screen.Player.createRoute(
+                                        streamUrl = channel.streamUrl,
+                                        title = channel.name,
+                                        contentType = "live",
+                                        contentName = channel.name,
+                                        logo = channel.logoUrl
+                                    )
+                                )
+                            },
+                            onOpenRoute = { route -> navController.navigate(route) }
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 // RCTV (owner): Play on the remote opens the player again on what goes
                                 // on playing behind the app (the Now Playing banner does too).
                                 .onPreviewKeyEvent { event ->
+                                    // RCTV redesign: a team's game notice takes OK (Watch now) and Back.
+                                    if (teamGameAlerts.handleKey(event, watchTeamGame)) return@onPreviewKeyEvent true
                                     val playKey = event.key == Key.MediaPlayPause || event.key == Key.MediaPlay
                                     if (playKey && !onPlayerScreen && com.nuvio.tv.core.playback.PlaybackSession.isMinimized) {
                                         if (event.type == KeyEventType.KeyUp) {
@@ -1641,6 +1665,8 @@ open class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            // RCTV redesign (owner, "Notify Me"): a team's game about to start, at the bottom.
+                            com.nuvio.tv.ui.screens.sports.TeamGameAlertBanner(alerts = teamGameAlerts)
                             rctvAnnouncement?.let { announcement ->
                                 com.nuvio.tv.ui.components.NuvioDialog(
                                     onDismiss = { rctvPublicFiles.dismiss(announcement.id) },

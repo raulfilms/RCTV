@@ -26,7 +26,9 @@ data class SportsTeam(
     val leagueName: String? = null,
     val badgeUrl: String? = null,
     /** The team's main color ("002244", no #), when the source gives it. */
-    val color: String? = null
+    val color: String? = null,
+    /** RCTV redesign: the team's own name without its city ("Astros"), when the source gives it. */
+    val nickname: String? = null
 )
 
 enum class SportsEventStatus { LIVE, UPCOMING, FINISHED }

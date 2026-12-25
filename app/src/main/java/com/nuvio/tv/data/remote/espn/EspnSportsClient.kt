@@ -7,6 +7,12 @@ import com.nuvio.tv.data.remote.rctvcore.CoreScoreboards
 import com.nuvio.tv.data.remote.rctvcore.RctvCoreSportsJson
 import com.nuvio.tv.data.remote.rctvcore.RctvCoreSwitch
 import com.nuvio.tv.domain.model.SportsEvent
+import com.nuvio.tv.domain.model.SportsCoach
+import com.nuvio.tv.domain.model.SportsLeader
+import com.nuvio.tv.domain.model.SportsLeaderCategory
+import com.nuvio.tv.domain.model.SportsPlayerSeason
+import com.nuvio.tv.domain.model.SportsPlayerStat
+import com.nuvio.tv.domain.model.SportsTeamRoster
 import com.nuvio.tv.domain.model.SportsEventStatus
 import com.nuvio.tv.domain.model.SportsGameStat
 import com.nuvio.tv.domain.model.SportsLeague
@@ -456,6 +462,9 @@ class EspnSportsClient @Inject constructor(
         }
 
         private const val BASE_URL = "https://site.api.espn.com/apis/site/v2/sports"
+        /** RCTV redesign: ESPN's core API (a player's season numbers, a team's leaders). */
+        private const val CORE_API_URL = "https://sports.core.api.espn.com/v2/sports"
+        private val ATHLETE_REF = Regex("""/athletes/(\d+)""")
 
         /** The European competitions a club of the big five leagues can play. */
         private val SOCCER_UEFA_COMPETITIONS = listOf("uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.super_cup")
@@ -1797,7 +1806,8 @@ class EspnSportsClient @Inject constructor(
                 leagueId = leagueId,
                 leagueName = feed.sportLabel,
                 badgeUrl = entry.logo,
-                color = entry.color?.removePrefix("#")?.takeIf { it.length == 6 }
+                color = entry.color?.removePrefix("#")?.takeIf { it.length == 6 },
+                nickname = entry.name?.takeIf { entry.displayName != null && it != entry.displayName }
             )
         }
 
@@ -2227,7 +2237,15 @@ class EspnSportsClient @Inject constructor(
             weight = json.str("displayWeight"),
             experienceYears = json.optJSONObject("experience")?.optInt("years", -1)?.takeIf { it >= 0 },
             college = json.optJSONObject("college")?.let { it.str("name") ?: it.str("shortName") },
-            group = group
+            group = group,
+            firstName = json.str("firstName"),
+            lastName = json.str("lastName"),
+            injuryStatus = json.optJSONArray("injuries")?.optJSONObject(0)?.str("status")
+                ?: json.optJSONObject("status")?.takeIf { status ->
+                    val kind = "${status.str("type").orEmpty()} ${status.str("name").orEmpty()}".lowercase(Locale.ROOT)
+                    "injur" in kind || "day-to-day" in kind
+                }?.str("name"),
+            throws = json.optJSONObject("throws")?.str("abbreviation")
         )
     }
 
@@ -2493,11 +2511,31 @@ class EspnSportsClient @Inject constructor(
         }
 
     /** A team's players, with their photos; NFL rosters come in groups (Offense, Defense...). */
-    fun fetchTeamRoster(feed: Feed, teamId: String): List<SportsAthlete> {
+    fun fetchTeamRoster(feed: Feed, teamId: String): List<SportsAthlete> = fetchTeamRosterPage(feed, teamId).athletes
+
+    /**
+     * A team's roster with its coach and season (RCTV redesign, owner's team page: Active Roster,
+     * Injured List and Coaching Staff).
+     */
+    fun fetchTeamRosterPage(feed: Feed, teamId: String): SportsTeamRoster {
         // Banana Ball's rosters are set by its draft: none on its site to read. Nor has the CFL's free data.
-        if (feed.isBananaBall() || feed.isCfl()) return emptyList()
-        if (feed.isMlbStats()) return mlbStats.roster(feed, teamId)
+        if (feed.isBananaBall() || feed.isCfl()) return SportsTeamRoster(emptyList())
+        if (feed.isMlbStats()) return SportsTeamRoster(mlbStats.roster(feed, teamId))
         val json = JSONObject(get("$BASE_URL/${feed.sportPath}/${feed.leaguePath}/teams/$teamId/roster"))
+        val coaches = ArrayList<SportsCoach>()
+        json.optJSONArray("coach")?.let { list ->
+            for (i in 0 until list.length()) {
+                val coach = list.optJSONObject(i) ?: continue
+                val name = listOfNotNull(coach.str("firstName"), coach.str("lastName")).joinToString(" ").trim()
+                if (name.isBlank()) continue
+                coaches += SportsCoach(name = name, experienceYears = coach.optInt("experience", -1).takeIf { it >= 0 })
+            }
+        }
+        val seasonYear = json.optJSONObject("season")?.optInt("year", 0)?.takeIf { it > 0 }
+        return SportsTeamRoster(athletes = rosterAthletesOf(json, feed), coaches = coaches, seasonYear = seasonYear)
+    }
+
+    private fun rosterAthletesOf(json: JSONObject, feed: Feed): List<SportsAthlete> {
         val entries = json.optJSONArray("athletes") ?: return emptyList()
         val athletes = ArrayList<SportsAthlete>()
         fun groupLabel(raw: String?): String? = raw?.takeIf { it.isNotBlank() }?.let { value ->
@@ -2519,6 +2557,73 @@ class EspnSportsClient @Inject constructor(
             }
         }
         return athletes
+    }
+
+    /**
+     * RCTV redesign (owner's team page: the stat on each roster card, the Stats tables): one
+     * player's numbers for a season ([seasonType]: 2 the regular season; 1 for soccer's), from ESPN's
+     * core API. Null when ESPN has none (a season not started, a league without them).
+     */
+    fun fetchPlayerSeason(feed: Feed, athleteId: String, season: Int, seasonType: Int): SportsPlayerSeason? {
+        if (feed.isBananaBall() || feed.isCfl() || feed.isMlbStats() || athleteId.isBlank()) return null
+        val url = "$CORE_API_URL/${feed.sportPath}/leagues/${feed.leaguePath}/seasons/$season/types/$seasonType" +
+            "/athletes/$athleteId/statistics"
+        val json = runCatching { JSONObject(get(url)) }.getOrNull() ?: return null
+        val categories = json.optJSONObject("splits")?.optJSONArray("categories") ?: return null
+        val groups = LinkedHashMap<String, List<SportsPlayerStat>>()
+        for (i in 0 until categories.length()) {
+            val category = categories.optJSONObject(i) ?: continue
+            val name = category.str("name") ?: category.str("displayName")?.replace(" ", "") ?: continue
+            val list = category.optJSONArray("stats") ?: continue
+            val stats = ArrayList<SportsPlayerStat>(list.length())
+            for (j in 0 until list.length()) {
+                val stat = list.optJSONObject(j) ?: continue
+                val statName = stat.str("name") ?: continue
+                stats += SportsPlayerStat(
+                    name = statName,
+                    abbreviation = stat.str("abbreviation") ?: statName,
+                    displayValue = stat.str("displayValue") ?: continue,
+                    value = stat.optDouble("value").takeIf { !it.isNaN() }
+                )
+            }
+            groups[name.lowercase(Locale.ROOT)] = stats
+        }
+        return SportsPlayerSeason(athleteId = athleteId, groups = groups).takeIf { groups.isNotEmpty() }
+    }
+
+    /** A team's leaders in each stat for a season (ESPN's core API), best first; empty when none yet. */
+    fun fetchTeamLeaders(feed: Feed, teamId: String, season: Int, seasonType: Int): List<SportsLeaderCategory> {
+        if (feed.isBananaBall() || feed.isCfl() || feed.isMlbStats()) return emptyList()
+        val url = "$CORE_API_URL/${feed.sportPath}/leagues/${feed.leaguePath}/seasons/$season/types/$seasonType" +
+            "/teams/$teamId/leaders"
+        val json = runCatching { JSONObject(get(url)) }.getOrNull() ?: return emptyList()
+        val categories = json.optJSONArray("categories") ?: return emptyList()
+        val out = ArrayList<SportsLeaderCategory>()
+        for (i in 0 until categories.length()) {
+            val category = categories.optJSONObject(i) ?: continue
+            val name = category.str("name") ?: continue
+            val list = category.optJSONArray("leaders") ?: continue
+            val leaders = ArrayList<SportsLeader>()
+            for (j in 0 until list.length()) {
+                val leader = list.optJSONObject(j) ?: continue
+                val ref = leader.optJSONObject("athlete")?.str("\$ref") ?: continue
+                val id = ATHLETE_REF.find(ref)?.groupValues?.get(1) ?: continue
+                leaders += SportsLeader(
+                    athleteId = id,
+                    displayValue = leader.str("displayValue") ?: continue,
+                    value = leader.optDouble("value").takeIf { !it.isNaN() }
+                )
+            }
+            if (leaders.isNotEmpty()) {
+                out += SportsLeaderCategory(
+                    name = name,
+                    displayName = category.str("displayName") ?: name,
+                    abbreviation = category.str("abbreviation") ?: name,
+                    leaders = leaders
+                )
+            }
+        }
+        return out
     }
 
     /** A team's stats: which season they're for ("2025-26 Regular Season"), and the groups of stats. */
