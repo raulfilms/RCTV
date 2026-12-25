@@ -57,6 +57,8 @@ object RctvCodes {
 /** How an activation went. */
 sealed interface RctvActivation {
     data class Activated(val token: String, val account: RctvAccount) : RctvActivation
+    /** The account's own code again, while "Remember my code" was off: it opens as it was. */
+    data object Unlocked : RctvActivation
     /** Wrong code, an inactive account (the server never says which). */
     data object WrongCode : RctvActivation
     /** Too many tries in a minute. */

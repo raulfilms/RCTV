@@ -1036,11 +1036,12 @@ open class MainActivity : ComponentActivity() {
 
                     if (!surfaceContentReady) {
                         // Still loading auth state; nothing to show yet.
-                    } else if (rctvAccessState.needsActivation) {
-                        // RCTV Control: first the account's code; its plan decides the menus.
+                    } else if (rctvAccessState.needsActivation || rctvAccessState.locked) {
+                        // RCTV Control: first the account's code; its plan decides the menus. RCTV
+                        // redesign (owner): also each time the app opens with "Remember my code" off.
                         startupDestination = StartupDestination.Setup
                         com.nuvio.tv.ui.screens.account.RctvActivationScreen(
-                            onActivate = { code -> rctvAccess.activate(code) },
+                            onActivate = { code, remember -> rctvAccess.enter(code, remember) },
                             onBackPress = { finish() }
                         )
                     } else if (!(accountProfilesReady && activeProfileLoaded)) {
@@ -2034,6 +2035,9 @@ open class MainActivity : ComponentActivity() {
         // App going to background (e.g. user returning to the launcher): reconcile the
         // Continue Watching channel once so Projectivy repaints it with fresh progress.
         androidTvChannelSyncService.onForegroundChanged(false)
+        // RCTV redesign (owner: "Remember my code" off, "pide el código siempre"): the code page next
+        // time the app shows (not while an outside player has it: it comes back to what it was playing).
+        if (!isChangingConfigurations && !externalPlaybackTracker.isTracking) rctvAccess.lockIfNotRemembered()
     }
 
     override fun onDestroy() {

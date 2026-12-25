@@ -1355,6 +1355,34 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: pantalla del código, Welcome y personalizar (25 dic 2026, rama `redesign`)
+
+Dueño: "Vamos a rediseñar la app completa", pantalla por pantalla con sus diseños (fondo, botones,
+letras y cada pantalla). Se hace en la rama `redesign` (la 19.5 de `dev` no se mezcla).
+
+- Lo de todas las pantallas nuevas (`ui/theme/RctvDesign.kt`): su fondo casi negro con brillo azul,
+  azul royal #2563EB con borde fino y brillo en lo que tiene el control, vidrio oscuro, títulos en
+  Plus Jakarta Sans (Bold/ExtraBold, licencia OFL en `assets/licenses`) y lo demás en Inter. El logo
+  RCTV pequeño y blanco arriba a la derecha (`rctv_logo_white.png`, del logo de siempre).
+- **Pantalla del código** (paso 1 de 2; el 2 son los perfiles, diseño pendiente): "First, enter your
+  code", la cajita Code, Next, "Remember my code on this device" (marcado) y "Forgot your sign in
+  info? Please contact your provider for help". Sin "Admin login" (dueño: "Quítalo").
+  - Sin el cotejo, la app pide el código cada vez que se abre (cuando sale de la pantalla, menos con
+    un player de afuera). El mismo código abre la cuenta como estaba: se compara con un hash con sal,
+    sellado con el Keystore; no se borra nada ni se crea otra TV en la website. Otro código entra
+    como siempre (`RctvAccessManager.enter`, `RctvActivation.Unlocked`).
+- **Welcome** ("Tell us more about yourself", "Choose Your Favorites") antes de personalizar, para
+  cada perfil nuevo (después de los perfiles). Su dibujo es el de su diseño, recortado.
+- **Personalizar**, en su orden: canales ("Your RCTV, your way") → ligas → equipos → series, con 4
+  puntitos. Arriba a la derecha "N selected" y Skip; Skip cambia a Next cuando se escoge algo y a Done
+  en la última. Skip salta solo esa página. Back va a la de antes (de la primera, a Welcome).
+  - Canales: los ~100 populares de la app, solo los que tiene la guía del IPTV (cuando la guía
+    llega), con las categorías a la izquierda. Sin cajita de buscar.
+  - Equipos: círculos con el color y el logo de cada equipo; "0/32 selected" de la liga que se ve.
+    "Soccer ▸" abre sus ligas cuando hay varias; NCAA sin flechita.
+  - Ligas: como los equipos (círculos con su logo). Series: igual que antes hasta su diseño.
+- Pendiente: perfiles (paso 2 del código) y el diseño de Series.
+
 ### Grabaciones completas, key plays y Skip Ads (25 dic 2026, después de la Beta 19.5)
 
 Dueño, viendo el juego grabado Patriots–Chiefs en la Beta 19.5: "Si está grabado completo, ya tú no

@@ -22,6 +22,8 @@ import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.ui.screens.livetv.GuideBrowse
 import com.nuvio.tv.ui.screens.livetv.ChannelLogoLibrary
 import com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader
+import com.nuvio.tv.ui.screens.livetv.LiveTvViewModel
+import com.nuvio.tv.ui.screens.channelprofile.ChannelBrands
 import com.nuvio.tv.ui.screens.search.SportsSearchIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -41,8 +43,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.text.Normalizer
 import javax.inject.Inject
 
-/** The pages of "Customize your experience", in order (Teams only with a league that has teams; Networks only with Live TV). */
-enum class CustomizeStep { LEAGUES, TEAMS, NETWORKS, SERIES }
+/**
+ * The pages of "Customize your experience", in order (Teams only with a league that has teams; Networks
+ * only with Live TV). RCTV redesign (owner, 25 Dec 2026): the channels first ("Your RCTV, your way"),
+ * then the leagues, the teams and the series.
+ */
+enum class CustomizeStep { NETWORKS, LEAGUES, TEAMS, SERIES }
 
 /** A league to pick: its short name ("NBA"), its sport's emoji until its logo is known. */
 data class CustomizeLeague(
@@ -74,7 +80,7 @@ data class CustomizeNetwork(
 data class SeriesGenre(val genre: String?, @StringRes val labelRes: Int)
 
 data class CustomizeUiState(
-    val step: CustomizeStep = CustomizeStep.LEAGUES,
+    val step: CustomizeStep = CustomizeStep.NETWORKS,
     /** The account has Live TV: the networks page is there. */
     val withNetworks: Boolean = true,
     val leagues: List<CustomizeLeague> = emptyList(),
@@ -102,16 +108,16 @@ data class CustomizeUiState(
     val selectedSeries: List<MetaPreview> = emptyList(),
     val finishing: Boolean = false
 ) {
-    /** The chosen leagues that have teams, in the order chosen (the Teams page's list). */
+    /** The chosen leagues that have teams, in the Leagues page's order (the Teams page's list). */
     val teamLeagues: List<CustomizeLeague>
-        get() = selectedLeagueIds.mapNotNull { id -> leagues.firstOrNull { it.id == id && it.hasTeams } }
+        get() = leagues.filter { it.hasTeams && it.id in selectedLeagueIds }
 
     /** The pages this profile goes through. */
     val steps: List<CustomizeStep>
         get() = buildList {
+            if (withNetworks) add(CustomizeStep.NETWORKS)
             add(CustomizeStep.LEAGUES)
             if (teamLeagues.isNotEmpty()) add(CustomizeStep.TEAMS)
-            if (withNetworks) add(CustomizeStep.NETWORKS)
             add(CustomizeStep.SERIES)
         }
 
@@ -361,11 +367,37 @@ class RctvCustomizeViewModel @Inject constructor(
                 ?: emptyList()
             ).filter { it.enabled }
         if (sources.isEmpty()) {
-            _uiState.update { it.copy(withNetworks = false) }
+            // RCTV redesign: the channels are the first page; without Live TV it starts at the leagues.
+            _uiState.update {
+                it.copy(withNetworks = false, step = if (it.step == CustomizeStep.NETWORKS) CustomizeStep.LEAGUES else it.step)
+            }
             return
         }
         // The Guide loads meanwhile ("Creating Your Experience" links the picks to its channels).
         guideLoader.ensure(sources)
+        // RCTV redesign (owner, 25 Dec 2026: "los más famosos o los más populares que hay en la lista
+        // de IPTV"): once the Guide is in, only the networks it has a channel for stay.
+        val channels = guideLoader.guide.first { !it?.channels.isNullOrEmpty() }?.channels ?: return
+        val inGuide = withContext(Dispatchers.Default) {
+            val names = channels.asSequence()
+                .filter { it.versionOf == null }
+                .map { ChannelBrands.compact(LiveTvViewModel.stripCountryTag(it.name)) }
+                .toHashSet()
+            RctvNetworkCatalog.all.filter { network -> network.matchNames.any { it in names } }.map { it.key }.toSet()
+        }
+        if (inGuide.isEmpty()) return
+        allNetworks = networks.filter { it.id in inGuide }
+        val shownCategories = RctvNetworkCatalog.CATEGORIES.filter { category -> allNetworks.any { it.category == category } }
+        _uiState.update { state ->
+            val kept = state.selectedNetworkIds.filter { it in inGuide }
+            state.copy(
+                networkCategories = shownCategories,
+                networkCategory = state.networkCategory?.takeIf { it in shownCategories },
+                selectedNetworkIds = kept,
+                selectedNetworks = kept.mapNotNull { knownNetworks[it] }
+            )
+        }
+        refreshNetworks()
     }
 
     private fun refreshNetworks() {

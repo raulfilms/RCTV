@@ -32,7 +32,12 @@ data class RctvAccessState(
     /** No code entered on this TV yet (or the website disconnected it): the code page shows. */
     val needsActivation: Boolean,
     val plan: RctvPlan,
-    val account: RctvAccount? = null
+    val account: RctvAccount? = null,
+    /**
+     * RCTV (owner, redesign 25 Dec 2026): activated, but "Remember my code on this device" is off and
+     * the app opened again: the code page shows until the code is typed (everything else stays).
+     */
+    val locked: Boolean = false
 )
 
 /**
@@ -59,6 +64,15 @@ class RctvAccessManager @Inject constructor(
     val isEnabled: Boolean get() = baseUrl != null
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * RCTV (owner, redesign 25 Dec 2026: "Remember my code on this device", unticked: "pide el código
+     * siempre"): the code page shows each time the app opens. The same code opens the account as it
+     * was (nothing cleared, no new TV on the website): it's compared here with a salted hash of it,
+     * sealed with the Android Keystore ([LocalSecrets]); the code itself is never kept nor logged.
+     */
+    @Volatile
+    private var locked: Boolean = prefs.contains(KEY_TOKEN) && !prefs.getBoolean(KEY_REMEMBER_CODE, true)
 
     // Never follows a redirect: the device token only ever goes to the website's own address.
     // Nothing it answers is cached on disk (device-config also carries the account's services).
@@ -108,6 +122,67 @@ class RctvAccessManager @Inject constructor(
 
     /** True while this TV is on an RCTV account: its profiles' PINs are kept there. */
     val keepsProfilePins: Boolean get() = !_state.value.needsActivation
+
+    /**
+     * The code page's Next: [rawCode] and whether this TV remembers it ([remember]). The account's own
+     * code while the page shows only because "Remember my code" is off opens it again as it was
+     * ([RctvActivation.Unlocked]); any other code activates the TV ([activate]).
+     */
+    suspend fun enter(rawCode: String, remember: Boolean): RctvActivation {
+        val code = RctvCodes.normalize(rawCode)
+        if (!RctvCodes.isValid(code)) return RctvActivation.WrongCode
+        if (prefs.contains(KEY_TOKEN) && codeMatches(code)) {
+            prefs.edit().putBoolean(KEY_REMEMBER_CODE, remember).apply()
+            locked = false
+            publish()
+            return RctvActivation.Unlocked
+        }
+        val result = activate(code)
+        if (result is RctvActivation.Activated) {
+            prefs.edit()
+                .putBoolean(KEY_REMEMBER_CODE, remember)
+                .putString(KEY_CODE_CHECK, codeCheckOf(code))
+                .apply()
+            locked = false
+            publish()
+        }
+        return result
+    }
+
+    /**
+     * The app left the screen: with "Remember my code" off, the code page shows when it's back
+     * (RCTV, owner: "cada vez que se abre la app pide el código otra vez").
+     */
+    fun lockIfNotRemembered() {
+        if (locked || !prefs.contains(KEY_TOKEN) || prefs.getBoolean(KEY_REMEMBER_CODE, true)) return
+        locked = true
+        publish()
+    }
+
+    private fun codeCheckOf(code: String): String {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val plain = android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP) + ":" +
+            android.util.Base64.encodeToString(codeDigest(salt, code), android.util.Base64.NO_WRAP)
+        return LocalSecrets.seal(plain, CODE_CHECK_AAD)
+    }
+
+    private fun codeMatches(code: String): Boolean {
+        val plain = LocalSecrets.open(prefs.getString(KEY_CODE_CHECK, null), CODE_CHECK_AAD) ?: return false
+        val parts = plain.split(':', limit = 2)
+        if (parts.size != 2) return false
+        return runCatching {
+            val salt = android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP)
+            val stored = android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP)
+            java.security.MessageDigest.isEqual(stored, codeDigest(salt, code))
+        }.getOrDefault(false)
+    }
+
+    private fun codeDigest(salt: ByteArray, code: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").run {
+            update(salt)
+            update(code.toByteArray(Charsets.UTF_8))
+            digest()
+        }
 
     /** Enters the account's code. On success the app opens with the account's plan. */
     suspend fun activate(rawCode: String): RctvActivation {
@@ -222,6 +297,7 @@ class RctvAccessManager @Inject constructor(
     /** Forgets this TV's activation (the code page shows again) and everything of its account. */
     fun forget() {
         prefs.edit().clear().apply()
+        locked = false
         RctvIptvConnections.allowed = null
         managed.clear()
         _remoteProfiles.value = null
@@ -511,7 +587,7 @@ class RctvAccessManager @Inject constructor(
         val account = readAccount()
         // Activated, plan not known yet (a moment after the code): Light until the website answers.
         val plan = account?.planAt(System.currentTimeMillis()) ?: RctvPlan.LIGHT
-        return RctvAccessState(needsActivation = false, plan = plan, account = account)
+        return RctvAccessState(needsActivation = false, plan = plan, account = account, locked = locked)
     }
 
     private fun readToken(): String? {
@@ -607,6 +683,9 @@ class RctvAccessManager @Inject constructor(
         const val KEY_LABEL_DEVICE_ID = "report_device_id"
         const val KEY_LABEL_DEVICE_NAME = "report_device_name"
         const val TOKEN_AAD = "rctv-control:device-token"
+        const val KEY_REMEMBER_CODE = "remember_code"
+        const val KEY_CODE_CHECK = "code_check"
+        const val CODE_CHECK_AAD = "rctv-control:code-check"
         const val RETRY_SECONDS = 60L
         /** RCTV: where the website's functions run (its database's region). */
         const val ESPN_RELAY_REGION = "us-west-2"

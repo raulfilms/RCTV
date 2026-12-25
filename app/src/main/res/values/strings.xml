@@ -4622,6 +4622,23 @@
     <string name="rctv_customize_title_networks">Select Your Favorite TV Networks</string>
     <string name="rctv_customize_subtitle_networks">Pick the channels you watch most: they will be first in your Guide and on Home.</string>
     <string name="rctv_customize_title_series">Select Your Favorite Series</string>
+    <string name="rctv_welcome_kicker">WELCOME TO RCTV</string>
+    <string name="rctv_welcome_title">Tell us more about yourself</string>
+    <string name="rctv_welcome_body">Choose your favorite channels, teams, and entertainment and we\'ll create an experience that\'s just as unique as you are.</string>
+    <string name="rctv_welcome_button">Choose Your Favorites</string>
+    <string name="rctv_customize_title_channels">Your RCTV, your way</string>
+    <string name="rctv_customize_subtitle_channels">Allow RCTV to integrate these catalogs into your experience.</string>
+    <string name="rctv_customize_title_leagues_new">Choose your sports leagues</string>
+    <string name="rctv_customize_subtitle_leagues_new">Pick the leagues you follow.</string>
+    <string name="rctv_customize_title_teams_new">Choose your favorite teams</string>
+    <string name="rctv_customize_subtitle_teams_new">We\'ll keep you up to date on all of them.</string>
+    <string name="rctv_customize_all_channels">All channels</string>
+    <string name="rctv_customize_soccer">Soccer</string>
+    <string name="rctv_customize_count">%1$d selected</string>
+    <string name="rctv_customize_count_of">%1$d/%2$d selected</string>
+    <string name="rctv_customize_skip_page">Skip</string>
+    <string name="rctv_customize_next">Next</string>
+    <string name="rctv_customize_done">Done</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>
@@ -4661,6 +4678,11 @@
     <string name="rctv_activation_admin">Admin login</string>
     <string name="rctv_activation_admin_hint">Manage accounts, plans and TVs from your phone or computer:</string>
     <string name="rctv_activation_close">Close</string>
+    <string name="rctv_activation_step_title">First, enter your code</string>
+    <string name="rctv_activation_code_hint">Code</string>
+    <string name="rctv_activation_next">Next</string>
+    <string name="rctv_activation_remember">Remember my code on this device.</string>
+    <string name="rctv_activation_forgot">Forgot your sign in info?\nPlease contact your provider for help.</string>
     <!-- RCTV: Kids profiles. -->
     <string name="profile_kids_label">Kids profile</string>
     <string name="profile_kids_on">Kids profile: On</string>
