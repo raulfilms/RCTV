@@ -1348,6 +1348,12 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   mensaje del website ni del update diario) sale "Use the remote's mic with RCTV" con **Go to
   Settings** (abre la lista de Accesibilidad de la TV; la pantalla de un servicio solo no la puede
   abrir una app) y **Not now**. Cualquiera de los dos cuenta como preguntado hoy.
+- **25 dic 2026, 1:43 AM: el micrófono se apaga** (dueño, después de probarlo en la Beta 19.5 de su Mi
+  Box: "Quítame la función del micrófono, porque el micrófono no sirve. No coge las cosas, no se
+  escucha"). Sentry dice que RCTV sí le quitó el botón a Google una vez (`katniss`, RCTV al frente),
+  pero no escuchó lo que dijo. `VoiceControl.ENABLED = false` (el botón vuelve a ser de Google, sin
+  burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
+  Accesibilidad). El código se queda, apagado, para el rediseño.
 
 ### IPTV Status en el website (24 dic 2026)
 
