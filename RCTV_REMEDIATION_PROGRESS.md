@@ -1355,6 +1355,30 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Grabaciones completas, key plays y Skip Ads (25 dic 2026, después de la Beta 19.5)
+
+Dueño, viendo el juego grabado Patriots–Chiefs en la Beta 19.5: "Si está grabado completo, ya tú no
+vas a ver el canal ... vas a ver lo que está grabado. Y se acabó". Escogió: los Networks se quedan
+(con ABC también) pero sin "Playing"; Back cierra el player; el tiempo "visto / total".
+
+- `PlayerScreen.finishedRecording`: la grabación que se abrió, ya terminada (`dvrState.cloud`, su
+  segmento tiene fin y ya pasó). `LiveDvrUi.recordingStartMs/EndMs` se los pasa al overlay.
+- Overlay: sin "Go Live", sin LIVE (el tiempo "1:12:30 / 4:04:44" donde salía "-76:23:45"), el título
+  es el de la grabación (el juego, o el show con su episodio; nunca lo que el canal tenía), el timeline
+  va del principio al final de la grabación, y en Networks ningún canal sale "Playing" (escoger el
+  canal de la grabación pone ese canal en vivo).
+- Back: cierra el player del todo (sin la barra de Now Playing), de vuelta a donde se abrió; sigue
+  donde se dejó la próxima vez. Si la app va al fondo, al volver se queda en la grabación (antes se
+  ponía el canal en vivo).
+- Una grabación que todavía está grabando sigue igual (con Go Live).
+- El nombre del juego salía al revés ("Kansas City Chiefs at New England Patriots" en vez de "New
+  England Patriots at Kansas City Chiefs"): `DvrLinks.espnGameOf` ahora usa primero el título de la
+  grabación ("visitante at local"); la lista de equipos no siempre viene con el local primero.
+- Key plays: **arriba** los termina (dueño: "si yo le doy para arriba... ya se fueron los key plays") y
+  el juego sigue desde ahí.
+- Skip Ads tarde: la app pone el botón justo donde el VPS dice que empieza el corte; lo de encontrarlo
+  antes va en el recorder (rctv-control).
+
 ### IPTV Status en el website (24 dic 2026)
 
 Dueño: "para yo poder saber cómo está la condición del IPTV service sin llamar a ellos ... qué canales

@@ -323,19 +323,28 @@ internal fun LiveTvPlayerOverlay(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                 }
-                // RCTV (owner, the DVR): behind live, the time playing instead of LIVE.
-                if (dvr != null && dvr.isBehind(atMs)) DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs) else LiveBadge()
+                // RCTV (owner, the DVR): behind live, the time playing instead of LIVE; a whole
+                // recording (owner, 25 Dec 2026): its own time, watched / total, never LIVE.
+                when {
+                    dvr != null && dvr.finished -> DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs, text = dvrRecordingTimeLabel(atMs, dvr))
+                    dvr != null && dvr.isBehind(atMs) -> DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs)
+                    else -> LiveBadge()
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(modifier = Modifier.weight(1f)) {
                     // RCTV (owner): a game is its name ("Saints at Panthers"), the league and the channel
                     // under it; going back on the timeline to before it, what was on then.
+                    // RCTV (owner, 25 Dec 2026: "Quiero que salga el nombre que es"): a whole recording
+                    // is its own name (the game, or the show and its episode), never what the channel had.
+                    val wholeRecording = dvr?.finished == true && (recordedShow != null || game != null)
                     val gameStart = game?.startTimeMs
-                    val showGame = game != null && (dvr == null || !dvr.isBehind(atMs) || gameStart == null ||
+                    val showGame = game != null && (wholeRecording || dvr == null || !dvr.isBehind(atMs) || gameStart == null ||
                         atMs >= gameStart - GAME_TITLE_EARLY_MS)
                     Text(
                         text = if (showGame && game != null) LiveGameTitle.of(game)
+                        else if (wholeRecording && recordedShow != null) LiveProgramLibrary.cleanTitle(recordedShow.title).ifBlank { recordedShow.title }
                         else program?.let { LiveProgramLibrary.cleanTitle(it.title) }
                             ?: recordedShow?.let { LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
                             ?: uiState.title,
@@ -350,6 +359,8 @@ internal fun LiveTvPlayerOverlay(
                             game.leagueName?.takeIf { it.isNotBlank() },
                             (channel?.name ?: uiState.title).takeIf { recordedShow == null }
                         )
+                    } else if (wholeRecording) {
+                        listOfNotNull(recordedShow?.subtitle?.takeIf { it.isNotBlank() })
                     } else {
                         listOfNotNull(
                             (program?.subtitle ?: recordedShow?.subtitle?.takeIf { program == null })?.takeIf { it.isNotBlank() },
@@ -503,8 +514,9 @@ internal fun LiveTvPlayerOverlay(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                // RCTV (owner, the DVR as YouTube TV): behind live, back to live in one press.
-                if (dvr != null && dvr.isBehind(atMs)) {
+                // RCTV (owner, the DVR as YouTube TV): behind live, back to live in one press (never
+                // in a whole recording, owner, 25 Dec 2026: "ya no me vas a poner el Go to Live").
+                if (dvr != null && dvr.isBehind(atMs) && !dvr.finished) {
                     DvrGoLiveButton(
                         onClick = dvr.onGoLive,
                         modifier = Modifier.focusProperties { up = progressFocusRequester }
@@ -674,19 +686,30 @@ internal fun LiveTvPlayerOverlay(
                         onFocused = onResetHideTimer,
                         onChoose = onOpenMoreToWatch,
                         onChooseChannel = { chosen ->
-                            if (chosen.id == channel?.id) onHideControls() else onPlayChannel(chosen)
+                            when {
+                                chosen.id != channel?.id -> onPlayChannel(chosen)
+                                dvr != null && dvr.finished -> dvr.onGoLive()
+                                else -> onHideControls()
+                            }
                         }
                     )
                     LiveTab.NETWORKS -> NetworksRow(
                         guide = guide,
-                        current = channel,
+                        // RCTV (owner, 25 Dec 2026: "no me vas a poner playing en ABC... eso no está
+                        // playing en ABC. Eso ya estaba"): a whole recording: every channel stays, none
+                        // "Playing"; its own channel chosen plays that channel live.
+                        current = channel.takeIf { dvr?.finished != true },
                         recentIds = recentIds,
                         nowMs = nowMs,
                         entry = contentEntry,
                         itemModifier = upToTab,
                         onFocused = onResetHideTimer,
                         onChoose = { chosen ->
-                            if (chosen.id == channel?.id) onHideControls() else onPlayChannel(chosen)
+                            when {
+                                chosen.id != channel?.id -> onPlayChannel(chosen)
+                                dvr != null && dvr.finished -> dvr.onGoLive()
+                                else -> onHideControls()
+                            }
                         }
                     )
                     LiveTab.LIBRARY -> LibraryCard(
@@ -903,11 +926,13 @@ private fun LiveTimeline(
     var focused by remember { mutableStateOf(false) }
     // RCTV (owner, the DVR): the playhead where it plays; the part recorded so far (up to live)
     // shows lighter after it, as YouTube TV's.
-    val progress = program?.let { p ->
+    // RCTV (owner, 25 Dec 2026): a whole recording: the timeline is the recording, start to end.
+    val whole = dvr?.finished == true
+    val progress = if (whole && dvr != null) dvr.recordingFraction(atMs) else program?.let { p ->
         if (dvr == null) p.progressAt(nowMs)
         else ((atMs - p.startMs).toFloat() / (p.endMs - p.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
     } ?: 1f
-    val recordedUpTo = program?.takeIf { dvr != null }?.let { p ->
+    val recordedUpTo = program?.takeIf { dvr != null && !whole }?.let { p ->
         ((nowMs - p.startMs).toFloat() / (p.endMs - p.startMs).coerceAtLeast(1L)).coerceIn(progress, 1f)
     }
     Row(
@@ -949,7 +974,7 @@ private fun LiveTimeline(
                         .background(accent)
                 )
             }
-            if (focused || (dvr != null && dvr.isBehind(atMs))) {
+            if (focused || whole || (dvr != null && dvr.isBehind(atMs))) {
                 Box(
                     modifier = Modifier
                         .offset(x = (maxWidth * progress - 7.dp).coerceAtLeast(0.dp))
@@ -968,14 +993,16 @@ private fun LiveTimeline(
                         positionMs = 0L,
                         image = picture,
                         showsPictures = true,
-                        label = dvrClockLabel(atMs)
+                        label = if (whole && dvr != null) dvrLengthLabel(atMs - dvr.recordingStartMs) else dvrClockLabel(atMs)
                     ),
                     fraction = progress,
                     modifier = Modifier.matchParentSize()
                 )
             }
         }
-        if (dvr != null && (dvr.previewMs != null || dvr.isBehind(atMs))) {
+        if (whole) {
+            // A whole recording: its time is over the title (watched / total).
+        } else if (dvr != null && (dvr.previewMs != null || dvr.isBehind(atMs))) {
             // RCTV (owner, the DVR): the time there and how far behind live ("9:14 PM · −12:30").
             Spacer(modifier = Modifier.width(12.dp))
             Text(

@@ -212,6 +212,9 @@ fun PlayerScreen(
     // RCTV (owner, as YouTube TV): left with Back to go on playing behind the app (the Now Playing
     // banner): leaving the screen doesn't pause it (only the app going to the background does).
     val minimizedOnExit = remember { booleanArrayOf(false) }
+    // RCTV (owner, 25 Dec 2026): a whole recording plays ([finishedRecording]): Back closes the
+    // player, and back from the background it stays on the recording, never live.
+    val playingFinishedRecording = remember { booleanArrayOf(false) }
     var externalHandoffInProgress by remember { mutableStateOf(false) }
     // RCTV movie controls: their Settings dialog; the movie is in the watchlist.
     var showMovieSettings by remember { mutableStateOf(false) }
@@ -287,6 +290,12 @@ fun PlayerScreen(
     val exitPlayer: () -> Unit = exitPlayer@{
         if (exitDispatched) return@exitPlayer
         exitDispatched = true
+        // RCTV (owner, 25 Dec 2026: "Cierra el player"): a whole recording closes, back where it was
+        // opened (no Now Playing bar, never its channel live); it resumes there the next time.
+        if (playingFinishedRecording[0]) {
+            finishExit()
+            return@exitPlayer
+        }
         // RCTV (owner, as YouTube TV): Back leaves it playing while the app is browsed, with the Now
         // Playing banner on top (choosing it comes back here, nothing restarted). Not when it can't
         // go on by itself: ended, an error, nothing playing yet, or the MPV engine (its picture
@@ -516,6 +525,15 @@ fun PlayerScreen(
             LiveDvrHandoff.isOpening(viewModel.initialStreamUrl)
         }
     }
+    // RCTV (owner, 25 Dec 2026: "Si está grabado completo, ya tú no vas a ver el canal... vas a ver lo
+    // que está grabado. Y se acabó"): the recording opened plays and is whole (not on anymore): only
+    // it shows: no Go Live or LIVE, its channel not "Playing" in Networks (the channels stay), its
+    // name and its own time (watched / total); Back closes the player. One still recording keeps live.
+    val finishedRecording = recordedShow?.takeIf {
+        dvrState.recording && dvrState.cloud && dvrState.segmentEndMs != Long.MAX_VALUE &&
+            dvrState.segmentEndMs in 1..System.currentTimeMillis()
+    }
+    playingFinishedRecording[0] = finishedRecording != null
     val recordedShowProgram = remember(recordedShow?.id) {
         recordedShow?.let { show ->
             com.nuvio.tv.domain.model.EpgProgram(
@@ -1303,7 +1321,9 @@ fun PlayerScreen(
                     // Re-create the MediaSession so media controls work in foreground.
                     // Don't auto-resume playback — let the user press play.
                     viewModel.resumeForLifecycle()
-                    if (wentToBackground[0] && isLiveTvChannel) {
+                    // RCTV (owner, 25 Dec 2026): a whole recording stays on the recording (the player
+                    // was rebuilt where it was, paused, above), never its channel live.
+                    if (wentToBackground[0] && isLiveTvChannel && !playingFinishedRecording[0]) {
                         liveChannelNow?.let { channel ->
                             viewModel.clearLifecyclePause()
                             retuneLive(channel)
@@ -1695,8 +1715,13 @@ fun PlayerScreen(
 
                 // RCTV Key Plays (owner, 23 Dec 2026): catching up, right is the next play, left the
                 // one before, and OK opens the controls (their timeline moved by hand leaves them).
+                // Up ends them (owner, 25 Dec 2026: "si yo le doy para arriba... ya se fueron los key
+                // plays"): the game goes on from there, and Up does what it always does.
                 if (keyPlaysRun != null && isLiveTvChannel && !uiState.showControls && !uiState.showPauseOverlay) {
                     val native = keyEvent.nativeKeyEvent
+                    if (native.keyCode == KeyEvent.KEYCODE_DPAD_UP && native.action == KeyEvent.ACTION_DOWN) {
+                        keyPlaysStop()
+                    }
                     when (native.keyCode) {
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                             if (native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
@@ -2657,7 +2682,9 @@ fun PlayerScreen(
                             picture = dvrPicture,
                             // RCTV (owner, 24 Dec 2026: "quita el key plays abajo, quita eso"): no
                             // "Exit Key Plays" button; moving the timeline by hand, or Go Live, leaves them.
-                            onExitKeyPlays = null
+                            onExitKeyPlays = null,
+                            recordingStartMs = if (finishedRecording != null) dvrState.segmentStartMs else 0L,
+                            recordingEndMs = if (finishedRecording != null) dvrState.segmentEndMs else 0L
                         )
                     } else {
                         null

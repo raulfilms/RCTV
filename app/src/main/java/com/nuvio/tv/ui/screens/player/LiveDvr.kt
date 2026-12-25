@@ -120,10 +120,38 @@ internal class LiveDvrUi(
      */
     val picture: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** RCTV Key Plays (owner, 23 Dec 2026): catching up through key plays: leave them, playing on. */
-    val onExitKeyPlays: (() -> Unit)? = null
+    val onExitKeyPlays: (() -> Unit)? = null,
+    /**
+     * RCTV (owner, 25 Dec 2026: "Si está grabado completo... vas a ver lo que está grabado. Y se
+     * acabó"): a whole recording playing (opened as a recording, not on anymore): its start and end
+     * (real times). 0: anything else (live, or a recording still going).
+     */
+    val recordingStartMs: Long = 0L,
+    val recordingEndMs: Long = 0L
 ) {
     fun isBehind(atMs: Long): Boolean = atMs < nowMs - DVR_LIVE_EDGE_MS
+
+    /** A whole recording: only it shows (no Go Live, no LIVE, its own time). */
+    val finished: Boolean get() = recordingEndMs > recordingStartMs && recordingStartMs > 0L
+
+    /** How far along the whole recording [atMs] is (0 to 1). */
+    fun recordingFraction(atMs: Long): Float =
+        ((atMs - recordingStartMs).toFloat() / (recordingEndMs - recordingStartMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
+
+/** "1:12:30" (a length; minutes and seconds under an hour). */
+internal fun dvrLengthLabel(ms: Long): String {
+    val seconds = (ms / 1000).coerceAtLeast(0)
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val secs = seconds % 60
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, secs) else "%d:%02d".format(minutes, secs)
+}
+
+/** RCTV (owner, 25 Dec 2026: "Visto / total"): "1:12:30 / 4:04:44" in a whole recording. */
+internal fun dvrRecordingTimeLabel(atMs: Long, dvr: LiveDvrUi): String =
+    dvrLengthLabel((atMs - dvr.recordingStartMs).coerceIn(0L, dvr.recordingEndMs - dvr.recordingStartMs)) +
+        " / " + dvrLengthLabel(dvr.recordingEndMs - dvr.recordingStartMs)
 
 /** "9:14 PM" (the clock time over the timeline's picture). */
 internal fun dvrClockLabel(atMs: Long): String =
@@ -142,11 +170,11 @@ internal fun dvrBehindLabel(atMs: Long, nowMs: Long): String {
 internal fun dvrPositionLabel(atMs: Long, nowMs: Long): String =
     SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(atMs)) + " · " + dvrBehindLabel(atMs, nowMs)
 
-/** Behind live: how far, where LIVE shows when live. */
+/** Behind live: how far, where LIVE shows when live ([text]: a whole recording's own time). */
 @Composable
-internal fun DvrTimeBadge(atMs: Long, nowMs: Long) {
+internal fun DvrTimeBadge(atMs: Long, nowMs: Long, text: String? = null) {
     Text(
-        text = dvrBehindLabel(atMs, nowMs),
+        text = text ?: dvrBehindLabel(atMs, nowMs),
         color = Color.White,
         fontSize = 10.sp,
         fontWeight = FontWeight.Bold,

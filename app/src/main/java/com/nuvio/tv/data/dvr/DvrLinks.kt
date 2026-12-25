@@ -193,10 +193,13 @@ object DvrLinks {
         val sport = league.substringBefore('/', "")
         val path = league.substringAfter('/', "")
         if (sport.isBlank() || path.isBlank() || ':' in league || '/' in path) return null
-        // The teams (home first), else from the title ("Chicago Bulls at Miami Heat": away at home).
+        // The title's teams first ("New England Patriots at Kansas City Chiefs": away at home), the way
+        // the recording is named (owner, 25 Dec 2026: "Quiero que salga el nombre que es"; a team
+        // recording's list of teams isn't always home first, and the name came out backwards), else
+        // its teams (home first).
         val (home, away) = when {
-            rec.teams.size >= 2 -> rec.teams[0] to rec.teams[1]
             " at " in rec.title -> rec.title.substringAfter(" at ").trim() to rec.title.substringBefore(" at ").trim()
+            rec.teams.size >= 2 -> rec.teams[0] to rec.teams[1]
             else -> "" to ""
         }
         return game(
