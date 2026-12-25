@@ -354,15 +354,13 @@ internal fun LiveTvPlayerOverlay(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val secondLine = if (showGame && game != null) {
-                        listOfNotNull(
+                    val secondLine = when {
+                        showGame && game != null -> listOfNotNull(
                             game.leagueName?.takeIf { it.isNotBlank() },
                             (channel?.name ?: uiState.title).takeIf { recordedShow == null }
                         )
-                    } else if (wholeRecording) {
-                        listOfNotNull(recordedShow?.subtitle?.takeIf { it.isNotBlank() })
-                    } else {
-                        listOfNotNull(
+                        wholeRecording -> listOfNotNull(recordedShow?.subtitle?.takeIf { it.isNotBlank() })
+                        else -> listOfNotNull(
                             (program?.subtitle ?: recordedShow?.subtitle?.takeIf { program == null })?.takeIf { it.isNotBlank() },
                             channel?.name?.takeIf { program != null && recordedShow == null }
                         )
