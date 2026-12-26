@@ -51,9 +51,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
-import com.nuvio.tv.ui.components.AppleTvColors
 import com.nuvio.tv.ui.components.AppleTvRadius
-import com.nuvio.tv.ui.components.AppleTvType
 import com.nuvio.tv.ui.components.ProfileAvatarCircle
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -64,7 +62,12 @@ import kotlinx.coroutines.delay
 import java.util.Date
 
 /*
- * The side menu, drawn like the Apple TV app (tvOS 26, "Apple TV 2026 Style" sheet):
+ * RCTV redesign (owner's menu, 26 Dec 2026): a dark midnight card with a thin border, the profile
+ * and the time on top, each item a round badge (blue-gray glyph) with its label, and the focused
+ * one a royal blue pill with a white glyph (no badge) and a white label. Only the focused item is
+ * marked. The closed menu's pill (MainActivity) uses the same colors.
+ *
+ * Before the redesign it was drawn like the Apple TV app (tvOS 26, "Apple TV 2026 Style" sheet):
  *  - a floating Liquid Glass card (the content behind, strongly blurred, with a
  *    light glass layer) that ends after its last item; on TVs without blur it is
  *    a solid smoky gray so the labels always read;
@@ -76,7 +79,7 @@ import java.util.Date
 
 // Sizes measured against the Apple TV (tvOS 26) menu at 1080p: a compact card
 // about 200dp wide, an item every ~41dp, small badges and 14sp labels.
-private val PanelShape = RoundedCornerShape(AppleTvRadius.Panel)
+private val PanelShape = RoundedCornerShape(18.dp)
 private val PillShape = AppleTvRadius.Pill
 
 private val ItemHeight = 36.dp
@@ -85,21 +88,39 @@ private val BadgeSize = 24.dp
 private val GlyphSize = 14.dp
 private val AvatarSize = 26.dp
 
-// The app's contrast color (#2B2F37), solid with or without blur, so the menu is always exactly
-// that color. White labels on it are 13.4:1.
-private val PanelSolid = AppleTvColors.Contrast
-private val PanelGlass = AppleTvColors.Contrast
-// Light rim of the glass (white, not a color).
-private val PanelEdge = Color.White.copy(alpha = 0.16f)
+// RCTV redesign: the menu's midnight card, solid with or without blur.
+private val PanelSolid = RctvMenuColors.Panel
+private val PanelGlass = RctvMenuColors.Panel
+private val PanelEdge = RctvMenuColors.Edge
 // Blur strength of the Liquid Glass (the sheet's ~40 px at 1080p).
 private val GlassBlurRadius = 20.dp
 
-private val PillFocused = AppleTvColors.FocusFill
-private val LabelOnGlass = AppleTvColors.Label
-private val LabelOnPill = AppleTvColors.FocusLabel
-private val BadgeOnGlass = Color.White.copy(alpha = 0.20f)
-private val BadgeOnPill = Color(0xFFDCDCE0)
-private val GlyphOnPill = Color(0xFF3A3A3C)
+private val PillFocused = RctvMenuColors.Focused
+private val LabelOnGlass = RctvMenuColors.Label
+private val LabelOnPill = Color.White
+private val BadgeOnGlass = RctvMenuColors.Badge
+// On the focused pill the glyph stands alone (no badge), white.
+private val BadgeOnPill = Color.Transparent
+private val GlyphOnGlass = RctvMenuColors.Glyph
+private val GlyphOnPill = Color.White
+
+/** RCTV redesign: the menu's colors and type (the menu card and the closed menu's pill). */
+internal object RctvMenuColors {
+    val Panel = Color(0xFF0E1526)
+    val Edge = com.nuvio.tv.ui.theme.RctvDesign.GlassBorder
+    val Focused = com.nuvio.tv.ui.theme.RctvDesign.MenuSelected
+    val Label = Color(0xFFDCE3ED)
+    val Badge = Color(0xFF2A3650)
+    val Glyph = Color(0xFFAAB8D0)
+    val Time = com.nuvio.tv.ui.theme.RctvDesign.TextMuted
+
+    fun label(focused: Boolean) = androidx.compose.ui.text.TextStyle(
+        fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+        fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
+        fontSize = 14.5.sp,
+        lineHeight = 18.sp
+    )
+}
 
 @Composable
 internal fun ModernSidebarBlurPanel(
@@ -257,8 +278,12 @@ private fun SidebarClock(modifier: Modifier = Modifier) {
     }
     Text(
         text = timeFormat.format(now),
-        color = AppleTvColors.Label,
-        style = AppleTvType.Caption1,
+        color = RctvMenuColors.Time,
+        style = androidx.compose.ui.text.TextStyle(
+            fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp
+        ),
         maxLines = 1,
         modifier = modifier
     )
@@ -296,7 +321,7 @@ private fun SidebarNavigationItem(
         label = "sidebarItemBadge"
     )
     val glyphColor by animateColorAsState(
-        targetValue = if (isFocused) GlyphOnPill else Color.White,
+        targetValue = if (isFocused) GlyphOnPill else GlyphOnGlass,
         animationSpec = fast,
         label = "sidebarItemGlyph"
     )
@@ -371,7 +396,7 @@ private fun SidebarNavigationItem(
             Text(
                 text = label,
                 color = labelColor,
-                style = AppleTvType.Body,
+                style = RctvMenuColors.label(isFocused),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -441,7 +466,7 @@ private fun SidebarProfileItem(
             Text(
                 text = profileName,
                 color = textColor,
-                style = AppleTvType.Body,
+                style = RctvMenuColors.label(isFocused),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

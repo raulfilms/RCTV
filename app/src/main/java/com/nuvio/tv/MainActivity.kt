@@ -3008,11 +3008,10 @@ private fun CollapsedSidebarPill(
     modifier: Modifier = Modifier,
     onExpand: () -> Unit
 ) {
-    // Apple TV style: a "‹" hint, then a small pill in the app's contrast color with the
-    // section icon in a circle.
+    // A "‹" hint, then a small pill with the section icon in a circle. RCTV redesign (owner): the
+    // menu's own colors (midnight, a thin border, the blue-gray badge).
     val pillShape = RoundedCornerShape(NuvioRadii.tokens.full)
-    // The solid contrast color (#2B2F37), like the menu.
-    val pillColor = AppleTvColors.Contrast
+    val pillColor = RctvMenuColors.Panel
 
     Row(
         modifier = modifier
@@ -3042,7 +3041,7 @@ private fun CollapsedSidebarPill(
                     }
                 )
                 .background(color = pillColor, shape = pillShape)
-                .border(width = 0.5.dp, color = Color.White.copy(alpha = 0.22f), shape = pillShape)
+                .border(width = 1.dp, color = RctvMenuColors.Edge, shape = pillShape)
         ) {
             Row(
                 modifier = Modifier
@@ -3055,13 +3054,13 @@ private fun CollapsedSidebarPill(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(RctvMenuColors.Badge),
                     contentAlignment = Alignment.Center
                 ) {
                     DrawerItemIcon(
                         iconRes = iconRes,
                         icon = icon,
-                        tint = Color.White,
+                        tint = RctvMenuColors.Glyph,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -3081,8 +3080,8 @@ private fun CollapsedSidebarPill(
                 ) {
                     Text(
                         text = label,
-                        color = AppleTvColors.Label,
-                        style = AppleTvType.Callout,
+                        color = RctvMenuColors.Label,
+                        style = RctvMenuColors.label(false).copy(fontSize = 13.5.sp),
                         modifier = Modifier.padding(start = 7.dp, end = 8.dp),
                         maxLines = 1
                     )

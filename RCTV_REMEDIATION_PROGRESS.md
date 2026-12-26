@@ -1355,6 +1355,15 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: el menú (26 dic 2026, rama `redesign`)
+
+- Como su foto: una tarjeta azul medianoche con borde fino, el perfil y la hora arriba, y cada
+  opción con su ícono en un círculo azul gris y su nombre (letra Inter).
+- El que tiene el foco es una píldora azul royal con el ícono blanco (sin círculo) y el nombre en
+  blanco. Solo se marca el del foco, como en la foto.
+- La pastillita de arriba a la izquierda (menú cerrado) tiene los mismos colores.
+- Mismas opciones, tamaños y movimiento que antes. Sin probar en la TV.
+
 ### Rediseño: "There's a problem with this channel." (26 dic 2026, rama `redesign`)
 
 - Un canal en vivo que no funciona (no aparece, no da imagen, no carga) enseña su pantalla: el
