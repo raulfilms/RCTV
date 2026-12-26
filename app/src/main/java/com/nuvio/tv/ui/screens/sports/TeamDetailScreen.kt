@@ -97,7 +97,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
-private val PageStart = 60.dp
+internal val PageStart = 60.dp
 private val Yellow = Color(0xFFF5C542)
 private val Cyan = Color(0xFF38BDF8)
 private val Amber = Color(0xFFF59E0B)
@@ -233,7 +233,7 @@ fun TeamDetailScreen(
 
 /** His team pages' right side: the team's color, cut on a slant, its logo big on it. */
 @Composable
-private fun TeamPanel(color: Color, logoUrl: String?, showLogo: Boolean) {
+internal fun TeamPanel(color: Color, logoUrl: String?, showLogo: Boolean) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -399,7 +399,7 @@ private fun TeamHeader(
 
 /** One of his three: white text, a royal-blue bar with a glow when the remote is on it. */
 @Composable
-private fun ActionButton(
+internal fun ActionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     text: String,
     onClick: () -> Unit,
@@ -561,14 +561,15 @@ private fun UpcomingRow(state: TeamDetailUiState, teamId: String, leagueLogo: St
 }
 
 @Composable
-private fun RecordingsRow(
+internal fun RecordingsRow(
     recordings: List<DvrRecording>,
     leagueTeams: List<SportsTeam>,
     leagueLogo: String?,
-    onPlay: (DvrRecording) -> Unit
+    onPlay: (DvrRecording) -> Unit,
+    @androidx.annotation.StringRes emptyText: Int = R.string.rctv_team_no_recordings
 ) {
     if (recordings.isEmpty()) {
-        RowMessage(stringResource(R.string.rctv_team_no_recordings))
+        RowMessage(stringResource(emptyText))
         return
     }
     val context = LocalContext.current
@@ -604,11 +605,11 @@ private fun RecordingsRow(
     }
 }
 
-private data class TeamSide(val logoUrl: String?, val color: String?)
+internal data class TeamSide(val logoUrl: String?, val color: String?)
 
 /** A game's card: each team's color, split on a slant, its logo on it, the league's badge on top. */
 @Composable
-private fun MatchCard(
+internal fun MatchCard(
     away: TeamSide,
     home: TeamSide,
     badgeUrl: String?,
@@ -1446,7 +1447,7 @@ private fun PageMessage(text: String) {
 }
 
 /** RCTV: the league's own logo, for the leagues ESPN keeps one at a known place. */
-private fun leagueLogoOf(leagueId: String?): String? {
+internal fun leagueLogoOf(leagueId: String?): String? {
     val league = leagueId?.substringAfter(':')?.takeIf { it.isNotBlank() } ?: return null
     return if (league in setOf("nba", "nfl", "mlb", "nhl", "wnba", "mls")) {
         "https://a.espncdn.com/i/teamlogos/leagues/500/$league.png"
@@ -1456,7 +1457,7 @@ private fun leagueLogoOf(leagueId: String?): String? {
 }
 
 /** A team's color as bright as his designs show it (a gray or black one stays as it is). */
-private fun vivid(color: Color): Color {
+internal fun vivid(color: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(color.toArgb(), hsv)
     if (hsv[1] < 0.25f) return color
@@ -1465,14 +1466,14 @@ private fun vivid(color: Color): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
-private fun lighter(color: Color, amount: Float): Color = Color(
+internal fun lighter(color: Color, amount: Float): Color = Color(
     red = color.red + (1f - color.red) * amount,
     green = color.green + (1f - color.green) * amount,
     blue = color.blue + (1f - color.blue) * amount,
     alpha = color.alpha
 )
 
-private fun darker(color: Color, amount: Float): Color = Color(
+internal fun darker(color: Color, amount: Float): Color = Color(
     red = color.red * (1f - amount),
     green = color.green * (1f - amount),
     blue = color.blue * (1f - amount),
@@ -1480,7 +1481,7 @@ private fun darker(color: Color, amount: Float): Color = Color(
 )
 
 /** "Monday, Apr 14 • 7:10 PM". */
-private fun dayAndTime(context: android.content.Context, ms: Long): String {
+internal fun dayAndTime(context: android.content.Context, ms: Long): String {
     val locale = Locale.getDefault()
     val day = SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMd"), locale).format(Date(ms))
     val time = android.text.format.DateFormat.getTimeFormat(context).format(Date(ms))

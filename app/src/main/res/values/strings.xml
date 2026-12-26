@@ -4694,6 +4694,25 @@
     <string name="rctv_team_alert_soon">%1$s starts in 15 min</string>
     <string name="rctv_team_alert_now">%1$s is starting</string>
     <string name="rctv_team_alert_watch">Watch now</string>
+    <!-- RCTV redesign: the league page -->
+    <string name="rctv_league_add_library">Add to library</string>
+    <string name="rctv_league_added_library">Added to library</string>
+    <string name="rctv_league_tab_schedule">Schedule</string>
+    <string name="rctv_league_tab_recordings">My Recordings</string>
+    <string name="rctv_league_tab_teams">Teams</string>
+    <string name="rctv_league_tab_standings">Standings</string>
+    <string name="rctv_league_today">Today</string>
+    <string name="rctv_league_tomorrow">Tomorrow</string>
+    <string name="rctv_league_matchup">%1$s vs %2$s</string>
+    <string name="rctv_league_final">Final</string>
+    <string name="rctv_league_no_games">No games scheduled</string>
+    <string name="rctv_league_recorded_games">Recorded Games</string>
+    <plurals name="rctv_league_recordings">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+    <string name="rctv_league_no_recordings">No recorded games from this league yet</string>
+    <string name="rctv_league_team">Team</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>

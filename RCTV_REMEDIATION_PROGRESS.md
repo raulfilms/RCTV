@@ -1355,6 +1355,27 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: la página de cada liga (26 dic 2026, rama `redesign`)
+
+- Como sus fotos de la NFL. Arriba a la izquierda el nombre de la liga ("NFL Football") y
+  "Add to library" / "Added to library", que la pone o la quita de My Sports (sin "Recorded").
+  A la derecha el color de la liga cortado en diagonal con su logo grande (la NFL en rojo), sobre
+  el fondo de la app.
+- Pestañas en píldora: Schedule, My Recordings, Teams, Standings. Home, Games, News y Highlights
+  salieron ("Quítalas"), y con ellas el hero y las filas de canales y replays de la liga.
+- Schedule: toda la temporada desde hoy, por día ("Today", "Thursday, Sep 14"). Cada juego es una
+  fila: la hora (o LIVE / Final), los dos logos, "Visitante vs Local", el marcador si empezó y el
+  canal. Se va cargando de semana en semana mientras bajas (fútbol americano por semanas). Un juego
+  en vivo se pone; uno que viene abre su página.
+- Al bajar, las pestañas quedan arriba, con el nombre corto de la liga a la derecha y su logo
+  clarito detrás.
+- My Recordings: "Recorded Games" con las mismas tarjetas de la página del equipo. Salen los juegos
+  grabados de esa liga.
+- Teams: las tarjetas de su foto del Sports (color del equipo, logo en el medio, estrella si está
+  en My Teams). Los suyos van primero y OK abre la página del equipo.
+- Standings: las tablas de los stats de los Mets, un grupo al lado del otro (AFC / NFC...).
+- Sin probar en la TV.
+
 ### Rediseño: la página de cada equipo (25 dic 2026, rama `redesign`)
 
 Dueño, con sus diseños (Mets): "Vas hacerlo igualito menos el background de atrás de la izquierda".

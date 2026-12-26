@@ -38,7 +38,11 @@ import javax.inject.Inject
  * Which section of a league's page is showing (RCTV, owner's menu: Home, Games, Teams, Standings,
  * News, Highlights; the schedule is Games' "By week").
  */
-enum class LeagueDetailTab { HOME, GAMES, TEAMS, STANDINGS, NEWS, HIGHLIGHTS }
+/**
+ * RCTV redesign (owner, 26 Dec 2026, his league page): Schedule (the whole season, by day), My
+ * Recordings, Teams and Standings (Home, News and Highlights out: "Quítalas").
+ */
+enum class LeagueDetailTab { SCHEDULE, RECORDINGS, TEAMS, STANDINGS }
 
 /** RCTV: the Games tab's filters. */
 enum class LeagueGamesFilter { LIVE, UPCOMING, COMPLETED, BY_WEEK }
@@ -47,7 +51,7 @@ data class LeagueDetailUiState(
     val isLoading: Boolean = true,
     val error: String? = null,
     val league: SportsLeague? = null,
-    val selectedTab: LeagueDetailTab = LeagueDetailTab.HOME,
+    val selectedTab: LeagueDetailTab = LeagueDetailTab.SCHEDULE,
 
     // Home + Games: shared pool fetched once up front (live/recent/upcoming window).
     val featuredEvent: SportsEvent? = null,
@@ -100,11 +104,28 @@ data class LeagueDetailUiState(
     val favoriteTeamIds: Set<String> = emptySet(),
     val favoriteSportNames: Set<String> = emptySet(),
     val libraryEventIds: Set<String> = emptySet(),
-    val favoriteOptionsTarget: SportsFavoriteTarget? = null
+    val favoriteOptionsTarget: SportsFavoriteTarget? = null,
+
+    // RCTV redesign (owner's league page).
+    /** The season's games from today on, as they come in (a week at a time). */
+    val seasonEvents: List<SportsEvent> = emptyList(),
+    val isLoadingSeason: Boolean = false,
+    /** The season's last games are in. */
+    val seasonDone: Boolean = false,
+    /** The league is in My Sports ("Added to library"). */
+    val inMySports: Boolean = false,
+    /** The account's recorded games of this league, newest first. */
+    val recordings: List<com.nuvio.tv.data.dvr.DvrRecording> = emptyList()
 )
 
 /** A week, for moving the Schedule tab. */
 private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+
+/** RCTV redesign: the season's schedule, read a week at a time. */
+private const val SEASON_READS_PER_CALL = 4
+private const val SEASON_FIRST_GAMES = 12
+private const val SEASON_EMPTY_WEEKS = 5
+private const val SEASON_MAX_DAYS = 400
 
 @HiltViewModel
 class LeagueDetailViewModel @Inject constructor(
@@ -116,13 +137,14 @@ class LeagueDetailViewModel @Inject constructor(
     private val guideLoader: com.nuvio.tv.ui.screens.livetv.LiveTvGuideLoader,
     private val liveTvDataStore: com.nuvio.tv.data.local.LiveTvDataStore,
     private val youTubeSearch: com.nuvio.tv.data.trailer.YouTubeVideoSearch,
+    private val cloudDvr: com.nuvio.tv.data.dvr.CloudDvr,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     // Navigation-Compose's own decoding of a path segment containing ":" (as in "football:nfl") is
     // inconsistent across versions, so this is decoded defensively rather than assumed - a no-op if
     // the platform already decoded it, and the fix if it didn't (leaving us with "football%3Anfl").
-    private val leagueId: String = decodeArg(savedStateHandle.get<String>("leagueId"))
+    val leagueId: String = decodeArg(savedStateHandle.get<String>("leagueId"))
     private val leagueNameArg: String = decodeArg(savedStateHandle.get<String>("leagueName"))
     private val sportNameArg: String = decodeArg(savedStateHandle.get<String>("sportName"))
     private val badgeUrlArg: String? = decodeArg(savedStateHandle.get<String>("badgeUrl")).takeIf { it.isNotBlank() }
@@ -153,8 +175,24 @@ class LeagueDetailViewModel @Inject constructor(
                 _uiState.update { it.copy(libraryEventIds = ids) }
             }
         }
+        viewModelScope.launch {
+            sportsLibraryStore.leagues.collect { saved ->
+                _uiState.update { it.copy(inMySports = saved.any { entry -> entry.league.id == leagueId }) }
+            }
+        }
+        // RCTV redesign (owner, My Recordings): the league's games the account recorded.
+        viewModelScope.launch {
+            val path = leagueId.replace(':', '/')
+            cloudDvr.recordings.collect { all ->
+                val mine = all.filter { rec ->
+                    (rec.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDED || rec.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING) &&
+                        rec.espnLeague.equals(path, ignoreCase = true)
+                }.sortedByDescending { it.startMs }
+                _uiState.update { if (it.recordings == mine) it else it.copy(recordings = mine) }
+            }
+        }
         loadHome()
-        watchLineup()
+        loadMoreSchedule()
     }
 
     private fun loadHome() {
@@ -192,9 +230,6 @@ class LeagueDetailViewModel @Inject constructor(
                         allEvents = feedResult.events.sortedBy { event -> event.startTimeMs ?: Long.MAX_VALUE }
                     )
                 }
-                // RCTV (owner's rows): Home shows the week's schedule and the league's highlights too.
-                loadScheduleIfNeeded()
-                loadHighlightsIfNeeded()
             }.onFailure { throwable ->
                 _uiState.update { it.copy(isLoading = false, error = throwable.message ?: "error") }
             }
@@ -208,10 +243,103 @@ class LeagueDetailViewModel @Inject constructor(
         when (tab) {
             LeagueDetailTab.TEAMS -> loadTeamsIfNeeded()
             LeagueDetailTab.STANDINGS -> loadStandingsIfNeeded()
-            LeagueDetailTab.GAMES -> loadScheduleIfNeeded()
-            LeagueDetailTab.NEWS -> loadNewsIfNeeded()
-            LeagueDetailTab.HIGHLIGHTS -> loadHighlightsIfNeeded()
-            else -> Unit
+            // The season's next weeks come as the list nears its end.
+            LeagueDetailTab.SCHEDULE -> Unit
+            // The recorded games' teams: their colors and logos on the cards.
+            LeagueDetailTab.RECORDINGS -> loadTeamsIfNeeded()
+        }
+    }
+
+    // ------------------------------------------------------------------ RCTV redesign: the season
+
+    /** Leagues by date: the next day to read from (days from today). */
+    private var seasonNextDay = 0
+    /** Football by weeks: the next week to read (null with [seasonStarted]: the season is done). */
+    private var seasonNextWeek: Pair<Int, Int>? = null
+    private var seasonStarted = false
+    private var seasonEmptyChunks = 0
+
+    /**
+     * RCTV redesign (owner: Schedule, "Toda la temporada"): the season's next games, a week at a time
+     * (more as the list nears its end), from today on.
+     */
+    fun loadMoreSchedule() {
+        val currentFeed = feed ?: return
+        val state = _uiState.value
+        if (state.isLoadingSeason || state.seasonDone) return
+        _uiState.update { it.copy(isLoadingSeason = true) }
+        viewModelScope.launch {
+            val todayStart = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            var found = emptyList<SportsEvent>()
+            var done = false
+            // A few reads at once when there's little yet (a week can have no game).
+            var reads = 0
+            while (!done && reads < SEASON_READS_PER_CALL && (found.size < SEASON_FIRST_GAMES || reads == 0)) {
+                reads++
+                val chunk: List<SportsEvent>
+                if (client.isWeekly(currentFeed)) {
+                    val next = seasonNextWeek
+                    if (seasonStarted && next == null) { done = true; break }
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { client.fetchFeedWeek(currentFeed, next?.first, next?.second) }.getOrNull()
+                    }
+                    seasonStarted = true
+                    val week = result?.weekNumber
+                    val type = result?.seasonType
+                    chunk = result?.events.orEmpty()
+                    seasonNextWeek = if (week != null && type != null) {
+                        val (nextWeek, nextType) = FootballWeeks.step(currentFeed.leaguePath, week, type, 1)
+                        (nextWeek to nextType).takeIf { it != (week to type) }
+                    } else null
+                    if (seasonNextWeek == null) done = true
+                } else {
+                    if (!seasonStarted) {
+                        seasonStarted = true
+                        // Between seasons: from the week its next game is in (the league's own
+                        // page knows it).
+                        _uiState.first { !it.isLoading }
+                        val now = System.currentTimeMillis()
+                        val next = _uiState.value.allEvents.mapNotNull { it.startTimeMs }.filter { it > now }.minOrNull()
+                        if (next != null && next - now >= WEEK_MS) seasonNextDay = Math.floorDiv(next - now, WEEK_MS).toInt() * 7
+                    }
+                    val range = client.dateRange(seasonNextDay, seasonNextDay + 6)
+                    seasonNextDay += 7
+                    chunk = withContext(Dispatchers.IO) {
+                        runCatching { client.fetchFeed(currentFeed, range).events }.getOrDefault(emptyList())
+                    }
+                    seasonEmptyChunks = if (chunk.isEmpty()) seasonEmptyChunks + 1 else 0
+                    if (seasonEmptyChunks >= SEASON_EMPTY_WEEKS || seasonNextDay > SEASON_MAX_DAYS) done = true
+                }
+                found = found + chunk
+            }
+            val now = System.currentTimeMillis()
+            val fresh = found.filter { (it.startTimeMs ?: Long.MAX_VALUE) >= todayStart }.map { it.withClock(now) }
+            _uiState.update { s ->
+                s.copy(
+                    isLoadingSeason = false,
+                    seasonDone = done,
+                    seasonEvents = (s.seasonEvents + fresh).distinctBy { it.id }.sortedBy { it.startTimeMs ?: Long.MAX_VALUE }
+                )
+            }
+        }
+    }
+
+    /** "Add to library" / "Added to library": the league in My Sports. */
+    fun toggleMySports() {
+        val league = _uiState.value.league ?: return
+        viewModelScope.launch { sportsLibraryStore.toggleLeague(league) }
+    }
+
+    /** A recorded game plays (in the live TV player, where this profile left it). */
+    fun playRecording(recording: com.nuvio.tv.data.dvr.DvrRecording, onRoute: (String) -> Unit, onFailed: () -> Unit) {
+        viewModelScope.launch {
+            val route = com.nuvio.tv.ui.screens.player.dvrPlayRoute(recording, cloudDvr.resumeMs(recording), guideLoader.guide.value) {
+                cloudDvr.playUrl(it)
+            }
+            if (route == null) onFailed() else onRoute(route)
         }
     }
 
@@ -482,7 +610,9 @@ class LeagueDetailViewModel @Inject constructor(
             _uiState.update { state ->
                 val started = state.upcomingEvents.filter { it.isLiveAt(now) }
                 val scheduleStarted = state.scheduleEvents.any { it.status == SportsEventStatus.UPCOMING && it.isLiveAt(now) }
-                if (started.isEmpty() && !scheduleStarted) return@update state
+                // RCTV redesign: the season's games go live on time too.
+                val seasonLive = state.seasonEvents.any { it.status == SportsEventStatus.UPCOMING && it.isLiveAt(now) }
+                if (started.isEmpty() && !scheduleStarted && !seasonLive) return@update state
                 val startedIds = started.map { it.id }.toSet()
                 val live = (state.liveEvents + started.map { it.withClock(now) }).sortedBy { it.startTimeMs ?: Long.MAX_VALUE }
                 val upcoming = state.upcomingEvents.filterNot { it.id in startedIds }
@@ -491,7 +621,8 @@ class LeagueDetailViewModel @Inject constructor(
                     upcomingEvents = upcoming,
                     featuredEvent = live.firstOrNull() ?: upcoming.firstOrNull(),
                     allEvents = state.allEvents.map { it.withClock(now) },
-                    scheduleEvents = state.scheduleEvents.map { it.withClock(now) }
+                    scheduleEvents = state.scheduleEvents.map { it.withClock(now) },
+                    seasonEvents = state.seasonEvents.map { it.withClock(now) }
                 )
             }
         }
