@@ -223,6 +223,11 @@ class PlayerViewModel @Inject constructor(
         controller.switchToLiveChannel(url, name, logo)
     }
 
+    /** RCTV redesign: the chosen channel can't be opened: the player is on it, with his channel screen. */
+    fun showLiveChannelUnavailable(name: String, logo: String?) {
+        controller.showLiveChannelUnavailable(name, logo)
+    }
+
     /**
      * RCTV (owner, the DVR): plays the channel's recording (catch-up) from [startPositionMs] in this
      * same player, or ([recording] false) its live stream again. [cloud]: the account's own Cloud

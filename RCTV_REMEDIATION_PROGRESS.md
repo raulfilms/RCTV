@@ -1355,6 +1355,18 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: "There's a problem with this channel." (26 dic 2026, rama `redesign`)
+
+- Un canal en vivo que no funciona (no aparece, no da imagen, no carga) enseña su pantalla: el
+  fondo de la app, el logo de RCTV arriba a la derecha, el círculo amarillo con "!", "There's a
+  problem with this channel." y el texto debajo. Sin botón: Back sale del player, como antes.
+- Sale después de los intentos de siempre (la otra versión del canal, leer otra vez la lista del
+  proveedor); los intentos no cambiaron.
+- Cambiando de canal en el player a uno que no abre: el que estabas viendo se para, el player queda
+  en ese canal y sale la pantalla (antes seguía el de antes con un aviso corto).
+- Solo canales en vivo: las grabaciones que no abren siguen con su aviso de antes.
+- Sin probar en la TV.
+
 ### Rediseño: la página de cada liga (26 dic 2026, rama `redesign`)
 
 - Como sus fotos de la NFL. Arriba a la izquierda el nombre de la liga ("NFL Football") y

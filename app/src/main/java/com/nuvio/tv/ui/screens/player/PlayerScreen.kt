@@ -365,11 +365,12 @@ fun PlayerScreen(
             }
             if (exitDispatched) return@launch
             if (url == null) {
-                com.nuvio.tv.core.diagnostics.RctvToast.makeText(
-                    liveContext,
-                    liveContext.getString(R.string.player_live_channel_failed, channel.name),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                // RCTV redesign (owner): the player goes to that channel and says it isn't working
+                // ("There's a problem with this channel."); Back leaves, as on any channel's error.
+                gameMatchup = null
+                languageGame = null
+                liveTvViewModel.choosingChannel(channel)
+                viewModel.showLiveChannelUnavailable(channel.name, channel.logoUrl)
                 return@launch
             }
             gameMatchup = null
@@ -2386,7 +2387,11 @@ fun PlayerScreen(
                     uiState.contentType?.takeIf { it.isNotBlank() }?.let { put("content_type", it) }
                 }
             )
-            ErrorOverlay(
+            if (uiState.liveChannelProblem) {
+                // RCTV redesign (owner): his "There's a problem with this channel." screen (no button:
+                // Back leaves).
+                LiveChannelProblemScreen()
+            } else ErrorOverlay(
                 message = uiState.error!!,
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&
                     uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,

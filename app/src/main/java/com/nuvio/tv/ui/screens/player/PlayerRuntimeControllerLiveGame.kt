@@ -184,7 +184,7 @@ private fun PlayerRuntimeController.openGameChannel(next: LiveTvChannel) {
         )
     }.getOrNull()
     errorRetryJob?.cancel()
-    _uiState.update { it.copy(error = null, isBuffering = true) }
+    _uiState.update { it.copy(error = null, liveChannelProblem = false, isBuffering = true) }
     errorRetryJob = scope.launch {
         val url = try {
             val sources = entry?.liveTvDataStore()?.sources?.value?.filter { it.enabled }.orEmpty()

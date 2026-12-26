@@ -1783,6 +1783,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                         _uiState.update {
                             it.copy(
                                 error = detailedError,
+                                // RCTV redesign: a live channel that can't play shows his channel screen.
+                                liveChannelProblem = isLiveChannelNotRecording(),
                                 showSwitchToMpvErrorAction = canSwitchToMpvOnFatal,
                                 showLoadingOverlay = false,
                                 showPauseOverlay = false,

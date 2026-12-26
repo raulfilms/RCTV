@@ -4713,6 +4713,9 @@
     </plurals>
     <string name="rctv_league_no_recordings">No recorded games from this league yet</string>
     <string name="rctv_league_team">Team</string>
+    <!-- RCTV redesign: a live channel that isn't working -->
+    <string name="rctv_channel_problem_title">There's a problem with this channel.</string>
+    <string name="rctv_channel_problem_body">Whoops, looks like the video feed for this channel isn't working.\nPlease choose something else to watch while they try to get it going again.</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>

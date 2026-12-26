@@ -64,6 +64,11 @@ data class PlayerUiState(
     /** RCTV (owner, the DVR): the channel's recording being played reached its end. */
     val liveRecordingEnded: Boolean = false,
     /**
+     * RCTV redesign (owner, 26 Dec 2026): a live channel (not a recording) that doesn't play after
+     * every try: his "There's a problem with this channel." screen instead of the player's error.
+     */
+    val liveChannelProblem: Boolean = false,
+    /**
      * RCTV (owner: Altitude showed a talk show while its guide said Kings at Nuggets): a game opened
      * from Sports with another channel showing it to turn to ("Not the game").
      */

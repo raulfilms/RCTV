@@ -220,7 +220,7 @@ internal fun PlayerRuntimeController.reconnectLiveTv(
     errorRetryJob?.cancel()
     errorRetryJob = scope.launch {
         _uiState.update {
-            it.copy(error = null, isBuffering = true, showPauseOverlay = false, playbackEnded = false)
+            it.copy(error = null, liveChannelProblem = false, isBuffering = true, showPauseOverlay = false, playbackEnded = false)
         }
         // RCTV (owner): turning to the other version by itself, the picture on screen stays there
         // (frozen) until the other version shows its own: no loading screen with the channel's logo.
@@ -541,8 +541,41 @@ internal fun PlayerRuntimeController.showLiveChannelFailed() {
     _uiState.update {
         it.copy(
             error = context.getString(com.nuvio.tv.R.string.player_live_channel_failed, it.title.ifBlank { "this channel" }),
+            liveChannelProblem = isLiveChannelNotRecording(),
             isBuffering = false,
             showLoadingOverlay = false
+        )
+    }
+}
+
+/** A live channel playing as a channel: not the channel's recording or a DVR recording. */
+internal fun PlayerRuntimeController.isLiveChannelNotRecording(): Boolean =
+    isLiveTvPlayback && !liveRecordingPlayback && !isDvrPlayback
+
+/**
+ * RCTV redesign (owner: "ya tú estás en Cooking Channel"): a channel chosen in the player whose
+ * address can't be had: the one playing stops (never two connections, nothing kept behind), the
+ * player is on the chosen channel and shows "There's a problem with this channel."
+ */
+internal fun PlayerRuntimeController.showLiveChannelUnavailable(name: String, logo: String?) {
+    liveChannelSwitchJob?.cancel()
+    liveChannelSwitchJob = null
+    errorRetryJob?.cancel()
+    stopLiveTvWatchdog()
+    LiveHandover.reset()
+    if (isUsingMpvEngine()) releasePlayer(flushPlaybackState = false) else runCatching { _exoPlayer?.stop() }
+    _uiState.update {
+        it.copy(
+            title = name,
+            contentName = name,
+            logo = logo,
+            error = context.getString(com.nuvio.tv.R.string.player_live_channel_failed, name.ifBlank { "this channel" }),
+            liveChannelProblem = true,
+            isBuffering = false,
+            showLoadingOverlay = false,
+            showPauseOverlay = false,
+            playbackEnded = false,
+            liveRecordingEnded = false
         )
     }
 }
@@ -576,7 +609,7 @@ internal fun PlayerRuntimeController.tryChannelFromNewList(): Boolean {
     val oldVersions = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(currentStreamUrl).toSet()
     Log.w(PlayerRuntimeController.TAG, "LIVE_LIST_READ: every version failed, the provider's list read again")
     errorRetryJob?.cancel()
-    _uiState.update { it.copy(error = null, isBuffering = true) }
+    _uiState.update { it.copy(error = null, liveChannelProblem = false, isBuffering = true) }
     errorRetryJob = scope.launch {
         val startedAt = System.currentTimeMillis()
         val found = try {
