@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -60,7 +62,11 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Text
+import com.nuvio.tv.ui.theme.RctvDesign
+import com.nuvio.tv.ui.theme.rctvGlow
 import coil3.compose.AsyncImage
 import androidx.compose.ui.res.stringResource
 import android.util.Log
@@ -75,7 +81,9 @@ import com.nuvio.tv.ui.components.MDBListRatingsRow
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.FiberDvr
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -162,7 +170,7 @@ fun HeroContentSection(
 
     // Animate logo properties for trailer mode
     val logoHeight by animateDpAsState(
-        targetValue = if (isTrailerPlaying) 60.dp else 130.dp,
+        targetValue = if (isTrailerPlaying) 60.dp else 96.dp,
         animationSpec = tween(600),
         label = "logoHeight"
     )
@@ -172,7 +180,7 @@ fun HeroContentSection(
         label = "logoPadding"
     )
     val logoMaxWidth by animateFloatAsState(
-        targetValue = if (isTrailerPlaying) 0.25f else 0.45f,
+        targetValue = if (isTrailerPlaying) 0.25f else 0.36f,
         animationSpec = tween(600),
         label = "logoWidth"
     )
@@ -192,14 +200,30 @@ fun HeroContentSection(
                 .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.lg),
             verticalArrangement = Arrangement.Bottom
         ) {
-            // The studio's small logo above the title (hidden while the trailer plays)
+            // RCTV redesign (owner's movie page): its two main actors above the title, in capitals
+            // (hidden while the trailer plays). The studios' logos used to be here.
+            val castLine = remember(meta.cast, meta.castMembers) {
+                meta.cast.ifEmpty { meta.castMembers.map { it.name } }
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(HERO_CAST_NAMES)
+                    .joinToString("  •  ") { it.uppercase(Locale.getDefault()) }
+            }
             AnimatedVisibility(
-                visible = !isTrailerPlaying && brandCompanies.isNotEmpty(),
+                visible = !isTrailerPlaying && castLine.isNotBlank(),
                 enter = fadeIn(tween(NuvioMotion.tokens.durations.overlay)),
                 exit = fadeOut(tween(NuvioMotion.tokens.durations.overlay))
             ) {
-                HeroBrandLogos(
-                    companies = brandCompanies,
+                Text(
+                    text = castLine,
+                    fontFamily = RctvDesign.TitleFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    letterSpacing = 1.5.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
                 )
             }
@@ -254,18 +278,14 @@ fun HeroContentSection(
                 exit = fadeOut(tween(NuvioMotion.tokens.durations.overlay))
             ) {
                 Column {
-                    // Rating • runtime • country • language, then genres • date • TMDB score
-                    MetaInfoRow(
+                    // RCTV redesign (owner's movie page): one line, PG-13 • 2024 • Action, Comedy,
+                    // Romance • 2h 6m • IMDb 6.8 (no ratings row, no quality: Auto Stream picks the
+                    // source only at Play).
+                    HeroInfoLine(
                         meta = meta,
                         hideImdbRating = hideMetaInfoImdb,
-                        showFullReleaseDate = showFullReleaseDate,
                         tmdbRating = tmdbRating
                     )
-
-                    if (mdbListRatings?.isEmpty() == false) {
-                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-                        MDBListRatingsRow(ratings = mdbListRatings)
-                    }
 
                     meta.description?.takeIf { it.isNotBlank() }?.let { description ->
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
@@ -278,14 +298,24 @@ fun HeroContentSection(
                             downFocusRequester = playButtonFocusRequester,
                             onFocused = onHeroActionFocused,
                             onTruncationChanged = { isDescriptionTruncated = it },
-                            modifier = Modifier.fillMaxWidth(0.55f)
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontFamily = RctvDesign.BodyFont,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 14.5.sp,
+                                lineHeight = 21.sp
+                            ),
+                            textColor = RctvDesign.TextSoft,
+                            modifier = Modifier.fillMaxWidth(0.45f)
                         )
                     }
 
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
+                    // RCTV redesign (owner's movie page): Play and Trailer, then Library (and the
+                    // eye when it was watched; a series' DVR), in his button style.
+                    val libraryFocusRequester = remember { FocusRequester() }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PlayButton(
@@ -301,79 +331,60 @@ fun HeroContentSection(
                                 onPlayFocusRestored()
                             }
                         )
-
+                        if (trailerAvailable) {
+                            HeroPillButton(
+                                text = stringResource(R.string.rctv_hero_trailer),
+                                icon = Icons.Default.PlayArrow,
+                                onClick = onTrailerClick,
+                                upFocusRequester = buttonsUpTarget,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         // RCTV (owner): in the IMDb watchlist (and not the app's Library): a black check
                         // on IMDb's yellow, as on its cards; choosing it adds it to the Library too.
                         val inImdbList = !isInLibrary &&
                             com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.id, meta.imdbId)
-                        ActionIconButton(
-                            icon = if (isInLibrary || inImdbList) Icons.Default.Check else null,
-                            painter = if (!isInLibrary && !inImdbList) {
-                                libraryAddPainter
-                            } else {
-                                null
-                            },
-                            contentDescription = when {
-                                isInLibrary -> stringResource(R.string.hero_remove_from_library)
-                                inImdbList -> stringResource(R.string.title_status_imdb)
-                                else -> stringResource(R.string.hero_add_to_library)
-                            },
+                        HeroPillButton(
+                            text = stringResource(R.string.rctv_hero_library),
+                            icon = if (isInLibrary || inImdbList) Icons.Default.Check else Icons.Default.Add,
                             onClick = onToggleLibrary,
                             onLongPress = onLibraryLongPress,
-                            selected = inImdbList,
-                            selectedContainerColor = Color(0xFFF5C518),
+                            selectedContainerColor = if (inImdbList) Color(0xFFF5C518) else null,
                             selectedContentColor = Color.Black,
-                            upFocusRequester = buttonsUpTarget,
+                            focusRequester = libraryFocusRequester,
                             onFocused = onHeroActionFocused
                         )
+
+                        // RCTV redesign (owner: "el ojito de visto, si se vio. Si no, nada"): only a
+                        // watched movie shows it; choosing it marks it unwatched and it goes away.
+                        if (meta.apiType == "movie" && isMovieWatched) {
+                            HeroPillButton(
+                                text = stringResource(R.string.rctv_hero_watched),
+                                icon = Icons.Default.Visibility,
+                                onClick = {
+                                    onToggleMovieWatched()
+                                    runCatching { libraryFocusRequester.requestFocus() }
+                                },
+                                enabled = !isMovieWatchedPending,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
 
                         // RCTV (owner, 18 Dec: "un botón al lado de Add to Library que ponga DVR"): on
                         // (red), the series' new episodes are recorded.
                         if (seriesDvr != null) {
-                            ActionIconButton(
+                            HeroPillButton(
+                                text = stringResource(R.string.rctv_hero_dvr),
                                 icon = Icons.Default.FiberDvr,
-                                contentDescription = if (seriesDvr.isOn) {
-                                    stringResource(R.string.detail_dvr_stop)
-                                } else {
-                                    stringResource(R.string.detail_dvr_record)
-                                },
                                 onClick = seriesDvr.toggle,
-                                selected = seriesDvr.isOn,
-                                selectedContainerColor = Color(0xFFE50914),
+                                selectedContainerColor = if (seriesDvr.isOn) Color(0xFFE50914) else null,
                                 selectedContentColor = Color.White,
-                                upFocusRequester = buttonsUpTarget,
-                                onFocused = onHeroActionFocused
-                            )
-                        }
-
-                        if (meta.apiType == "movie") {
-                            ActionIconButton(
-                                icon = if (isMovieWatched) {
-                                    Icons.Default.Visibility
-                                } else {
-                                    Icons.Default.VisibilityOff
-                                },
-                                contentDescription = if (isMovieWatched) {
-                                    stringResource(R.string.hero_mark_unwatched)
-                                } else {
-                                    stringResource(R.string.hero_mark_watched)
-                                },
-                                onClick = onToggleMovieWatched,
-                                enabled = !isMovieWatchedPending,
-                                selected = isMovieWatched,
-                                selectedContainerColor = Color.White,
-                                selectedContentColor = Color.Black,
-                                upFocusRequester = buttonsUpTarget,
-                                onFocused = onHeroActionFocused
-                            )
-                        }
-
-                        if (trailerAvailable) {
-                            ActionIconButtonPainter(
-                                painter = trailerPainter,
-                                contentDescription = stringResource(R.string.hero_play_trailer),
-                                onClick = onTrailerClick,
-                                upFocusRequester = buttonsUpTarget,
                                 onFocused = onHeroActionFocused
                             )
                         }
@@ -388,7 +399,132 @@ fun HeroContentSection(
 internal val HERO_HEIGHT = 480.dp
 
 /** How many lines of the description the hero shows (the rest opens on click). */
-private const val HERO_DESCRIPTION_MAX_LINES = 3
+private const val HERO_DESCRIPTION_MAX_LINES = 4
+
+/** RCTV redesign: how many actors above the title. */
+private const val HERO_CAST_NAMES = 2
+private const val HERO_INFO_GENRES = 3
+
+/** RCTV redesign (owner's movie page): PG-13 • 2024 • Action, Comedy, Romance • 2h 6m • IMDb 6.8. */
+@Composable
+private fun HeroInfoLine(meta: Meta, hideImdbRating: Boolean, tmdbRating: Float?) {
+    val context = LocalContext.current
+    val text = remember(meta.ageRating, meta.releaseInfo, meta.genres, meta.runtime, meta.imdbRating, hideImdbRating, tmdbRating) {
+        val imdb = meta.imdbRating?.takeIf { !hideImdbRating && it > 0f }
+        listOfNotNull(
+            meta.ageRating?.trim()?.takeIf { it.isNotBlank() },
+            formatYearRange(meta.releaseInfo),
+            meta.genres.take(HERO_INFO_GENRES).joinToString(", ") { localizedGenreLabel(context, it) }.takeIf { it.isNotBlank() },
+            meta.runtime?.let { formatRuntime(it) },
+            imdb?.let { "IMDb " + String.format(Locale.US, "%.1f", it) }
+                ?: tmdbRating?.takeIf { it > 0f }?.let { "TMDB " + String.format(Locale.US, "%.1f", it) }
+        ).joinToString("  •  ")
+    }
+    if (text.isBlank()) return
+    Text(
+        text = text,
+        fontFamily = RctvDesign.BodyFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        color = RctvDesign.TextSoft,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/**
+ * RCTV redesign (owner's button style): a pill of midnight glass with a thin border, royal blue with
+ * a glow when the remote is on it; [selectedContainerColor] for a state (IMDb's yellow, DVR's red).
+ */
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun HeroPillButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    selectedContainerColor: Color? = null,
+    selectedContentColor: Color = Color.White,
+    focusRequester: FocusRequester? = null,
+    upFocusRequester: FocusRequester = FocusRequester.Default,
+    onFocused: () -> Unit = {}
+) {
+    var focused by remember { mutableStateOf(false) }
+    var longPressTriggered by remember { mutableStateOf(false) }
+    val longPressKeyTracker = rememberLongPressKeyTracker()
+    val shape = RoundedCornerShape(8.dp)
+    val container = selectedContainerColor ?: RctvDesign.Midnight.copy(alpha = 0.72f)
+    val content = if (selectedContainerColor != null) selectedContentColor else Color.White
+    Surface(
+        onClick = {
+            if (longPressTriggered) longPressTriggered = false else onClick()
+        },
+        enabled = enabled,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = container,
+            focusedContainerColor = selectedContainerColor ?: RctvDesign.Royal,
+            pressedContainerColor = selectedContainerColor ?: RctvDesign.Royal,
+            contentColor = content,
+            focusedContentColor = content,
+            pressedContentColor = content
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(border = BorderStroke(1.5.dp, RctvDesign.RoyalLight), shape = shape)
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        modifier = Modifier
+            .height(36.dp)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .onPreviewKeyEvent { event ->
+                val native = event.nativeKeyEvent
+                if (onLongPress != null && native.action == AndroidKeyEvent.ACTION_DOWN &&
+                    native.keyCode == AndroidKeyEvent.KEYCODE_MENU
+                ) {
+                    longPressTriggered = true
+                    onLongPress()
+                    return@onPreviewKeyEvent true
+                }
+                if (onLongPress != null &&
+                    longPressKeyTracker.handle(native, ::isSelectKey) {
+                        longPressTriggered = true
+                        onLongPress()
+                    }
+                ) {
+                    if (native.action == AndroidKeyEvent.ACTION_UP) longPressTriggered = false
+                    return@onPreviewKeyEvent true
+                }
+                if (native.action == AndroidKeyEvent.ACTION_UP && longPressTriggered && isSelectOrMenuKey(native.keyCode)) {
+                    longPressTriggered = false
+                    return@onPreviewKeyEvent true
+                }
+                false
+            }
+            .focusProperties { up = upFocusRequester }
+            .rctvGlow(focused, 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(17.dp))
+            Text(
+                text = text,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
 
 /** At most this many studio logos above the title (Disney · Pixar). */
 private const val MAX_HERO_BRAND_LOGOS = 2
@@ -521,6 +657,7 @@ private fun PlayButton(
 ) {
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
+    var playFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(restoreFocusToken) {
         if (restoreFocusToken > 0 && focusRequester != null) {
@@ -545,10 +682,12 @@ private fun PlayButton(
         modifier = Modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged {
+                playFocused = it.isFocused
                 if (it.isFocused) {
                     onFocusRestored()
                 }
             }
+            .rctvGlow(playFocused, 8.dp)
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (enabled && onLongPress != null && native.action == AndroidKeyEvent.ACTION_DOWN) {
@@ -579,22 +718,24 @@ private fun PlayButton(
                 false
             }
             .focusProperties { up = upFocusRequester },
+        // RCTV redesign (owner's button style): royal blue, brighter with a glow on focus.
         colors = ButtonDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color.White,
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White,
-            contentColor = androidx.compose.ui.graphics.Color.Black,
-            focusedContentColor = androidx.compose.ui.graphics.Color.Black
+            containerColor = RctvDesign.RoyalDeep,
+            focusedContainerColor = RctvDesign.Royal,
+            contentColor = Color.White,
+            focusedContentColor = Color.White
         ),
         shape = ButtonDefaults.shape(
-            shape = RoundedCornerShape(NuvioTheme.spacing.xxl)
+            shape = RoundedCornerShape(8.dp)
         ),
         border = ButtonDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.Royal), shape = RoundedCornerShape(8.dp)),
             focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.spacing.xxl)
+                border = BorderStroke(1.5.dp, RctvDesign.RoyalLight),
+                shape = RoundedCornerShape(8.dp)
             )
         ),
-        contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -609,7 +750,7 @@ private fun PlayButton(
             Icon(
                 painter = playPainter,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
             AnimatedVisibility(
                 visible = text != null,
@@ -618,7 +759,9 @@ private fun PlayButton(
             ) {
                 Text(
                     text = text ?: "",
-                    style = MaterialTheme.typography.labelLarge
+                    fontFamily = RctvDesign.BodyFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 )
             }
         }

@@ -464,10 +464,11 @@ private fun CastMemberItem(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        // RCTV redesign: the app's fonts (Inter) and colors.
         Text(
             text = member.name,
-            style = nameStyle,
-            color = NuvioTheme.colors.TextSecondary,
+            style = nameStyle.copy(fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont),
+            color = androidx.compose.ui.graphics.Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -483,8 +484,8 @@ private fun CastMemberItem(
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
             Text(
                 text = displayCharacter,
-                style = characterStyle,
-                color = NuvioTheme.colors.TextTertiary,
+                style = characterStyle.copy(fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont),
+                color = com.nuvio.tv.ui.theme.RctvDesign.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

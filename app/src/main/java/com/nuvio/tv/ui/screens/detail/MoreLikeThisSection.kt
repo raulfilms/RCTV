@@ -91,15 +91,9 @@ fun MoreLikeThisSection(
         Modifier
     }
 
-    val landscapeStyle = remember(posterCardCornerRadius) {
-        PosterCardStyle(
-            width = 260.dp,
-            height = 146.dp,
-            cornerRadius = posterCardCornerRadius,
-            focusedBorderWidth = NuvioTheme.spacing.xxs,
-            focusedScale = 1.02f
-        )
-    }
+    // RCTV redesign: four cards across, nothing peeking on the right.
+    val rowSize = rememberDetailRowSize(posterCardCornerRadius)
+    val landscapeStyle = rowSize.card
 
     Column(
         modifier = Modifier
@@ -109,12 +103,13 @@ fun MoreLikeThisSection(
         LazyRow(
             state = listState,
             modifier = Modifier
-                .fillMaxWidth()
+                .padding(start = NuvioTheme.spacing.xxxl)
+                .width(rowSize.rowWidth)
                 .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
                 .focusRestorer { if (restorePending) restoreFocusRequester else lastFocusedRequester }
                 .focusGroup(),
-            contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            contentPadding = PaddingValues(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(DetailRowGap)
         ) {
             itemsIndexed(
                 items = items,
@@ -192,5 +187,38 @@ fun MoreLikeThisSection(
                         .padding(end = 10.dp, top = NuvioTheme.spacing.xxs, bottom = NuvioTheme.spacing.xxs)
                 )
             }
+    }
+}
+
+
+/** RCTV redesign (owner's movie page): four 16:9 cards fill the row between the page's margins. */
+internal const val DETAIL_ROW_CARDS = 4
+internal val DetailRowGap = 14.dp
+
+/**
+ * RCTV redesign (owner: "que no aparezca que hay otro en el lado derecho"): the row is exactly four
+ * cards wide (from the page's left margin to its right one), so nothing peeks on the right; Right
+ * keeps going and the next card slides in whole. [rowWidth] is that width, [card] one card's style.
+ */
+internal data class DetailRowSize(val rowWidth: androidx.compose.ui.unit.Dp, val card: PosterCardStyle)
+
+@androidx.compose.runtime.Composable
+internal fun rememberDetailRowSize(cornerRadius: androidx.compose.ui.unit.Dp): DetailRowSize {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val margin = NuvioTheme.spacing.xxxl
+    return remember(screen, margin, cornerRadius) {
+        val rowWidth = screen - margin * 2
+        val cardWidth = (rowWidth - DetailRowGap * (DETAIL_ROW_CARDS - 1)) / DETAIL_ROW_CARDS
+        DetailRowSize(
+            rowWidth = rowWidth,
+            card = PosterCardStyle(
+                width = cardWidth,
+                height = cardWidth * 9f / 16f,
+                cornerRadius = cornerRadius,
+                focusedBorderWidth = NuvioTheme.spacing.xxs,
+                // No growing on focus: the row's edges would cut a bigger card.
+                focusedScale = 1f
+            )
+        )
     }
 }

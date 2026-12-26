@@ -71,7 +71,10 @@ fun SynopsisDescription(
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
-    onTruncationChanged: (Boolean) -> Unit = {}
+    onTruncationChanged: (Boolean) -> Unit = {},
+    /** RCTV redesign: the text's own look (font, size, color), when the page has one. */
+    textStyle: androidx.compose.ui.text.TextStyle? = null,
+    textColor: androidx.compose.ui.graphics.Color? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
     var isTruncated by rememberSaveable(description, maxLines) { mutableStateOf(false) }
@@ -129,10 +132,10 @@ fun SynopsisDescription(
     ) {
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium.copy(
+            style = (textStyle ?: MaterialTheme.typography.bodyMedium).copy(
                 textDirection = description.contentTextDirection()
             ),
-            color = NuvioTheme.colors.TextPrimary,
+            color = textColor ?: NuvioTheme.colors.TextPrimary,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->

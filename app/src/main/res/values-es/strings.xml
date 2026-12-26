@@ -2009,6 +2009,12 @@
     <!-- RCTV redesign: a live channel that isn't working -->
     <string name="rctv_channel_problem_title">Hay un problema con este canal.</string>
     <string name="rctv_channel_problem_body">Uy, parece que la señal de este canal no está funcionando.\nEscoge otra cosa para ver mientras tratan de arreglarlo.</string>
+    <!-- RCTV redesign: the movie page -->
+    <string name="rctv_detail_tab_cast_crew">Reparto</string>
+    <string name="rctv_hero_trailer">Tráiler</string>
+    <string name="rctv_hero_library">Biblioteca</string>
+    <string name="rctv_hero_watched">Visto</string>
+    <string name="rctv_hero_dvr">DVR</string>
     <string name="rctv_customize_subtitle_series">Dinos qué series te encantan: van a tu Biblioteca, listas para ver.</string>
     <string name="rctv_customize_continue">Continuar</string>
     <string name="rctv_customize_back">Atrás</string>

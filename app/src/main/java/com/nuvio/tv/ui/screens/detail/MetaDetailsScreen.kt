@@ -158,6 +158,8 @@ private enum class RestoreTarget {
 private enum class PeopleSectionTab {
     EPISODES,
     SUGGESTED,
+    /** RCTV redesign (owner, 26 Dec 2026): Cast & Crew, its own tab (creators and cast, as before). */
+    CAST,
     EXTRAS,
     DETAILS,
     RATINGS
@@ -168,7 +170,8 @@ private fun restoreTabFor(target: RestoreTarget?): PeopleSectionTab? = when (tar
     RestoreTarget.EPISODE -> PeopleSectionTab.EPISODES
     RestoreTarget.MORE_LIKE_THIS -> PeopleSectionTab.SUGGESTED
     RestoreTarget.COLLECTION, RestoreTarget.TRAILER -> PeopleSectionTab.EXTRAS
-    RestoreTarget.CAST_MEMBER, RestoreTarget.COMPANY_OR_NETWORK -> PeopleSectionTab.DETAILS
+    RestoreTarget.CAST_MEMBER -> PeopleSectionTab.CAST
+    RestoreTarget.COMPANY_OR_NETWORK -> PeopleSectionTab.DETAILS
     else -> null
 }
 
@@ -1344,6 +1347,8 @@ private fun MetaDetailsContent(
     val selectedSeasonFocusRequester = remember { FocusRequester() }
     val heroPlayFocusRequester = remember { FocusRequester() }
     val castTabFocusRequester = remember { FocusRequester() }
+    // RCTV redesign: Details (who produced it) is its own tab beside Cast & Crew.
+    val detailsTabFocusRequester = remember { FocusRequester() }
     val episodesTabFocusRequester = remember { FocusRequester() }
     val moreLikeTabFocusRequester = remember { FocusRequester() }
     val trailerTabFocusRequester = remember { FocusRequester() }
@@ -1815,11 +1820,13 @@ private fun MetaDetailsContent(
     val strTabSuggested = stringResource(R.string.detail_tab_suggested)
     val strTabExtras = stringResource(R.string.detail_tab_extras)
     val strTabDetails = stringResource(R.string.detail_tab_details)
+    val strTabCastCrew = stringResource(R.string.rctv_detail_tab_cast_crew)
     val strTabCollection = stringResource(R.string.tmdb_collections_title)
     val hasCompaniesSection = meta.productionCompanies.isNotEmpty() || meta.networks.isNotEmpty()
     val hasEditionsSection = editions.isNotEmpty()
     val hasExtrasSection = hasEditionsSection || hasTrailerSection || collection.isNotEmpty()
-    val hasDetailsSection = hasCastSection || hasCompaniesSection
+    // RCTV redesign: Details holds the companies and networks; the cast has its own tab.
+    val hasDetailsSection = hasCompaniesSection
     val moreLikeThisSourceLabel = when (moreLikeThisSource) {
         MoreLikeThisSource.TMDB -> stringResource(R.string.detail_more_like_this_powered_by_tmdb)
         MoreLikeThisSource.TRAKT -> stringResource(R.string.detail_more_like_this_powered_by_trakt)
@@ -1831,8 +1838,10 @@ private fun MetaDetailsContent(
         hasMoreLikeThisSection,
         hasExtrasSection,
         hasDetailsSection,
+        hasCastSection,
         hasRatingsSection,
         castTabFocusRequester,
+        detailsTabFocusRequester,
         ratingsTabFocusRequester,
         moreLikeTabFocusRequester,
         trailerTabFocusRequester
@@ -1856,6 +1865,15 @@ private fun MetaDetailsContent(
                     )
                 )
             }
+            if (hasCastSection) {
+                add(
+                    PeopleTabItem(
+                        tab = PeopleSectionTab.CAST,
+                        label = strTabCastCrew,
+                        focusRequester = castTabFocusRequester
+                    )
+                )
+            }
             if (hasExtrasSection) {
                 add(
                     PeopleTabItem(
@@ -1870,7 +1888,7 @@ private fun MetaDetailsContent(
                     PeopleTabItem(
                         tab = PeopleSectionTab.DETAILS,
                         label = strTabDetails,
-                        focusRequester = castTabFocusRequester
+                        focusRequester = detailsTabFocusRequester
                     )
                 )
             }
@@ -1940,8 +1958,9 @@ private fun MetaDetailsContent(
                 hasTrailerSection -> trailerSectionFocusRequester
                 else -> editionsSectionFocusRequester
             }
+            PeopleSectionTab.CAST -> castSectionFocusRequester
             // The company rows have no section requester: up from the comments finds them on its own.
-            PeopleSectionTab.DETAILS -> if (hasCompaniesSection) null else castSectionFocusRequester
+            PeopleSectionTab.DETAILS -> null
             PeopleSectionTab.RATINGS -> ratingsGridFocusRequester
         }
         isSeries -> seasonDownFocusRequester ?: heroPlayFocusRequester
@@ -2595,9 +2614,8 @@ private fun MetaDetailsContent(
                                 }
                             }
 
-                            // Details: the creators and the whole cast, then who produced it
-                            // (production companies, and a series' networks).
-                            PeopleSectionTab.DETAILS -> {
+                            // Cast & Crew (RCTV redesign: its own tab): the creators and the whole cast.
+                            PeopleSectionTab.CAST -> {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -2610,8 +2628,7 @@ private fun MetaDetailsContent(
                                             title = "",
                                             leadingCast = directorWriterMembers,
                                             upFocusRequester = castTabFocusRequester,
-                                            // With company rows below, down finds them on its own.
-                                            downFocusRequester = if (hasCompaniesSection) null else commentsDownFocusRequester,
+                                            downFocusRequester = commentsDownFocusRequester,
                                             sectionFocusRequester = castSectionFocusRequester,
                                             restorePersonId = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
                                             restoreFocusToken = if (pendingRestoreType == RestoreTarget.CAST_MEMBER) restoreFocusToken else 0,
@@ -2634,6 +2651,12 @@ private fun MetaDetailsContent(
                                             }
                                         )
                                     }
+                                }
+                            }
+
+                            // Details: who produced it (production companies, and a series' networks).
+                            PeopleSectionTab.DETAILS -> {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     // A series' networks first, then its production companies; a
                                     // movie's production companies first.
                                     val companyRows = if (isTvShow) {
@@ -2945,12 +2968,13 @@ private fun PeopleSectionTabs(
     val defaultRequester = tabs.first().focusRequester
     val restorerRequester = tabs.firstOrNull { it.tab == activeTab }?.focusRequester ?: defaultRequester
 
-    // Disney+ style: SUGGESTED  EXTRAS  DETAILS, the open one white and underlined.
+    // RCTV redesign (owner's movie page): Suggested  Cast & Crew  Extras  Details, the open one
+    // white with a royal blue line under it, the rest gray.
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 20.dp, start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl),
-        horizontalArrangement = Arrangement.spacedBy(36.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.forEach { item ->
@@ -3028,28 +3052,26 @@ private fun PeopleSectionTabButton(
             horizontalAlignment = Alignment.Start
         ) {
             Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.6.sp
-                ),
+                text = label,
+                fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                fontWeight = if (selected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = 14.5.sp,
                 maxLines = 1,
                 color = when {
-                    isFocused -> NuvioTheme.colors.TextPrimary
-                    selected -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.95f)
-                    else -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.5f)
+                    isFocused || selected -> Color.White
+                    else -> com.nuvio.tv.ui.theme.RctvDesign.TextMuted
                 }
             )
             Spacer(modifier = Modifier.height(6.dp))
-            // The open tab's underline (brighter while focused)
+            // The open tab's royal blue line (brighter while focused)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .height(2.5.dp)
                     .background(
                         color = when {
-                            selected && isFocused -> Color.White
-                            selected -> Color.White.copy(alpha = 0.85f)
+                            selected && isFocused -> com.nuvio.tv.ui.theme.RctvDesign.RoyalLight
+                            selected -> com.nuvio.tv.ui.theme.RctvDesign.Royal
                             else -> Color.Transparent
                         },
                         shape = RoundedCornerShape(2.dp)

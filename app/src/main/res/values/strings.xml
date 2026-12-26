@@ -4716,6 +4716,12 @@
     <!-- RCTV redesign: a live channel that isn't working -->
     <string name="rctv_channel_problem_title">There\'s a problem with this channel.</string>
     <string name="rctv_channel_problem_body">Whoops, looks like the video feed for this channel isn\'t working.\nPlease choose something else to watch while they try to get it going again.</string>
+    <!-- RCTV redesign: the movie page -->
+    <string name="rctv_detail_tab_cast_crew">Cast &amp; Crew</string>
+    <string name="rctv_hero_trailer">Trailer</string>
+    <string name="rctv_hero_library">Library</string>
+    <string name="rctv_hero_watched">Watched</string>
+    <string name="rctv_hero_dvr">DVR</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>

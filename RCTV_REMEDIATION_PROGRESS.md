@@ -1355,6 +1355,21 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: la página de las películas (26 dic 2026, rama `redesign`)
+
+- Arriba: los dos actores principales en mayúsculas (antes, los logos del estudio), el logo de la
+  película, una sola línea (PG-13 • 2024 • géneros • duración • IMDb), sin la fila de ratings ni
+  Ultra HD/HDR, y la descripción en 4 líneas con la letra Inter. Sin "Movies / ..." arriba.
+- Botones con su estilo: Play (royal) y Trailer; debajo Library (+, o ✓; amarillo si está en la
+  lista de IMDb), el ojito "Watched" solo si ya se vio (al darle se quita), y DVR en las series
+  como estaba.
+- Pestañas: Suggested, Cast & Crew (su propia pestaña, el reparto como antes), Extras y Details
+  (los estudios y networks); la abierta en blanco con raya royal. Episodes y Ratings de las series
+  siguen igual.
+- Suggested y los trailers de Extras: cuatro tarjetas 16:9 de lado a lado; a la derecha no se ve
+  ninguna cortada y con Right siguen apareciendo.
+- Sin probar en la TV.
+
 ### Rediseño: el menú (26 dic 2026, rama `redesign`)
 
 - Como su foto: una tarjeta azul medianoche con borde fino, el perfil y la hora arriba, y cada

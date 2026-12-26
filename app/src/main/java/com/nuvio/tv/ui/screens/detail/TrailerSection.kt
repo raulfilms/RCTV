@@ -105,15 +105,9 @@ fun TrailerSection(
         restoreFocusRequester.requestFocusAfterFrames()
     }
 
-    val landscapeStyle = remember(posterCardCornerRadius) {
-        PosterCardStyle(
-            width = 260.dp,
-            height = 146.dp,
-            cornerRadius = posterCardCornerRadius,
-            focusedBorderWidth = NuvioTheme.spacing.xxs,
-            focusedScale = 1.02f
-        )
-    }
+    // RCTV redesign (owner): the trailers look like Suggested: four across, nothing peeking.
+    val rowSize = rememberDetailRowSize(posterCardCornerRadius)
+    val landscapeStyle = rowSize.card
 
     Column(
         modifier = Modifier
@@ -122,12 +116,13 @@ fun TrailerSection(
     ) {
         LazyRow(
             modifier = Modifier
-                .fillMaxWidth()
+                .padding(start = NuvioTheme.spacing.xxxl)
+                .width(rowSize.rowWidth)
                 .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
                 .focusRestorer { firstItemFocusRequester }
                 .focusGroup(),
-            contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            contentPadding = PaddingValues(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(DetailRowGap)
         ) {
             itemsIndexed(
                 items = trailerItems,
