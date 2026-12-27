@@ -4727,6 +4727,16 @@
     <string name="rctv_hero_imdb">IMDb</string>
     <string name="rctv_hero_imdb_sign_in">Sign in to IMDb in Settings to take it off your IMDb list</string>
     <string name="rctv_hero_imdb_failed">IMDb didn\'t take it off your list. Try again.</string>
+    <!-- RCTV redesign: the Search page -->
+    <string name="rctv_search_placeholder">Search movies, series, channels &amp; sports</string>
+    <string name="rctv_search_hint">Press voice button or use on-screen keyboard to search</string>
+    <string name="rctv_search_popular_title">Popular Searches</string>
+    <string name="rctv_search_popular_live_sports">Live Sports</string>
+    <string name="rctv_search_popular_movies">Movies</string>
+    <string name="rctv_search_popular_tv_shows">TV Shows</string>
+    <string name="rctv_search_popular_documentaries">Documentaries</string>
+    <string name="rctv_search_popular_news">News</string>
+    <string name="rctv_search_popular_kids_family">Kids &amp; Family</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>

@@ -1355,6 +1355,21 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: la página de Search (26 dic 2026, rama `redesign`)
+
+- Como su foto: el fondo de la app y el logo de RCTV arriba a la derecha; los botones de Discover y
+  voz (vidrio, royal con brillo al estar encima) y la barra "Search movies, series, channels &
+  sports" con la lupa.
+- Recent Searches: las 4 últimas, cada una en su fila con el reloj y la X para quitarla, y "Clear
+  history".
+- Popular Searches: Live Sports, Movies, TV Shows, Documentaries, News y Kids & Family. Al estar
+  en una, salen abajo sus thumbnails como en el Home: los juegos y canales de deportes en vivo, las
+  películas, series y documentales populares de TMDB, y los canales de noticias y de niños que
+  están dando algo. Un título abre su página; un juego o canal se pone. Light: solo Movies, TV
+  Shows y Documentaries. Un perfil Kids no tiene Popular Searches.
+- Abajo, mientras no hay nada escrito: "Press voice button or use on-screen keyboard to search".
+- Los resultados al buscar no cambiaron. Sin probar en la TV.
+
 ### Rediseño: la página de las series (26 dic 2026, rama `redesign`)
 
 - Igual que la de películas; las pestañas son Episodes, Suggested, Cast & Crew, Extras y Details

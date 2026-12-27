@@ -23,6 +23,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.focusGroup
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AccessTime
+import com.nuvio.tv.ui.theme.rctvGlow
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
@@ -119,6 +122,10 @@ import com.nuvio.tv.R
 
 /** Skeleton rows shown while a search is pending, matching the two mobile renders. */
 private const val SEARCH_SKELETON_ROW_COUNT = 2
+
+/** RCTV redesign (owner's Search page): the last four searches. */
+private const val RECENT_SHOWN = 4
+private val SearchButtonShape = RoundedCornerShape(12.dp)
 
 private val NAVIGATION_KEYS = setOf(
     KeyEvent.KEYCODE_DPAD_UP,
@@ -599,6 +606,13 @@ fun SearchScreen(
             .background(NuvioTheme.colors.Background),
         contentAlignment = Alignment.TopCenter
     ) {
+        // RCTV redesign (owner's Search page): the app's background and the RCTV logo top right.
+        com.nuvio.tv.ui.theme.RctvBackground()
+        com.nuvio.tv.ui.theme.RctvCornerLogo(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 46.dp, end = SEARCH_PAGE_START)
+        )
         val listState = rememberLazyListState()
 
         // Step back within Search before falling through to the root handler.
@@ -722,8 +736,9 @@ fun SearchScreen(
                 .dpadRepeatThrottle(),
             state = listState,
             contentPadding = PaddingValues(
-                top = if (isDiscoverMode) 10.dp else NuvioTheme.spacing.lg,
-                bottom = NuvioTheme.spacing.lg
+                // RCTV redesign: under the RCTV logo; room at the bottom for the hint bar.
+                top = 90.dp,
+                bottom = if (uiState.query.isBlank()) 64.dp else NuvioTheme.spacing.lg
             ),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
@@ -767,7 +782,7 @@ fun SearchScreen(
                 if (showRecentSearches) {
                     item(key = "recent_searches") {
                         RecentSearchesSection(
-                            recentSearches = uiState.recentSearches,
+                            recentSearches = uiState.recentSearches.take(RECENT_SHOWN),
                             onSearchSelected = submitRecentSearch,
                             onClearHistory = {
                                 viewModel.onEvent(SearchEvent.ClearRecentSearches)
@@ -778,17 +793,25 @@ fun SearchScreen(
                             onSectionFocusChanged = { focused -> isRecentSearchSectionFocused = focused },
                             clearHistoryFocusRequester = recentClearHistoryFocusRequester,
                             emptyHistoryFocusRequester = searchFocusRequester,
-                            modifier = Modifier.padding(horizontal = 52.dp)
+                            modifier = Modifier.padding(horizontal = SEARCH_PAGE_START)
                         )
                     }
-                } else {
-                    item(key = "search_start") {
-                        EmptyScreenState(
-                            title = stringResource(R.string.search_start_title),
-                            subtitle = stringResource(R.string.search_start_subtitle),
-                            icon = Icons.Default.Search
+                }
+                // RCTV redesign (owner): Popular Searches under the recent ones (or alone).
+                item(key = "popular_searches") {
+                    PopularSearchesSection(
+                            onOpenTitle = { meta ->
+                                HeroBackdropState.update(meta.backdropUrl)
+                                onNavigateToDetail(meta.id, meta.apiType, "")
+                            },
+                            onOpenLive = { card ->
+                                when (card) {
+                                    is com.nuvio.tv.ui.screens.mainhome.LiveNowCard.Game -> onOpenGame(card.event)
+                                    is com.nuvio.tv.ui.screens.mainhome.LiveNowCard.Channel ->
+                                        coroutineScope.launch { onPlayChannel(viewModel.playableChannel(card.channel)) }
+                                }
+                            }
                         )
-                    }
                 }
             } else {
                 // The "press Done to search" hint is gone: search now runs as you type, so the
@@ -797,10 +820,10 @@ fun SearchScreen(
 
                 when {
                     trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH && !hasPendingUnsubmittedQuery -> {
-                        item {
+                        item(key = "recent_or_start") {
                             if (showRecentSearches) {
                                 RecentSearchesSection(
-                                    recentSearches = uiState.recentSearches,
+                                    recentSearches = uiState.recentSearches.take(RECENT_SHOWN),
                                     onSearchSelected = submitRecentSearch,
                                     onClearHistory = {
                                         viewModel.onEvent(SearchEvent.ClearRecentSearches)
@@ -813,19 +836,25 @@ fun SearchScreen(
                                     },
                                     clearHistoryFocusRequester = recentClearHistoryFocusRequester,
                                     emptyHistoryFocusRequester = searchFocusRequester,
-                                    modifier = Modifier.padding(horizontal = 52.dp)
-                                )
-                            } else {
-                                EmptyScreenState(
-                                    title = stringResource(R.string.search_start_title),
-                                    subtitle = if (uiState.discoverLocation == DiscoverLocation.OFF) {
-                                        stringResource(R.string.search_start_subtitle_no_discover)
-                                    } else {
-                                        stringResource(R.string.search_start_subtitle)
-                                    },
-                                    icon = Icons.Default.Search
+                                    modifier = Modifier.padding(horizontal = SEARCH_PAGE_START)
                                 )
                             }
+                        }
+                        // RCTV redesign (owner): Popular Searches under the recent ones (or alone).
+                        item(key = "popular_searches") {
+                            PopularSearchesSection(
+                            onOpenTitle = { meta ->
+                                HeroBackdropState.update(meta.backdropUrl)
+                                onNavigateToDetail(meta.id, meta.apiType, "")
+                            },
+                            onOpenLive = { card ->
+                                when (card) {
+                                    is com.nuvio.tv.ui.screens.mainhome.LiveNowCard.Game -> onOpenGame(card.event)
+                                    is com.nuvio.tv.ui.screens.mainhome.LiveNowCard.Channel ->
+                                        coroutineScope.launch { onPlayChannel(viewModel.playableChannel(card.channel)) }
+                                }
+                            }
+                        )
                         }
                     }
 
@@ -1051,6 +1080,26 @@ fun SearchScreen(
                 }
             }
         }
+
+        // RCTV redesign (owner's Search page): the hint bar at the bottom while nothing is typed.
+        if (uiState.query.isBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .background(com.nuvio.tv.ui.theme.RctvDesign.Midnight.copy(alpha = 0.94f))
+                    .border(width = 1.dp, color = com.nuvio.tv.ui.theme.RctvDesign.GlassBorder.copy(alpha = 0.7f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.rctv_search_hint),
+                    color = com.nuvio.tv.ui.theme.RctvDesign.TextMuted,
+                    fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                    fontSize = 13.sp
+                )
+            }
+        }
     }
 
     val posterOptionsState by viewModel.posterOptions.state.collectAsState()
@@ -1119,27 +1168,48 @@ private fun RecentSearchesSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // RCTV redesign (owner's Search page): his title and the glass "Clear history".
             Text(
                 text = stringResource(R.string.search_recent_title),
-                style = androidx.tv.material3.MaterialTheme.typography.titleMedium,
-                color = NuvioTheme.colors.TextPrimary
+                fontFamily = com.nuvio.tv.ui.theme.RctvDesign.TitleFont,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 17.sp,
+                color = Color.White
             )
+            var clearFocused by remember { mutableStateOf(false) }
             Button(
                 onClick = onClearHistory,
                 modifier = Modifier
                     .focusRequester(clearHistoryFocusRequester)
                     .focusProperties {
                         down = firstSearchFocusRequester
-                    },
+                    }
+                    .onFocusChanged { clearFocused = it.isFocused }
+                    .rctvGlow(clearFocused, 8.dp),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                    focusedContentColor = NuvioTheme.colors.Primary
+                    containerColor = com.nuvio.tv.ui.theme.RctvDesign.Glass,
+                    contentColor = com.nuvio.tv.ui.theme.RctvDesign.TextSoft,
+                    focusedContainerColor = com.nuvio.tv.ui.theme.RctvDesign.Royal,
+                    focusedContentColor = Color.White
                 ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                border = ButtonDefaults.border(
+                    border = androidx.tv.material3.Border(
+                        border = androidx.compose.foundation.BorderStroke(1.dp, com.nuvio.tv.ui.theme.RctvDesign.GlassBorder),
+                        shape = RoundedCornerShape(8.dp)
+                    ),
+                    focusedBorder = androidx.tv.material3.Border(
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, com.nuvio.tv.ui.theme.RctvDesign.RoyalLight),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                shape = ButtonDefaults.shape(RoundedCornerShape(8.dp))
             ) {
-                Text(text = stringResource(R.string.search_recent_clear))
+                Text(
+                    text = stringResource(R.string.search_recent_clear),
+                    fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                    fontSize = 13.5.sp
+                )
             }
         }
 
@@ -1191,17 +1261,39 @@ private fun RecentSearchesSection(
                                     pivotFractionY = 0.5f
                                 )
                             },
+                        // RCTV redesign (owner's Search page): a glass row with the clock, royal on focus.
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
+                            containerColor = com.nuvio.tv.ui.theme.RctvDesign.Glass.copy(alpha = 0.75f),
+                            contentColor = Color.White,
+                            focusedContainerColor = com.nuvio.tv.ui.theme.RctvDesign.Royal,
+                            focusedContentColor = Color.White
                         ),
+                        border = ButtonDefaults.border(
+                            border = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(1.dp, com.nuvio.tv.ui.theme.RctvDesign.GlassBorder),
+                                shape = RoundedCornerShape(8.dp)
+                            ),
+                            focusedBorder = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(1.5.dp, com.nuvio.tv.ui.theme.RctvDesign.RoyalLight),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
                         scale = ButtonDefaults.scale(focusedScale = 1f),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                        shape = ButtonDefaults.shape(RoundedCornerShape(8.dp))
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.AccessTime,
+                            contentDescription = null,
+                            tint = if (isSearchFocused) Color.White else com.nuvio.tv.ui.theme.RctvDesign.TextMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = recentQuery,
+                            fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1269,7 +1361,7 @@ private fun RecentSearchesSection(
                                 recentQuery
                             ),
                             modifier = Modifier.size(18.dp),
-                            tint = NuvioTheme.colors.TextPrimary
+                            tint = if (isRemoveFocused) Color.White else com.nuvio.tv.ui.theme.RctvDesign.TextMuted
                         )
                     }
                 }
@@ -1307,7 +1399,7 @@ private fun SearchInputField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = NuvioTheme.spacing.xxxl)
+            .padding(horizontal = SEARCH_PAGE_START)
             .focusGroup(),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1319,29 +1411,31 @@ private fun SearchInputField(
                         discoverFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
                     )
                     .onFocusChanged { isDiscoverButtonFocused = it.isFocused }
-                    .size(NuvioTheme.spacing.huge)
+                    // RCTV redesign (owner's Search page): his glass button, royal with a glow on focus.
+                    .rctvGlow(isDiscoverButtonFocused, 12.dp)
+                    .size(56.dp)
                     .border(
-                        width = if (isDiscoverButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isDiscoverButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        width = if (isDiscoverButtonFocused) 2.dp else 1.dp,
+                        color = if (isDiscoverButtonFocused) com.nuvio.tv.ui.theme.RctvDesign.Royal else com.nuvio.tv.ui.theme.RctvDesign.GlassBorder,
+                        shape = SearchButtonShape
                     )
                     .background(
-                        color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        color = if (isDiscoverButtonFocused) com.nuvio.tv.ui.theme.RctvDesign.Royal.copy(alpha = 0.22f) else com.nuvio.tv.ui.theme.RctvDesign.Glass,
+                        shape = SearchButtonShape
                     )
             ) {
                 Icon(
                     imageVector = Icons.Default.Explore,
                     contentDescription = stringResource(R.string.cd_open_discover),
-                    tint = NuvioTheme.colors.TextPrimary
+                    tint = if (isDiscoverButtonFocused) Color.White else com.nuvio.tv.ui.theme.RctvDesign.TextSoft
                 )
             }
 
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+            Spacer(modifier = Modifier.width(20.dp))
         }
 
         if (showVoiceSearch) {
-            val themeAccent = NuvioTheme.colors.Secondary
+            val themeAccent = com.nuvio.tv.ui.theme.RctvDesign.Royal
 
             // Pulsating animation (constant rhythm while listening)
             val pulseTransition = rememberInfiniteTransition(label = "voicePulse")
@@ -1412,26 +1506,28 @@ private fun SearchInputField(
                             }
                         )
                         .onFocusChanged { isVoiceButtonFocused = it.isFocused }
-                        .size(NuvioTheme.spacing.huge)
+                        // RCTV redesign (owner's Search page): his glass button, royal with a glow on focus.
+                        .rctvGlow(isVoiceButtonFocused || isVoiceListening, 12.dp)
+                        .size(56.dp)
                         .border(
-                            width = if (isVoiceButtonFocused || isVoiceListening) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                            color = if (isVoiceListening) themeAccent else if (isVoiceButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            width = if (isVoiceButtonFocused || isVoiceListening) 2.dp else 1.dp,
+                            color = if (isVoiceButtonFocused || isVoiceListening) themeAccent else com.nuvio.tv.ui.theme.RctvDesign.GlassBorder,
+                            shape = SearchButtonShape
                         )
                         .background(
-                            color = if (isVoiceListening) themeAccent.copy(alpha = 0.15f) else NuvioTheme.colors.BackgroundCard,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            color = if (isVoiceButtonFocused || isVoiceListening) themeAccent.copy(alpha = 0.22f) else com.nuvio.tv.ui.theme.RctvDesign.Glass,
+                            shape = SearchButtonShape
                         )
                 ) {
                     Icon(
                         imageVector = Icons.Default.Mic,
                         contentDescription = stringResource(R.string.cd_voice_search),
-                        tint = if (isVoiceListening) themeAccent else NuvioTheme.colors.TextPrimary
+                        tint = if (isVoiceButtonFocused || isVoiceListening) Color.White else com.nuvio.tv.ui.theme.RctvDesign.TextSoft
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+            Spacer(modifier = Modifier.width(20.dp))
         }
 
         OutlinedTextField(
@@ -1492,21 +1588,37 @@ private fun SearchInputField(
                 }
             ),
             singleLine = true,
-            shape = RoundedCornerShape(NuvioTheme.radii.md),
+            // RCTV redesign (owner's Search page): the glass field with the magnifier.
+            shape = SearchButtonShape,
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                fontSize = 16.sp
+            ),
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = com.nuvio.tv.ui.theme.RctvDesign.TextMuted,
+                    modifier = Modifier.size(22.dp)
+                )
+            },
             placeholder = {
                 Text(
-                    text = stringResource(R.string.search_placeholder),
-                    color = NuvioTheme.colors.TextTertiary
+                    text = stringResource(R.string.rctv_search_placeholder),
+                    color = com.nuvio.tv.ui.theme.RctvDesign.TextMuted,
+                    fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                    fontSize = 16.sp,
+                    maxLines = 1
                 )
             },
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                unfocusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                focusedIndicatorColor = NuvioTheme.colors.FocusRing,
-                unfocusedIndicatorColor = NuvioTheme.colors.Border,
-                focusedTextColor = NuvioTheme.colors.TextPrimary,
-                unfocusedTextColor = NuvioTheme.colors.TextPrimary,
-                cursorColor = NuvioTheme.colors.FocusRing
+                focusedContainerColor = com.nuvio.tv.ui.theme.RctvDesign.Glass.copy(alpha = 0.9f),
+                unfocusedContainerColor = com.nuvio.tv.ui.theme.RctvDesign.Glass.copy(alpha = 0.7f),
+                focusedIndicatorColor = com.nuvio.tv.ui.theme.RctvDesign.Royal,
+                unfocusedIndicatorColor = com.nuvio.tv.ui.theme.RctvDesign.GlassBorder,
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = com.nuvio.tv.ui.theme.RctvDesign.RoyalLight
             )
         )
 
@@ -1523,15 +1635,16 @@ private fun SearchInputField(
                 },
                 modifier = Modifier
                     .onFocusChanged { isClearButtonFocused = it.isFocused }
-                    .size(NuvioTheme.spacing.huge)
+                    .rctvGlow(isClearButtonFocused, 12.dp)
+                    .size(56.dp)
                     .border(
-                        width = if (isClearButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isClearButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        width = if (isClearButtonFocused) 2.dp else 1.dp,
+                        color = if (isClearButtonFocused) com.nuvio.tv.ui.theme.RctvDesign.Royal else com.nuvio.tv.ui.theme.RctvDesign.GlassBorder,
+                        shape = SearchButtonShape
                     )
                     .background(
-                        color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        color = if (isClearButtonFocused) com.nuvio.tv.ui.theme.RctvDesign.Royal.copy(alpha = 0.22f) else com.nuvio.tv.ui.theme.RctvDesign.Glass,
+                        shape = SearchButtonShape
                     )
             ) {
                 Icon(

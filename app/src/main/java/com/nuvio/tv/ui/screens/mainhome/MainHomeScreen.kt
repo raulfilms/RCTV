@@ -819,8 +819,9 @@ private fun FocusCard(
 private val LiveWidth: Dp = AppleLandscapeCardWidth
 private val LiveHeight: Dp = AppleLandscapeCardHeight
 
+/** RCTV redesign: also Search's Popular Searches row (the same card as Home's). */
 @Composable
-private fun LiveCard(
+internal fun LiveCard(
     card: LiveNowCard,
     modifier: Modifier,
     onClick: () -> Unit,
