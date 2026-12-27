@@ -103,6 +103,10 @@ internal fun SportsRecapPlayer(
         interaction++
     }
 
+    // RCTV (owner, 27 Dec 2026: "si yo le doy watch recap, como una película, como un canal, cambie al
+    // recap"): what plays behind the app (the Now Playing bar) stops as the recap opens, as when a
+    // movie or a channel is chosen (never two players at once).
+    LaunchedEffect(Unit) { com.nuvio.tv.core.playback.PlaybackSession.stopMinimized() }
     LaunchedEffect(videoUrl) {
         isPaused = false
         positionMs = 0L

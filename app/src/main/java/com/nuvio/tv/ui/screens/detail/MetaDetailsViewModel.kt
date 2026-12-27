@@ -3124,6 +3124,9 @@ class MetaDetailsViewModel @Inject constructor(
         }
         idleTimerJob?.cancel()
         isPlayButtonFocused = false
+        // RCTV (owner, 27 Dec 2026): Trailer takes the place of what plays behind the app (the Now
+        // Playing bar), as a movie or a channel does.
+        com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
         setTrailerPlaybackState(
             isPlaying = true,
             showControls = true,
@@ -3142,6 +3145,9 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun handleSharedTrailerSelected(trailer: MetaTrailer) {
+        // RCTV (owner, 27 Dec 2026): a video chosen in Extras takes the place of what plays behind the
+        // app (the Now Playing bar), as a movie or a channel does.
+        com.nuvio.tv.core.playback.PlaybackSession.stopMinimized()
         val ytId = trailer.ytId?.trim().orEmpty()
         if (ytId.isBlank()) {
             _uiState.update { state ->
