@@ -1892,15 +1892,8 @@ private fun MetaDetailsContent(
                     )
                 )
             }
-            if (hasRatingsSection) {
-                add(
-                    PeopleTabItem(
-                        tab = PeopleSectionTab.RATINGS,
-                        label = strTabRatings,
-                        focusRequester = ratingsTabFocusRequester
-                    )
-                )
-            }
+            // RCTV redesign (owner, the series page): no Ratings tab (Episodes, Suggested, Cast &
+            // Crew, Extras, Details).
         }
     }
     val availablePeopleTabs = remember(peopleTabItems) { peopleTabItems.map { it.tab } }

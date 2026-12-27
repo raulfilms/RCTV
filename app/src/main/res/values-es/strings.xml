@@ -2015,6 +2015,8 @@
     <string name="rctv_hero_library">Biblioteca</string>
     <string name="rctv_hero_watched">Visto</string>
     <string name="rctv_hero_dvr">DVR</string>
+    <string name="rctv_hero_record_series">Grabar serie</string>
+    <string name="rctv_hero_recording_series">Grabando serie</string>
     <string name="rctv_hero_imdb">IMDb</string>
     <string name="rctv_hero_imdb_sign_in">Inicia sesión en IMDb en Settings para quitarla de tu lista de IMDb</string>
     <string name="rctv_hero_imdb_failed">IMDb no la quitó de tu lista. Intenta otra vez.</string>

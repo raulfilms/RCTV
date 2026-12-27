@@ -86,6 +86,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.FiberDvr
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -410,11 +411,14 @@ fun HeroContentSection(
                         }
 
                         // RCTV (owner, 18 Dec: "un botón al lado de Add to Library que ponga DVR"): on
-                        // (red), the series' new episodes are recorded.
+                        // (red), the series' new episodes are recorded. RCTV redesign (owner's series
+                        // page): "Record Series", and red "Recording Series" while it records.
                         if (seriesDvr != null) {
                             HeroPillButton(
-                                text = stringResource(R.string.rctv_hero_dvr),
-                                icon = Icons.Default.FiberDvr,
+                                text = stringResource(
+                                    if (seriesDvr.isOn) R.string.rctv_hero_recording_series else R.string.rctv_hero_record_series
+                                ),
+                                icon = Icons.Default.RadioButtonChecked,
                                 onClick = seriesDvr.toggle,
                                 selectedContainerColor = if (seriesDvr.isOn) Color(0xFFE50914) else null,
                                 selectedContentColor = Color.White,

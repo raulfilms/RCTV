@@ -1355,6 +1355,14 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: la página de las series (26 dic 2026, rama `redesign`)
+
+- Igual que la de películas; las pestañas son Episodes, Suggested, Cast & Crew, Extras y Details
+  (Ratings salió). Los episodios siguen con el estilo de antes.
+- El botón de grabar al lado de Library: "Record Series"; grabando, en rojo "Recording Series"; al
+  darle otra vez deja de grabar.
+- Sin probar en la TV.
+
 ### Rediseño: la página de las películas (26 dic 2026, rama `redesign`)
 
 - Arriba: los dos actores principales en mayúsculas (antes, los logos del estudio), el logo de la
