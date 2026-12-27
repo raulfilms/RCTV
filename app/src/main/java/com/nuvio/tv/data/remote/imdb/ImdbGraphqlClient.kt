@@ -176,6 +176,21 @@ class ImdbGraphqlClient @Inject constructor() {
     }
 
     /**
+     * RCTV redesign (owner: the movie page's "✓ IMDb"): takes the title off the signed-in account's
+     * watchlist, as imdb.com's own "remove from Watchlist" does. Throws [ImdbException] with
+     * [ImdbException.Reason.SIGNED_OUT] when the sign-in is no good.
+     */
+    suspend fun removeFromWatchlist(titleId: String, cookies: String): Boolean {
+        val data = query(
+            REMOVE_FROM_WATCHLIST_MUTATION,
+            JSONObject().put("constId", titleId),
+            cookies,
+            operationName = REMOVE_FROM_WATCHLIST_OPERATION
+        )
+        return data.has("removeFromPredefinedList") && !data.isNull("removeFromPredefinedList")
+    }
+
+    /**
      * Asks IMDb's GraphQL API. [cookies]: the user's IMDb sign-in (as imdb.com's own pages send
      * it), for what only the account itself can see or change.
      */
@@ -317,6 +332,14 @@ class ImdbGraphqlClient @Inject constructor() {
   }
 }
 fragment LocalizedStringFragment on LocalizedString { language value }"""
+
+        /** IMDb's "remove from Watchlist", as imdb.com asks it. */
+        private const val REMOVE_FROM_WATCHLIST_OPERATION = "RemoveConstFromWatchlist"
+        private val REMOVE_FROM_WATCHLIST_MUTATION = """mutation RemoveConstFromWatchlist(${'$'}constId: ID!) {
+  removeFromPredefinedList(input: {classType: WATCH_LIST, itemId: ${'$'}constId}) {
+    listId
+  }
+}"""
 
         /** One cookie's value in a Cookie header ("a=1; session-id=123-456; b=2"). */
         fun cookieValue(cookies: String, name: String): String? =

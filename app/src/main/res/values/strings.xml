@@ -4722,6 +4722,9 @@
     <string name="rctv_hero_library">Library</string>
     <string name="rctv_hero_watched">Watched</string>
     <string name="rctv_hero_dvr">DVR</string>
+    <string name="rctv_hero_imdb">IMDb</string>
+    <string name="rctv_hero_imdb_sign_in">Sign in to IMDb in Settings to take it off your IMDb list</string>
+    <string name="rctv_hero_imdb_failed">IMDb didn\'t take it off your list. Try again.</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>

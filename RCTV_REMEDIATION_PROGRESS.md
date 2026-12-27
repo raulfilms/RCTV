@@ -1360,9 +1360,13 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
 - Arriba: los dos actores principales en mayúsculas (antes, los logos del estudio), el logo de la
   película, una sola línea (PG-13 • 2024 • géneros • duración • IMDb), sin la fila de ratings ni
   Ultra HD/HDR, y la descripción en 4 líneas con la letra Inter. Sin "Movies / ..." arriba.
-- Botones con su estilo: Play (royal) y Trailer; debajo Library (+, o ✓; amarillo si está en la
-  lista de IMDb), el ojito "Watched" solo si ya se vio (al darle se quita), y DVR en las series
-  como estaba.
+- Botones con su estilo: Play (royal) y Trailer; debajo "+ Library", o "✓ Library" si está en la
+  Library de RCTV. Si está en la lista de IMDb (aunque también esté en la Library): check amarillo
+  y "IMDb", y al darle la quita de la lista de IMDb (con la sesión de IMDb del perfil, como al
+  marcar vistas); vuelve a "+ Library" o "✓ Library". Sin sesión, o si IMDb no la quita, sale un
+  aviso y no cambia nada. Quitarla de IMDb está sin probar: IMDb no publica cómo se hace.
+- El ojito blanco con "Watched" solo si ya se vio (al darle se quita), y DVR en las series como
+  estaba.
 - Pestañas: Suggested, Cast & Crew (su propia pestaña, el reparto como antes), Extras y Details
   (los estudios y networks); la abierta en blanco con raya royal. Episodes y Ratings de las series
   siguen igual.

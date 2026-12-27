@@ -33,6 +33,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
@@ -346,17 +348,48 @@ fun HeroContentSection(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // RCTV (owner): in the IMDb watchlist (and not the app's Library): a black check
-                        // on IMDb's yellow, as on its cards; choosing it adds it to the Library too.
-                        val inImdbList = !isInLibrary &&
-                            com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.id, meta.imdbId)
+                        // RCTV redesign (owner): "+ Library"; "✓ Library" in the app's Library; in the
+                        // IMDb list (in the Library too or not) a yellow check and "IMDb", and choosing
+                        // it takes it off the IMDb list (then "+ Library" or "✓ Library" again).
+                        val inImdbList = com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.id, meta.imdbId)
+                        val imdbContext = LocalContext.current
+                        val imdbScope = rememberCoroutineScope()
+                        var removingFromImdb by remember { mutableStateOf(false) }
                         HeroPillButton(
-                            text = stringResource(R.string.rctv_hero_library),
+                            text = stringResource(if (inImdbList) R.string.rctv_hero_imdb else R.string.rctv_hero_library),
                             icon = if (isInLibrary || inImdbList) Icons.Default.Check else Icons.Default.Add,
-                            onClick = onToggleLibrary,
+                            iconTint = if (inImdbList) ImdbYellow else null,
+                            onClick = {
+                                if (!inImdbList) {
+                                    onToggleLibrary()
+                                } else if (!removingFromImdb) {
+                                    removingFromImdb = true
+                                    imdbScope.launch {
+                                        val result = try {
+                                            dagger.hilt.android.EntryPointAccessors
+                                                .fromApplication(imdbContext.applicationContext, com.nuvio.tv.data.imdb.ImdbSyncEntryPoint::class.java)
+                                                .imdbSync()
+                                                .removeFromWatchlist(listOf(meta.imdbId, meta.id))
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            com.nuvio.tv.data.imdb.ImdbSyncService.RemoveResult.FAILED
+                                        }
+                                        removingFromImdb = false
+                                        val message = when (result) {
+                                            com.nuvio.tv.data.imdb.ImdbSyncService.RemoveResult.REMOVED -> null
+                                            com.nuvio.tv.data.imdb.ImdbSyncService.RemoveResult.SIGNED_OUT -> R.string.rctv_hero_imdb_sign_in
+                                            com.nuvio.tv.data.imdb.ImdbSyncService.RemoveResult.FAILED -> R.string.rctv_hero_imdb_failed
+                                        }
+                                        if (message != null) {
+                                            com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                                                imdbContext, message, android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            },
                             onLongPress = onLibraryLongPress,
-                            selectedContainerColor = if (inImdbList) Color(0xFFF5C518) else null,
-                            selectedContentColor = Color.Black,
                             focusRequester = libraryFocusRequester,
                             onFocused = onHeroActionFocused
                         )
@@ -400,6 +433,9 @@ internal val HERO_HEIGHT = 480.dp
 
 /** How many lines of the description the hero shows (the rest opens on click). */
 private const val HERO_DESCRIPTION_MAX_LINES = 4
+
+/** IMDb's yellow, for its check on the movie page. */
+private val ImdbYellow = Color(0xFFF5C518)
 
 /** RCTV redesign: how many actors above the title. */
 private const val HERO_CAST_NAMES = 2
@@ -446,6 +482,8 @@ private fun HeroPillButton(
     enabled: Boolean = true,
     selectedContainerColor: Color? = null,
     selectedContentColor: Color = Color.White,
+    /** The icon's own color (IMDb's yellow check); else the text's. */
+    iconTint: Color? = null,
     focusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester = FocusRequester.Default,
     onFocused: () -> Unit = {}
@@ -514,7 +552,11 @@ private fun HeroPillButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(17.dp))
+            if (iconTint != null) {
+                Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(17.dp))
+            } else {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(17.dp))
+            }
             Text(
                 text = text,
                 fontFamily = RctvDesign.BodyFont,

@@ -407,6 +407,46 @@ class ImdbSyncService @Inject constructor(
         return MarkResult.MARKED
     }
 
+    /** RCTV redesign: how taking a title off the IMDb watchlist went. */
+    enum class RemoveResult { REMOVED, SIGNED_OUT, FAILED }
+
+    /**
+     * RCTV redesign (owner: the movie page's "✓ IMDb", "la quita del IMDb list"): takes the title
+     * (any of its [ids]: its IMDb id, or the app's id of its TMDB title) off the profile's IMDb
+     * watchlist. Only signed in (as marking watched); once IMDb takes it, the list here drops it at
+     * once (the page shows "+ Library" again). Nothing changes here when IMDb doesn't take it.
+     */
+    suspend fun removeFromWatchlist(ids: Collection<String?>): RemoveResult {
+        val profileId = profileManager.activeProfileId.value
+        val data = readStored(store(profileId).data.first())
+        if (data.userId == null || data.signInExpired || !ImdbGraphqlClient.isSignedIn(data.cookies)) return RemoveResult.SIGNED_OUT
+        val known = ids.filterNotNull().filter { it.isNotBlank() }
+        val imdbId = known.firstOrNull { it.startsWith("tt") }
+            ?: watchlistLinked.value.firstOrNull { it.tmdb.contentId in known }?.imdb?.id
+            ?: return RemoveResult.FAILED
+        val removed = try {
+            client.removeFromWatchlist(imdbId, data.cookies.orEmpty())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ImdbException) {
+            Log.w(TAG, "Couldn't take $imdbId off the IMDb watchlist: ${e.reason} ${e.message}")
+            if (e.reason == ImdbException.Reason.SIGNED_OUT || e.reason == ImdbException.Reason.PRIVATE) {
+                store(profileId).edit { it[signInExpiredKey] = System.currentTimeMillis() }
+                return RemoveResult.SIGNED_OUT
+            }
+            return RemoveResult.FAILED
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't take $imdbId off the IMDb watchlist: ${e.message}")
+            return RemoveResult.FAILED
+        }
+        if (!removed) return RemoveResult.FAILED
+        store(profileId).edit { prefs ->
+            val kept = readTitles(prefs[watchlistKey]).filterNot { it.id == imdbId }
+            prefs[watchlistKey] = JSONArray().apply { kept.forEach { put(titleJson(it)) } }.toString()
+        }
+        return RemoveResult.REMOVED
+    }
+
     private suspend fun addPending(profileId: Int, imdbId: String) {
         store(profileId).edit { prefs ->
             val pending = readIds(prefs[pendingKey]) + imdbId
@@ -739,4 +779,11 @@ class ImdbSyncService @Inject constructor(
         const val MAX_PENDING_PER_RUN = 25
         val IMDB_ID = Regex("tt\\d{5,10}")
     }
+}
+
+/** RCTV redesign: the IMDb sync for a page's button (the movie page's "✓ IMDb"). */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface ImdbSyncEntryPoint {
+    fun imdbSync(): ImdbSyncService
 }
