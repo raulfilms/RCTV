@@ -1355,6 +1355,19 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Watch Recap, Trailer y Extras con algo detrás (27 dic 2026, Beta 19.6)
+
+Dueño: "si yo le doy watch recap, como una película, como un canal, cambie al recap. Que no tenga
+que yo quitar arriba". Con algo sonando detrás (la barra de Now Playing) el recap se quedaba
+cargando, porque su reproductor no paraba el de atrás. Escogió: también Trailer y Extras; en `dev`
+(Beta) y en `redesign`.
+
+- `SportsRecapPlayer` (Watch Recap y los videos de YouTube a pantalla completa): al abrir para lo de
+  atrás (`PlaybackSession.stopMinimized()`), como una película o un canal.
+- Página de película o serie: el botón Trailer y un video escogido en Extras hacen lo mismo. Los
+  trailers que salen solos (al estar quieto en la página o en las tarjetas) no paran nada.
+- Sin probar en la TV.
+
 ### Grabaciones completas, key plays y Skip Ads (25 dic 2026, después de la Beta 19.5)
 
 Dueño, viendo el juego grabado Patriots–Chiefs en la Beta 19.5: "Si está grabado completo, ya tú no
