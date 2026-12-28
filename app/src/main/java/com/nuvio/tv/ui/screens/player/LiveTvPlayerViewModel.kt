@@ -621,6 +621,36 @@ class LiveTvPlayerViewModel @Inject constructor(
         )
     }
 
+    /** RCTV Cloud DVR: the account records (its Cloud DVR is on). */
+    fun cloudDvrOn(): Boolean = cloudDvr.enabled.value
+
+    /**
+     * RCTV (owner, 28 Dec 2026: "lo de Watch Live... la punta de grabación y de ahí para adelante...
+     * Está perfecto"): the account is recording what's on [channel] now: that recording from its end
+     * (live, as YouTube TV), so live, back, forward and Go Live are all one video. Null: it isn't (or
+     * it can't be told yet: the channel plays as always).
+     */
+    suspend fun cloudLiveStart(channel: LiveTvChannel): CloudLive? {
+        if (!cloudDvr.enabled.value || session.guide.value.isPreview) return null
+        val now = System.currentTimeMillis()
+        val recording = cloudRecordingAt(channel, now)
+            ?.takeIf { it.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING } ?: return null
+        val url = cloudPlayUrl(recording, now) ?: return null
+        return CloudLive(
+            channel = channel,
+            recording = recording,
+            // 0: the player's own start of a playlist still growing, its end.
+            start = LiveDvrStart(
+                url = url,
+                startPositionMs = 0L,
+                segmentStartMs = recording.recordedFromMs,
+                segmentEndMs = Long.MAX_VALUE,
+                cloud = true,
+                recordingId = recording.id
+            )
+        )
+    }
+
     /** RCTV (owner, the DVR): the channel plays live again. */
     fun dvrPlayingLive(channel: LiveTvChannel?) {
         _dvr.value = LiveDvrState(channelId = channel?.id)
@@ -948,3 +978,10 @@ class LiveTvPlayerViewModel @Inject constructor(
 
 /** RCTV: how long the Episodes tab waits to learn the airing episode before showing the latest season. */
 private const val AIRING_WAIT_MS = 4_000L
+
+/** RCTV (owner, 28 Dec 2026): what the account is recording on a channel now, to play from its end. */
+class CloudLive(
+    val channel: LiveTvChannel,
+    val recording: com.nuvio.tv.data.dvr.DvrRecording,
+    val start: LiveDvrStart
+)

@@ -1365,10 +1365,19 @@ rolo". Escogió lo que le recomendé (como YouTube TV):
   grabación de la cuenta (`dvrGoLive`: `recordingStillGrowing()`): no carga, no brinca, no usa conexión
   del IPTV y arriba sigue el nombre del show. Ahí sale LIVE (el final de la grabación cuenta como
   ahora en `LiveDvrUi`).
-- Cuando el show se acaba (su grabación termina), 10 s antes del final el canal en vivo se pone en
-  cola detrás de la grabación en el mismo ExoPlayer (`queueLiveAfterRecording`) y sigue solo desde
-  ahí (`joinQueuedLive`, `onMediaItemTransition`), sin pantalla de carga. Si el canal juega en el otro
-  reproductor (mpv), el cambio al final es como antes.
+- Dueño después: "Watch Live... la punta de grabación y de ahí para adelante... Está perfecto"; "no
+  quiero que brinque para adelante... si está en el 3:42 del tercer quarter... me queda el mismo
+  minuto". Abrir un canal (Guía, Home, Sports, Networks del player) cuyo show la cuenta está grabando
+  abre esa grabación en su punta (`cloudLiveStart`, máx. 1.5 s buscando; si no, el canal como
+  siempre): vivo, atrás, adelante y Go Live son un solo video. "Watch From Beginning" se sigue
+  ofreciendo.
+- Cuando el show se acaba (su grabación termina), el canal en vivo se pone en cola detrás de la
+  grabación en el mismo ExoPlayer (`queueLiveAfterRecording`) apenas termina, si su final está a 55 s
+  o menos (lo que el player guarda adelante): se une desde más o menos donde paró la grabación y sigue
+  solo (`joinQueuedLive`, `onMediaItemTransition`), sin pantalla de carga y casi sin brincar (unos
+  segundos como mucho). Más atrás que eso, se pone en cola a 55 s del final (sin carga; el brinco al
+  vivo no se puede evitar). Si el canal juega en el otro reproductor (mpv), el cambio al final es
+  como antes.
 - Cómo cargan los canales desde la guía no cambió. Sin probar en la TV.
 
 ### Los shows de noticias con su foto de Schedules Direct (28 dic 2026, Beta 19.7 y `redesign`)
