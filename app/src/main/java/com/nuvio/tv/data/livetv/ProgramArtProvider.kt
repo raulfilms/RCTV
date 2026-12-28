@@ -18,6 +18,9 @@ import javax.inject.Singleton
  * - When TMDB has none (most newscasts and many shows), the guide's own picture: the Master account's
  *   guide brings Schedules Direct's, with the show's title (the recorder's artwork.py, a dvr-art link);
  *   other accounts', their IPTV guide's.
+ * - RCTV (owner, 28 Dec 2026: "todos los talk shows de noticias que lo coja Schedule Direct... muchas
+ *   veces estos shows no están en TMDB"): a news or political show (The Five, Outnumbered) that brings
+ *   its Schedules Direct picture never takes TMDB's: TMDB matched other shows of the same name.
  */
 @Singleton
 class ProgramArtProvider @Inject constructor(
@@ -34,13 +37,15 @@ class ProgramArtProvider @Inject constructor(
             }
 
     /** The program's TMDB artwork if it was already looked up ([GuideProgramArt.NONE]: none); null if not yet. */
-    fun cached(program: EpgProgram): GuideProgramArt? = cache[keyOf(program)]
+    fun cached(program: EpgProgram): GuideProgramArt? =
+        if (schedulesDirectNews(program)) GuideProgramArt.NONE else cache[keyOf(program)]
 
     /**
      * The program's TMDB artwork: its movie or series (by its exact name), with the backdrop, the
      * title card and the logo the rest of the app uses. [GuideProgramArt.NONE] when TMDB has none.
      */
     suspend fun programArt(program: EpgProgram): GuideProgramArt {
+        if (schedulesDirectNews(program)) return GuideProgramArt.NONE
         val key = keyOf(program)
         cache[key]?.let { return it }
         val match = try {
@@ -89,5 +94,19 @@ class ProgramArtProvider @Inject constructor(
 
         /** The program's Schedules Direct picture, when its guide brings one (only the Master's does). */
         fun scheduleDirectOf(program: EpgProgram?): String? = program?.imageUrl?.takeIf { isScheduleDirect(it) }
+
+        /** What the guide calls news and political shows (Schedules Direct's genres). */
+        private val NEWS_GENRES = listOf("news", "politic", "public affairs")
+
+        /** A news or political show (by its guide genres). */
+        fun isNewsShow(program: EpgProgram): Boolean =
+            (program.categories + listOfNotNull(program.category)).any { genre ->
+                val g = genre.lowercase(Locale.ROOT)
+                NEWS_GENRES.any { it in g }
+            }
+
+        /** A news or political show with its Schedules Direct picture: that picture, never TMDB's. */
+        fun schedulesDirectNews(program: EpgProgram): Boolean =
+            scheduleDirectOf(program) != null && isNewsShow(program)
     }
 }
