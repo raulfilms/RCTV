@@ -1355,6 +1355,25 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Key plays que caían en otra jugada (27 dic 2026, Beta 19.7 y grabador 1.12.2)
+
+Dueño: "Tienes que arreglar los keyplays por qué sale una jugada y no es la que es". Revisado con el
+juego 49ers at Chiefs (CBS de New York): las horas de ESPN de cada jugada y los 20 cortes de anuncios
+que encontró el grabador.
+
+- Mientras se grababa, el canal no tenía su atraso medido y el grabador usó 25 s; la imagen llegaba
+  unos 48 s atrás (ninguna jugada de ESPN cae dentro de un anuncio solo con unos 47-48 s). Cada key play
+  empezaba en el anuncio o la pausa de antes y terminaba justo en el snap (las fotos del dueño).
+- Al terminar, el grabador mide el atraso con los anuncios y vuelve a poner los key plays (unos 51 s,
+  bastante bien), pero la TV que ya tenía el juego guardaba los primeros "final" para siempre y nunca
+  pedía los nuevos: por eso seguía saliendo la jugada equivocada.
+- App (`DvrKeyPlays.staleAt`): un juego terminado sin "measured" se pide otra vez cada 2 minutos (hasta
+  6 horas después de lo último que escribió el grabador); ya medido, se queda. Prueba:
+  `DvrKeyPlaysRefreshTest` (en el compile check).
+- Grabador 1.12.2 (`keyplays.remembered_delay`): un canal sin medida reciente usa la medida más nueva
+  de cualquier canal (el atraso es del proveedor, y cambia cuando él cambia), no 25 s. Hace falta
+  instalarlo en el VPS. Sin probar en la TV.
+
 ### Watch Recap, Trailer y Extras con algo detrás (27 dic 2026, Beta 19.6)
 
 Dueño: "si yo le doy watch recap, como una película, como un canal, cambie al recap. Que no tenga

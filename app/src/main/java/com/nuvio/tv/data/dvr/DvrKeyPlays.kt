@@ -17,10 +17,31 @@ data class DvrKeyPlays(
     val league: String,
     /** The recording is over and these are all of them. */
     val final: Boolean,
+    /**
+     * Placed with the delay the recorder measured after the game (its ad breaks). Until then a final
+     * game's plays sit where the delay guessed while it recorded put them (owner, 27 Dec 2026: "sale
+     * una jugada y no es la que es"), so they are asked again ([AFTER_GAME_REFRESH_MS]).
+     */
+    val measured: Boolean,
+    /** When the recorder wrote them (Unix ms; 0 when it doesn't say). */
+    val updatedAtMs: Long,
     val plays: List<DvrKeyPlay>,
     val teams: Map<String, DvrKeyPlayTeam>,
     val loadedAtMs: Long
 ) {
+    /**
+     * Whether these should be asked again now: while the game records, every [REFRESH_MS]; once it's
+     * over, every [AFTER_GAME_REFRESH_MS] until the recorder has placed them again with the measured
+     * delay (or [AFTER_GAME_WAIT_MS] passed); after that, kept.
+     */
+    fun staleAt(nowMs: Long): Boolean {
+        val age = nowMs - loadedAtMs
+        if (!final) return age >= REFRESH_MS
+        if (measured) return false
+        val written = if (updatedAtMs > 0) updatedAtMs else loadedAtMs
+        return age >= AFTER_GAME_REFRESH_MS && nowMs - written < AFTER_GAME_WAIT_MS
+    }
+
     /** The play playing at [positionSec] of the recording, or null (between plays). */
     fun playAt(positionSec: Double): DvrKeyPlay? = plays.firstOrNull { positionSec >= it.startSec && positionSec < it.endSec }
 
@@ -31,6 +52,10 @@ data class DvrKeyPlays(
         const val FORMAT = 1
         /** Asked again this often while the game is still being recorded. */
         const val REFRESH_MS = 30_000L
+        /** A final game not yet measured: asked again this often... */
+        const val AFTER_GAME_REFRESH_MS = 2L * 60 * 1000
+        /** ...for this long after the recorder last wrote them (the measuring is done well within it). */
+        const val AFTER_GAME_WAIT_MS = 6L * 60 * 60 * 1000
         /** Sports the recorder makes key plays for (owner: never UFC or boxing). */
         private val SPORTS = setOf("football", "basketball", "hockey", "baseball", "soccer")
 
@@ -88,6 +113,8 @@ data class DvrKeyPlays(
                 eventId = o.optString("event"),
                 league = o.optString("league"),
                 final = o.optBoolean("final", false),
+                measured = o.optBoolean("measured", false),
+                updatedAtMs = o.optDouble("updated", 0.0).takeIf { !it.isNaN() && it > 0 }?.let { (it * 1000).toLong() } ?: 0L,
                 plays = plays,
                 teams = teams,
                 loadedAtMs = nowMs

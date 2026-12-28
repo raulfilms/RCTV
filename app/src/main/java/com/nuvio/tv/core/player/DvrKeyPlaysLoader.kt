@@ -13,7 +13,9 @@ import javax.inject.Singleton
 /**
  * RCTV Key Plays (owner, 23 Dec 2026): a recorded game's key plays, from `dvr-play` with the
  * recording's own permission. While the game is still recorded they're asked again every
- * [DvrKeyPlays.REFRESH_MS] ("que se vaya siempre updating"); once final, kept. A game without them
+ * [DvrKeyPlays.REFRESH_MS] ("que se vaya siempre updating"); once final, until the recorder has placed
+ * them with the delay it measured after the game (owner, 27 Dec 2026: "sale una jugada y no es la que
+ * es": a TV that had the game open kept the first final ones), then kept. A game without them
  * (not a sport the recorder does, or recorded before and not done yet) is asked again after a while.
  * Nothing is logged (the play address carries the recording's permission).
  */
@@ -36,7 +38,7 @@ class DvrKeyPlaysLoader @Inject constructor(okHttpClient: OkHttpClient) {
             val (have, asked, none) = synchronized(lock) {
                 Triple(known[recordingId], askedAt[recordingId] ?: 0L, (noneUntil[recordingId] ?: 0L) > now)
             }
-            val stale = have == null || (!have.final && now - have.loadedAtMs >= DvrKeyPlays.REFRESH_MS)
+            val stale = have == null || have.staleAt(now)
             if (now - asked < MIN_ASK_MS) return@withContext have
             if (!force && (none || !stale)) return@withContext have
             val address = DvrKeyPlays.addressFor(playUrl) ?: return@withContext have
