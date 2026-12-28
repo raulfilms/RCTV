@@ -218,6 +218,17 @@ class PlayerViewModel @Inject constructor(
         controller.stopAndRelease()
     }
 
+    /** RCTV: the account's recording playing is still being recorded (its end is live). */
+    fun recordingStillGrowing(): Boolean = controller.recordingStillGrowing()
+
+    /**
+     * RCTV (owner, 28 Dec 2026: "que siga el rolo"): the channel's live goes right after the account's
+     * recording that's ending, in this same player, so it plays on with no loading screen. False: it
+     * can't (the switch at the end happens as before).
+     */
+    fun queueLiveAfterRecording(url: String, name: String, logo: String?): Boolean =
+        controller.queueLiveAfterRecording(url, name, logo)
+
     /** RCTV (Networks): plays another Live TV channel in this same player. */
     fun switchLiveChannel(url: String, name: String, logo: String?) {
         controller.switchToLiveChannel(url, name, logo)

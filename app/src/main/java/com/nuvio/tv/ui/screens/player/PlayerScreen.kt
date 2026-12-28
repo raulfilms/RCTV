@@ -574,6 +574,20 @@ fun PlayerScreen(
         else System.currentTimeMillis()
     }
     val dvrGoLive: () -> Unit = dvrGoLive@{
+        // RCTV (owner, 28 Dec 2026: "que siga el rolo", as YouTube TV): the account's recording of the
+        // show still being recorded: live is its end. Nothing loads, nothing jumps, no connection is
+        // used, and the show keeps its name; the channel comes once the show is over (its recording
+        // ends: the live queued behind it, or the switch below).
+        val recordingState = liveTvViewModel.dvr.value
+        if (recordingState.cloud && recordingState.recording && viewModel.recordingStillGrowing()) {
+            val length = viewModel.playbackTimeline.value.duration
+            if (length > 0L) {
+                dvrJobs[0]?.cancel()
+                dvrPreviewMs = null
+                viewModel.onEvent(PlayerEvent.OnSeekTo((length - DVR_CLOUD_EDGE_MS).coerceAtLeast(0L)))
+                return@dvrGoLive
+            }
+        }
         // RCTV (owner, 22 Dec: "pasa sola al canal en vivo, no se cambia de reproductor… seamless"):
         // live is the Guide's channel; a recording's own channel (not in the Guide) has no live.
         val channel = dvrChannel?.let { recordingOn ->
@@ -867,6 +881,48 @@ fun PlayerScreen(
                 recordingId = start.recordingId
             )
         }
+    }
+    // RCTV (owner, 28 Dec 2026: "en 10 segundos antes... abra el live... Y lo una ahí para que no se
+    // vea que cargue"): the account's recording of the show ended (it's over) and plays its last
+    // seconds: the channel's live is queued right after it, in the same player, so it plays on from
+    // there by itself. Not possible here: the switch at its end, as before.
+    LaunchedEffect(dvrRecording, dvrState.cloud, dvrState.segmentStartMs, dvrChannel?.id) {
+        if (!dvrRecording || !dvrState.cloud) return@LaunchedEffect
+        val channel = dvrChannel ?: return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(1_000L)
+            val state = liveTvViewModel.dvr.value
+            if (!state.recording || !state.cloud || state.channelId != channel.id) return@LaunchedEffect
+            // Only a show that was being recorded (its end is now): a finished one stays at its end.
+            if (state.segmentEndMs < System.currentTimeMillis() - 90_000L) return@LaunchedEffect
+            val timeline = viewModel.playbackTimeline.value
+            if (viewModel.recordingStillGrowing() || timeline.duration <= 0L) continue
+            if (timeline.duration - timeline.currentPosition > DVR_QUEUE_LIVE_BEFORE_END_MS) continue
+            val live = if (channel.streamUrl.isNotBlank()) channel
+            else liveGuide.channels.firstOrNull { it.id == channel.id }
+                ?: liveGuide.channels.firstOrNull { it.name == channel.name }
+                ?: return@LaunchedEffect
+            val url = try {
+                liveTvViewModel.playableUrl(live).takeIf { it.isNotBlank() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@LaunchedEffect
+            if (exitDispatched) return@LaunchedEffect
+            viewModel.queueLiveAfterRecording(url, live.name, live.logoUrl)
+            return@LaunchedEffect
+        }
+    }
+    // ...and when it went on from the recording's end, the live player knows it's live now.
+    LaunchedEffect(uiState.liveJoinedFromRecording) {
+        if (uiState.liveJoinedFromRecording == 0) return@LaunchedEffect
+        val channel = dvrChannel ?: return@LaunchedEffect
+        val live = if (channel.streamUrl.isNotBlank()) channel
+        else liveGuide.channels.firstOrNull { it.id == channel.id }
+            ?: liveGuide.channels.firstOrNull { it.name == channel.name }
+            ?: channel
+        liveTvViewModel.dvrPlayingLive(live)
     }
     // The end of the recording: live again, or (far behind) the next part of it.
     LaunchedEffect(uiState.liveRecordingEnded) {
@@ -2669,10 +2725,19 @@ fun PlayerScreen(
                         ) {
                             value = if (dvrPictureAt == null) null else liveTvViewModel.cloudPictureAt(dvrChannel, dvrPictureAt)
                         }
+                        // RCTV (owner, 28 Dec 2026): the account's recording still being recorded: its end
+                        // is live (LIVE there, no Go Live), as YouTube TV.
+                        val dvrRecordingEdgeMs = if (dvrRecording && dvrState.cloud && dvrTimeline.duration > 0L &&
+                            viewModel.recordingStillGrowing()
+                        ) {
+                            dvrState.segmentStartMs + dvrTimeline.duration
+                        } else {
+                            Long.MAX_VALUE
+                        }
                         LiveDvrUi(
                             positionMs = if (dvrRecording) dvrState.segmentStartMs + dvrTimeline.currentPosition else dvrClock,
                             previewMs = dvrPreviewMs,
-                            nowMs = dvrClock,
+                            nowMs = minOf(dvrClock, dvrRecordingEdgeMs),
                             onScrub = dvrScrub,
                             onCommit = { dvrPreviewMs?.let(dvrPlayAt) },
                             onGoLive = {

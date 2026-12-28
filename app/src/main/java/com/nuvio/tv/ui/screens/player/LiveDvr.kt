@@ -86,6 +86,12 @@ internal const val DVR_RECOVER_MAX = 2
 /** An error: the recording is opened again where it was after this pause. */
 internal const val DVR_RECOVER_WAIT_MS = 1_500L
 
+/**
+ * RCTV (owner, 28 Dec 2026: "en 10 segundos antes... abra el live"): the channel's live is queued this
+ * long before the end of the show's finished recording, so it plays on from there.
+ */
+internal const val DVR_QUEUE_LIVE_BEFORE_END_MS = 10_000L
+
 /** A program on for longer than this offers "Watch From Beginning" when the channel opens. */
 internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L
 

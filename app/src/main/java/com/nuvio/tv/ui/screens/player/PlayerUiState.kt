@@ -64,6 +64,11 @@ data class PlayerUiState(
     /** RCTV (owner, the DVR): the channel's recording being played reached its end. */
     val liveRecordingEnded: Boolean = false,
     /**
+     * RCTV (owner, 28 Dec 2026: "que siga el rolo"): counts each time the channel's live, queued behind
+     * the account's recording, went on from its end by itself (no loading screen).
+     */
+    val liveJoinedFromRecording: Int = 0,
+    /**
      * RCTV (owner: Altitude showed a talk show while its guide said Kings at Nuggets): a game opened
      * from Sports with another channel showing it to turn to ("Not the game").
      */
