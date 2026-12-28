@@ -87,10 +87,19 @@ internal const val DVR_RECOVER_MAX = 2
 internal const val DVR_RECOVER_WAIT_MS = 1_500L
 
 /**
- * RCTV (owner, 28 Dec 2026: "en 10 segundos antes... abra el live"): the channel's live is queued this
- * long before the end of the show's finished recording, so it plays on from there.
+ * RCTV (owner, 28 Dec 2026: "en 10 segundos antes... abra el live"; then "no quiero que brinque para
+ * adelante... que siga igualito"): the channel's live is queued behind the show's recording as soon as
+ * that recording is over and its end is within this much (what the live player holds ahead): it's
+ * then joined at about the moment the recording stopped, so the game goes on from where it was.
+ * Farther behind, it's queued when this much is left (no loading; the jump to live can't be helped).
  */
-internal const val DVR_QUEUE_LIVE_BEFORE_END_MS = 10_000L
+internal const val DVR_QUEUE_LIVE_BEFORE_END_MS = 55_000L
+
+/**
+ * RCTV (owner, 28 Dec 2026): opening a channel, how long the app looks whether the account is
+ * recording what's on it (to open that recording's end) before the channel plays as always.
+ */
+internal const val DVR_CLOUD_LIVE_LOOK_MS = 1_500L
 
 /** A program on for longer than this offers "Watch From Beginning" when the channel opens. */
 internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L

@@ -340,6 +340,9 @@ fun PlayerScreen(
     val liveContext = LocalContext.current
     // RCTV (Networks): the channel switch being resolved; a newer choice cancels it.
     val liveSwitchJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // RCTV (owner, 28 Dec 2026): the channel opened (or was switched to) at the end of the account's
+    // recording of its show (live there): "Watch From Beginning" is still offered.
+    val dvrLiveOnRecording = remember { booleanArrayOf(false) }
     val switchLiveChannel: (com.nuvio.tv.domain.model.LiveTvChannel) -> Unit = switchLiveChannel@{ channel ->
         if (exitDispatched) return@switchLiveChannel
         liveSwitchJob[0]?.cancel()
@@ -375,6 +378,31 @@ fun PlayerScreen(
             gameMatchup = null
             languageGame = null
             liveTvViewModel.choosingChannel(channel)
+            // RCTV (owner, 28 Dec 2026): a channel whose show the account is recording plays from that
+            // recording's end (live there), as when it's opened from the Guide.
+            val cloudLive = try {
+                liveTvViewModel.cloudLiveStart(channel)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (exitDispatched) return@launch
+            if (cloudLive != null) {
+                LiveDvrHandoff.pin(channel.id, cloudLive.recording.id, cloudLive.recording)
+                liveTvViewModel.dvrPlayingRecording(channel, cloudLive.start)
+                dvrLiveOnRecording[0] = true
+                viewModel.playLiveRecording(
+                    url = cloudLive.start.url,
+                    name = channel.name,
+                    logo = channel.logoUrl,
+                    recording = true,
+                    startPositionMs = 0L,
+                    cloud = true,
+                    recordingId = cloudLive.recording.id
+                )
+                return@launch
+            }
             viewModel.switchLiveChannel(url, channel.name, channel.logoUrl)
         }
     }
@@ -882,10 +910,11 @@ fun PlayerScreen(
             )
         }
     }
-    // RCTV (owner, 28 Dec 2026: "en 10 segundos antes... abra el live... Y lo una ahí para que no se
-    // vea que cargue"): the account's recording of the show ended (it's over) and plays its last
-    // seconds: the channel's live is queued right after it, in the same player, so it plays on from
-    // there by itself. Not possible here: the switch at its end, as before.
+    // RCTV (owner, 28 Dec 2026: "abra el live... Y lo una ahí para que no se vea que cargue... no quiero
+    // que brinque"): the account's recording of the show is over: the channel's live is queued right
+    // after it in the same player as soon as its end is within what the player holds ahead
+    // (DVR_QUEUE_LIVE_BEFORE_END_MS), so it's joined from about where the recording stopped and plays
+    // on from there by itself. Not possible here: the switch at its end, as before.
     LaunchedEffect(dvrRecording, dvrState.cloud, dvrState.segmentStartMs, dvrChannel?.id) {
         if (!dvrRecording || !dvrState.cloud) return@LaunchedEffect
         val channel = dvrChannel ?: return@LaunchedEffect
@@ -1009,7 +1038,11 @@ fun PlayerScreen(
     LaunchedEffect(dvrChannel?.id, dvrNowProgram?.startMs) {
         val channel = dvrChannel ?: return@LaunchedEffect
         val program = dvrNowProgram ?: return@LaunchedEffect
-        if (dvrHandoffMs != null || liveTvViewModel.dvr.value.recording) return@LaunchedEffect
+        // (Opened at the end of the account's recording of the show, live there: still offered.)
+        val liveOnRecording = dvrLiveOnRecording[0] && liveTvViewModel.dvr.value.let {
+            it.cloud && it.segmentEndMs == Long.MAX_VALUE
+        }
+        if (dvrHandoffMs != null || (liveTvViewModel.dvr.value.recording && !liveOnRecording)) return@LaunchedEffect
         val key = "${channel.id}|${program.startMs}"
         if (dvrOfferedFor == key) return@LaunchedEffect
         val now = System.currentTimeMillis()
@@ -1429,7 +1462,42 @@ fun PlayerScreen(
                 keyPlaysStart(opening.channel, opening.start.segmentStartMs + opening.start.startPositionMs, true)
             }
         } else {
-            viewModel.startInitialPlaybackIfNeeded()
+            // RCTV (owner, 28 Dec 2026: "la punta de grabación y de ahí para adelante... Está perfecto"):
+            // a channel whose show the account is recording opens at that recording's end (live): live,
+            // back, forward and Go Live are one video, never a cut. Looked for a moment at most (the
+            // Guide still loading: the channel as always).
+            val cloudLive = if (isLiveTvChannel) {
+                kotlinx.coroutines.withTimeoutOrNull(DVR_CLOUD_LIVE_LOOK_MS) {
+                    var found: CloudLive? = null
+                    while (liveTvViewModel.cloudDvrOn()) {
+                        val guide = liveTvViewModel.guide.value
+                        val shown = viewModel.uiState.value
+                        val channel = if (guide.isPreview) null else liveTvViewModel.channelFor(shown.title, shown.logo, guide)
+                        if (channel != null) {
+                            found = try {
+                                liveTvViewModel.cloudLiveStart(channel)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                            break
+                        }
+                        kotlinx.coroutines.delay(150L)
+                    }
+                    found
+                }
+            } else {
+                null
+            }
+            if (cloudLive != null && !exitDispatched) {
+                LiveDvrHandoff.pin(cloudLive.channel.id, cloudLive.recording.id, cloudLive.recording)
+                liveTvViewModel.dvrPlayingRecording(cloudLive.channel, cloudLive.start)
+                dvrLiveOnRecording[0] = true
+                viewModel.startWithCloudRecording(cloudLive.start, cloudLive.channel.name, cloudLive.channel.logoUrl)
+            } else {
+                viewModel.startInitialPlaybackIfNeeded()
+            }
         }
     }
     DisposableEffect(activity) {
