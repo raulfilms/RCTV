@@ -1355,6 +1355,18 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Los shows de noticias con su foto de Schedules Direct (28 dic 2026, Beta 19.7 y `redesign`)
+
+Dueño: en el panel de la guía The Five y Outnumbered (Fox News) salían con la foto de TMDB de otro
+show del mismo nombre; en el DVR se veían bien (Schedules Direct). "todos los talk shows de noticias
+que lo coja Schedule Direct... muchas veces estos shows no están en TMDB".
+
+- `ProgramArtProvider`: un show de noticias o político (género de la guía con "News", "Politics" o
+  "Public affairs") que trae su foto de Schedules Direct nunca busca en TMDB; sale su foto de
+  Schedules Direct, en la guía, Home, los detalles y Search (el mismo proveedor de fotos para todo).
+- Los demás shows, series y películas siguen con TMDB primero. Las otras cuentas (sin Schedules
+  Direct) siguen igual. Prueba: `ProgramArtNewsTest`. Sin probar en la TV.
+
 ### Rediseño: la guía de Live TV y sin logo de RCTV en las páginas (27 dic 2026, rama `redesign`)
 
 - Como su foto: el fondo de la app (con un canal sonando detrás, ese canal se sigue viendo, como

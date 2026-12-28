@@ -142,6 +142,7 @@ jobs:
           --tests 'com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactoryTest'
           --tests 'com.nuvio.tv.ui.screens.player.VodCacheAutoSizeTest'
           --tests 'com.nuvio.tv.data.dvr.DvrKeyPlaysRefreshTest'
+          --tests 'com.nuvio.tv.data.livetv.ProgramArtNewsTest'
           --stacktrace
 
       - name: Upload remediation test reports
