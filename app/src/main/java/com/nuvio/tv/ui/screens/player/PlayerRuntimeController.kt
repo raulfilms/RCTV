@@ -722,6 +722,9 @@ class PlayerRuntimeController(
     internal var liveCloudRecordingId: String? = null
     // RCTV Cloud DVR: ExoPlayer was put in for it (live goes back to the channel's own player).
     internal var liveEngineForcedForCloud: Boolean = false
+    // RCTV (owner, 28 Dec 2026: "que siga el rolo"): the channel's live, queued after the account's
+    // recording in this same ExoPlayer (PlayerRuntimeControllerLiveChannels.kt).
+    internal var queuedLiveAfterRecording: QueuedLive? = null
     // RCTV: the Networks row's in-place channel switch (PlayerRuntimeControllerLiveChannels.kt).
     internal var liveChannelSwitchJob: Job? = null
     // RCTV (seek preview): the timeline's pictures, and the pause before a moved timeline plays.

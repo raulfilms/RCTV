@@ -33,6 +33,8 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     liveChannelSwitchJob?.cancel()
     // RCTV ("Cambio sin pausa"): another channel: nothing of the last one's handover kept.
     LiveHandover.reset()
+    // Whatever was queued after the recording gives way to what's asked now.
+    queuedLiveAfterRecording = null
     liveRecordingPlayback = recording
     val cloud = recording && cloudRecording
     // Live again after the account's recording: the channel's own player, when ExoPlayer was put in for it.
@@ -222,3 +224,98 @@ private fun PlayerRuntimeController.openLiveChannel(
         }
     }
 }
+
+
+/** RCTV (owner, 28 Dec 2026): the channel's live queued after the account's recording. */
+internal class QueuedLive(
+    val url: String,
+    val headers: Map<String, String>,
+    val mimeType: String?,
+    val name: String,
+    val logo: String?
+)
+
+/**
+ * RCTV (owner, 28 Dec 2026: "en 10 segundos antes... que la aplicación internamente abra el live... Y
+ * lo una ahí para que no se vea que cargue... Quiero que siga el rolo"): the account's recording of
+ * the show has ended and plays its last seconds; the channel's live goes right after it in this same
+ * ExoPlayer, already loading, so it plays on from the recording's end with no loading screen
+ * ([joinQueuedLive] when it does). False: it can't here (the channel plays in the other player, or
+ * nothing's playing in ExoPlayer): the switch at the end happens as before.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun PlayerRuntimeController.queueLiveAfterRecording(url: String, name: String, logo: String?): Boolean {
+    if (queuedLiveAfterRecording != null) return true
+    if (!liveRecordingPlayback || !liveCloudRecordingPlayback || liveEngineForcedForCloud || isUsingMpvEngine()) return false
+    val player = _exoPlayer ?: return false
+    if (url.isBlank() || player.isCurrentMediaItemDynamic) return false
+    // The channel's version that has stopped least on this TV (no reading ahead: it's already loading).
+    val request = PlayerMediaSourceFactory.normalizePlaybackRequest(
+        com.nuvio.tv.ui.screens.livetv.LiveVersionScores.pick(context, url),
+        emptyMap()
+    )
+    val mimeType = PlayerMediaSourceFactory.inferMimeType(url = request.url, filename = null, responseHeaders = emptyMap())
+    val source = try {
+        mediaSourceFactory.createMediaSource(
+            context = context,
+            url = request.url,
+            headers = request.headers,
+            filename = null,
+            responseHeaders = emptyMap(),
+            mimeTypeOverride = mimeType,
+            audioDelayUsProvider = audioDelayUs::get,
+            cacheKey = null
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Only the error's kind: a channel's address can carry the IPTV login.
+        Log.w(PlayerRuntimeController.TAG, "LIVE_QUEUE: not queued (${e.javaClass.simpleName})")
+        return false
+    }
+    queuedLiveAfterRecording = QueuedLive(request.url, request.headers, mimeType, name, logo)
+    player.addMediaSource(source)
+    Log.i(PlayerRuntimeController.TAG, "LIVE_QUEUE: the channel's live goes on after the recording")
+    return true
+}
+
+/** The queued live began playing from the recording's end: from here it's the channel's live. */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun PlayerRuntimeController.joinQueuedLive() {
+    val queued = queuedLiveAfterRecording ?: return
+    queuedLiveAfterRecording = null
+    val player = _exoPlayer ?: return
+    // The recording before it is let go (only the live is left in the player).
+    val index = player.currentMediaItemIndex
+    if (index > 0) player.removeMediaItems(0, index)
+    LiveHandover.reset()
+    liveRecordingPlayback = false
+    liveCloudRecordingPlayback = false
+    liveCloudRecordingId = null
+    currentStreamUrl = queued.url
+    currentHeaders = queued.headers
+    currentFilename = null
+    currentStreamResponseHeaders = emptyMap()
+    currentStreamMimeType = queued.mimeType
+    currentStreamCacheKey = null
+    lastSavedPosition = 0L
+    _uiState.update {
+        it.copy(
+            title = queued.name,
+            contentName = queued.name,
+            logo = queued.logo,
+            error = null,
+            playbackEnded = false,
+            liveRecordingEnded = false,
+            currentStreamUrl = queued.url,
+            liveChannelProblem = false,
+            liveJoinedFromRecording = it.liveJoinedFromRecording + 1
+        )
+    }
+    startLiveTvWatchdog(queued.url)
+    Log.i(PlayerRuntimeController.TAG, "LIVE_QUEUE: on live from the recording's end")
+}
+
+/** RCTV: the account's recording playing is still being recorded (its playlist still grows). */
+internal fun PlayerRuntimeController.recordingStillGrowing(): Boolean =
+    liveCloudRecordingPlayback && _exoPlayer?.isCurrentMediaItemDynamic == true

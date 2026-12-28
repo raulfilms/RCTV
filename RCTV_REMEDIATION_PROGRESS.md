@@ -1355,6 +1355,22 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### De la grabación al vivo sin que se vea cargar (28 dic 2026, Beta 19.7 y `redesign`)
+
+Dueño: viendo grabado un programa que se está grabando, al llegar al vivo "que llegue smoothly... que
+no cambie el canal... el nombre del programa arriba no se cambia a Fox News"; "Quiero que siga el
+rolo". Escogió lo que le recomendé (como YouTube TV):
+
+- Mientras el show se sigue grabando, llegar al final o darle Go Live se queda en la punta de la
+  grabación de la cuenta (`dvrGoLive`: `recordingStillGrowing()`): no carga, no brinca, no usa conexión
+  del IPTV y arriba sigue el nombre del show. Ahí sale LIVE (el final de la grabación cuenta como
+  ahora en `LiveDvrUi`).
+- Cuando el show se acaba (su grabación termina), 10 s antes del final el canal en vivo se pone en
+  cola detrás de la grabación en el mismo ExoPlayer (`queueLiveAfterRecording`) y sigue solo desde
+  ahí (`joinQueuedLive`, `onMediaItemTransition`), sin pantalla de carga. Si el canal juega en el otro
+  reproductor (mpv), el cambio al final es como antes.
+- Cómo cargan los canales desde la guía no cambió. Sin probar en la TV.
+
 ### Los shows de noticias con su foto de Schedules Direct (28 dic 2026, Beta 19.7 y `redesign`)
 
 Dueño: en el panel de la guía The Five y Outnumbered (Fox News) salían con la foto de TMDB de otro

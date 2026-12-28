@@ -1162,6 +1162,15 @@ internal fun PlayerRuntimeController.initializePlayer(
                 prepare()
 
                 addListener(object : Player.Listener {
+                    // RCTV (owner, 28 Dec 2026: "que siga el rolo"): the channel's live queued after the
+                    // account's recording began by itself at its end.
+                    override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                        if (isReleasingPlayer) return
+                        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && queuedLiveAfterRecording != null) {
+                            joinQueuedLive()
+                        }
+                    }
+
                     override fun onPositionDiscontinuity(
                         oldPosition: Player.PositionInfo,
                         newPosition: Player.PositionInfo,
