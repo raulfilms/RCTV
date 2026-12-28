@@ -2030,6 +2030,8 @@
     <string name="rctv_search_popular_documentaries">Documentales</string>
     <string name="rctv_search_popular_news">Noticias</string>
     <string name="rctv_search_popular_kids_family">Niños y familia</string>
+    <!-- RCTV redesign: the guide -->
+    <string name="rctv_guide_now_live">En vivo ahora</string>
     <string name="rctv_customize_subtitle_series">Dinos qué series te encantan: van a tu Biblioteca, listas para ver.</string>
     <string name="rctv_customize_continue">Continuar</string>
     <string name="rctv_customize_back">Atrás</string>

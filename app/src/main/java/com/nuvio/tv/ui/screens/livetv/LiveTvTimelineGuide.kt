@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.livetv
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +98,9 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import com.nuvio.tv.ui.components.tileFocusBorder
+import com.nuvio.tv.ui.theme.RctvBackground
+import com.nuvio.tv.ui.theme.RctvDesign
+import com.nuvio.tv.ui.theme.rctvGlow
 
 /*
  * Timeline guide (EPG grid): the times across the top with a red "Now" marker and line,
@@ -107,20 +111,23 @@ import com.nuvio.tv.ui.components.tileFocusBorder
 
 // 4 dp per minute: an hour is 240 dp, a half-hour show 120 dp.
 private val MinuteWidth = 4.dp
-private val RowHeight = 54.dp
-// RCTV (owner, as YouTube TV's guide): the grid is one piece, its programs and channels parted by a
-// thin line, not separate rounded boxes.
-private val RowSpacing = 2.dp
-private val ChannelColumnWidth = 96.dp
-private val ColumnGap = 2.dp
-private val BlockGap = 2.dp
-private val RulerHeight = 26.dp
-private val PreviewWidth = 220.dp
-private val BlockShape = RoundedCornerShape(AppleTvRadius.Poster)
-/** RCTV (owner): the grid's programs and logos: square, so the rows read as one strip. */
-private val GridShape = androidx.compose.ui.graphics.RectangleShape
-/** RCTV: how far a focused tile's white ring reaches past it (gap + line, see TileFocus.kt). */
-private val FocusRingRoom = 4.dp
+// RCTV redesign (owner's guide, 27 Dec 2026): his sizes (mockup px / 1.4): each program and logo its
+// own rounded glass tile, a little apart.
+private val RowHeight = 50.dp
+private val RowSpacing = 7.dp
+private val ChannelColumnWidth = 86.dp
+private val ColumnGap = 8.dp
+private val BlockGap = 6.dp
+private val RulerHeight = 30.dp
+private val PreviewWidth = 226.dp
+private val GuideSideMargin = 48.dp
+private val TileRadius = 8.dp
+private val BlockShape = RoundedCornerShape(TileRadius)
+private val GridShape = RoundedCornerShape(TileRadius)
+private val PanelShape = RoundedCornerShape(12.dp)
+/** RCTV redesign: how far a focused tile's royal glow reaches past it. */
+private val FocusRingRoom = 8.dp
+private val GlowSpread = 6.dp
 
 private const val SLOT_MS = 30L * 60_000L
 private const val MINUTE_MS = 60_000L
@@ -130,15 +137,18 @@ private const val FOCUS_SETTLE_MS = 800L
 // The app background (#17161B) with the contrast color (#2B2F37) on the programs and logos:
 // what's on now a step lighter, the focused one lighter still with a white edge.
 private val GuideBackground = AppleTvColors.Background
-private val BlockFill = AppleTvColors.Contrast
-private val BlockFillAiring = AppleTvColors.ContrastHigh
-private val BlockFocused = AppleTvColors.ContrastFocus
-private val LogoTileFill = AppleTvColors.Contrast
+// RCTV redesign (owner's guide): midnight glass tiles with a thin edge; the focused one royal.
+private val BlockFill = RctvDesign.Glass.copy(alpha = 0.86f)
+private val BlockFillAiring = RctvDesign.Glass.copy(alpha = 0.86f)
+private val BlockFocused = Color(0xFF1B3366)
+private val LogoTileFill = RctvDesign.Glass.copy(alpha = 0.86f)
+private val TileEdge = RctvDesign.GlassBorder
 // A focused logo grows a little (it fits in the gaps around it).
 private const val LogoFocusScale = 1.05f
 // Bright red for the "Now" line; a deeper red behind white badge text so it reads (5:1).
-private val NowLine = AppleTvColors.Destructive
+private val NowLine = Color(0xFFE5303A)
 private val BadgeRed = Color(0xFFD42A20)
+private val GuideText = Color.White
 
 private const val SECTION_LISTS = "lists"
 private const val SECTION_CATEGORIES = "categories"
@@ -510,21 +520,26 @@ internal fun LiveTvTimelineGuide(
         if (uiState.isEpgLoading && !uiState.hasEpg) R.string.livetv_guide_loading_info else R.string.livetv_guide_no_info
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                if (translucent) {
-                    Modifier.background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(GuideBackground.copy(alpha = 0.55f), GuideBackground.copy(alpha = 0.88f))
-                        )
+    // RCTV redesign (owner): the app's background; with a channel playing behind, that channel
+    // still shows through (owner's choice).
+    Box(modifier = modifier.fillMaxSize()) {
+    if (translucent) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(GuideBackground.copy(alpha = 0.55f), GuideBackground.copy(alpha = 0.88f))
                     )
-                } else {
-                    Modifier.background(GuideBackground)
-                }
-            )
-            .padding(start = AppleTvSpacing.SafeX, end = AppleTvSpacing.SafeX, top = topInset)
+                )
+        )
+    } else {
+        RctvBackground()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = GuideSideMargin, end = GuideSideMargin, top = topInset)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             GuideHeader(
@@ -536,7 +551,7 @@ internal fun LiveTvTimelineGuide(
                 onAddIptv = onAddIptv,
                 onSet24x7Type = onSet24x7Type
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(modifier = Modifier.fillMaxSize()) {
                 // Ruler + grid.
@@ -550,7 +565,7 @@ internal fun LiveTvTimelineGuide(
                             timeFormat = timeFormat,
                             onTimelineWidth = { timelineWidthPx = it }
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         if (channels.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -650,7 +665,7 @@ internal fun LiveTvTimelineGuide(
                         Box(
                             modifier = Modifier
                                 .offset(x = lineX - 1.dp)
-                                .padding(top = RulerHeight)
+                                .padding(top = RulerHeight - 4.dp)
                                 .width(2.dp)
                                 .fillMaxHeight()
                                 .background(NowLine)
@@ -658,7 +673,7 @@ internal fun LiveTvTimelineGuide(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(19.dp))
 
                 GuidePreviewPanel(
                     // Read in the panel only: a focus move redraws the panel, not the guide.
@@ -676,6 +691,7 @@ internal fun LiveTvTimelineGuide(
                 )
             }
         }
+    }
     }
 }
 
@@ -776,17 +792,21 @@ private fun GuideHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(40.dp),
+            .height(44.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // RCTV redesign (owner's guide): "Live TV" in the title font, then his glass pill.
         Text(
             text = stringResource(R.string.livetv_guide_header),
-            style = AppleTvType.Title3,
-            color = AppleTvColors.Label,
+            fontFamily = RctvDesign.TitleFont,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+            fontSize = 23.sp,
+            color = GuideText,
             maxLines = 1
         )
-        Spacer(modifier = Modifier.width(18.dp))
+        Spacer(modifier = Modifier.width(17.dp))
         AppleFilterMenuButton(
+            rctvStyle = true,
             label = stringResource(uiState.guideBrowse.labelRes),
             sections = browseSections,
             hasActiveFilter = false,
@@ -805,6 +825,7 @@ private fun GuideHeader(
         if (!uiState.curatedGuide || uiState.guideBrowse == GuideBrowse.INTERNATIONAL) {
             Spacer(modifier = Modifier.width(10.dp))
             AppleFilterMenuButton(
+                rctvStyle = true,
                 label = uiState.guideCountry?.let { LiveTvCountry.displayName(it) } ?: countryTitle,
                 sections = listOf(countrySection),
                 hasActiveFilter = false,
@@ -818,6 +839,7 @@ private fun GuideHeader(
         if (typeSection != null) {
             Spacer(modifier = Modifier.width(10.dp))
             AppleFilterMenuButton(
+                rctvStyle = true,
                 label = uiState.guide24x7Type ?: typeTitle,
                 sections = listOf(typeSection),
                 hasActiveFilter = false,
@@ -900,8 +922,10 @@ private fun TimeRuler(
     ) {
         Text(
             text = dateText,
-            style = AppleTvType.Caption1,
-            color = AppleTvColors.LabelSecondary,
+            fontFamily = RctvDesign.BodyFont,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            fontSize = 12.sp,
+            color = GuideText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(ChannelColumnWidth)
@@ -923,8 +947,9 @@ private fun TimeRuler(
                 if (slot >= viewStartMs && clearOfNow) {
                     Text(
                         text = timeFormat.format(Date(slot)),
-                        style = AppleTvType.Caption1,
-                        color = AppleTvColors.LabelSecondary,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontSize = 12.sp,
+                        color = RctvDesign.TextSoft,
                         maxLines = 1,
                         modifier = Modifier.offset(x = x + 4.dp)
                     )
@@ -934,8 +959,10 @@ private fun TimeRuler(
             if (nowVisible) {
                 val nowXPx = with(density) { nowX.roundToPx() }
                 Text(
-                    text = nowLabel,
-                    style = AppleTvType.Caption2,
+                    text = nowLabel.uppercase(Locale.getDefault()),
+                    fontFamily = RctvDesign.BodyFont,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = 10.5.sp,
                     color = Color.White,
                     maxLines = 1,
                     modifier = Modifier
@@ -947,9 +974,9 @@ private fun TimeRuler(
                                 placeable.place(x, (constraints.maxHeight - placeable.height) / 2)
                             }
                         }
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(BadgeRed)
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(NowLine)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
         }
@@ -1088,8 +1115,9 @@ private fun GuideBlock(
         // episode or series); anything else adds the channel to (or takes it out of) Custom.
         onLongClick = onLongClick,
         modifier = modifier
-            // RCTV (owner): the focused one draws above its neighbors (ring whole).
+            // RCTV (owner): the focused one draws above its neighbors (glow whole).
             .zIndex(if (focused) 1f else 0f)
+            .rctvGlow(focused, TileRadius, spread = GlowSpread)
             .focusRequester(focusRequester)
             .onFocusChanged {
                 focused = it.isFocused
@@ -1098,20 +1126,21 @@ private fun GuideBlock(
         shape = ClickableSurfaceDefaults.shape(GridShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (isAiring) BlockFillAiring else BlockFill,
-            contentColor = AppleTvColors.Label,
+            contentColor = GuideText,
             focusedContainerColor = BlockFocused,
-            focusedContentColor = AppleTvColors.Label
+            focusedContentColor = GuideText
         ),
+        // RCTV redesign (owner's guide): a thin glass edge; royal when focused.
         border = ClickableSurfaceDefaults.border(
-            // RCTV: the white outline every tile has while focused (see TileFocus.kt).
-            focusedBorder = tileFocusBorder(GridShape)
+            border = Border(BorderStroke(1.dp, TileEdge), shape = GridShape),
+            focusedBorder = Border(BorderStroke(2.dp, RctvDesign.Royal), shape = GridShape)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 7.dp),
+                .padding(horizontal = if (compact) 6.dp else 11.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1119,15 +1148,17 @@ private fun GuideBlock(
                     androidx.tv.material3.Icon(
                         imageVector = Icons.Filled.History,
                         contentDescription = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.player_live_catch_up),
-                        tint = AppleTvColors.Label,
+                        tint = GuideText,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                 }
                 Text(
                     text = title,
-                    style = AppleTvType.Body,
-                    color = AppleTvColors.Label,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    fontSize = 13.5.sp,
+                    color = GuideText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1150,13 +1181,15 @@ private fun GuideBlock(
 private fun LiveBadge(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(Locale.getDefault()),
-        style = AppleTvType.Caption2,
+        fontFamily = RctvDesign.BodyFont,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        fontSize = 10.sp,
         color = Color.White,
         maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(BadgeRed)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
     )
 }
 
@@ -1184,6 +1217,7 @@ private fun ChannelLogoTile(
             // RCTV (owner): a focused logo (a little bigger, with its ring) draws above the
             // programs beside it, whole.
             .zIndex(if (focused) 1f else 0f)
+            .rctvGlow(focused, TileRadius, spread = GlowSpread)
             .focusRequester(focusRequester)
             .onFocusChanged {
                 focused = it.isFocused
@@ -1192,13 +1226,14 @@ private fun ChannelLogoTile(
         shape = ClickableSurfaceDefaults.shape(GridShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = LogoTileFill,
-            contentColor = AppleTvColors.Label,
+            contentColor = GuideText,
             focusedContainerColor = BlockFocused,
-            focusedContentColor = AppleTvColors.Label
+            focusedContentColor = GuideText
         ),
+        // RCTV redesign (owner's guide): the same glass edge as the programs; royal when focused.
         border = ClickableSurfaceDefaults.border(
-            // RCTV: the white outline every tile has while focused (see TileFocus.kt).
-            focusedBorder = tileFocusBorder(GridShape)
+            border = Border(BorderStroke(1.dp, TileEdge), shape = GridShape),
+            focusedBorder = Border(BorderStroke(2.dp, RctvDesign.Royal), shape = GridShape)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = LogoFocusScale)
     ) {
@@ -1405,13 +1440,21 @@ private fun GuidePreviewPanel(
 ) {
     val channel = channelState.value
     val program = programState.value
-    Column(modifier = modifier.padding(top = RulerHeight + 6.dp)) {
+    val nowLiveLabel = stringResource(R.string.rctv_guide_now_live)
+    // RCTV redesign (owner's guide): one glass card: the picture on top, then what's on.
+    Column(modifier = modifier.padding(top = RulerHeight + 8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(PanelShape)
+                .background(RctvDesign.Glass.copy(alpha = 0.92f))
+                .border(1.dp, TileEdge, PanelShape)
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(BlockShape)
-                .background(AppleTvColors.Surface1),
+                .background(RctvDesign.Midnight),
             contentAlignment = Alignment.Center
         ) {
             // The program's TMDB artwork: null while it's being looked up.
@@ -1453,88 +1496,103 @@ private fun GuidePreviewPanel(
                 else -> channelLogo()
             }
             if (program != null && program.isAiringAt(nowMs)) {
+                // RCTV redesign (owner's guide): "NOW LIVE" on what's on now.
                 LiveBadge(
-                    text = if (program.isLive) liveLabel else nowLabel,
+                    text = nowLiveLabel,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp)
+                        .padding(10.dp)
                 )
             }
         }
 
+        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
         if (program != null) {
-            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = cleanProgramTitle(program.title),
-                style = AppleTvType.Headline,
-                color = AppleTvColors.Label,
+                fontFamily = RctvDesign.TitleFont,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                color = GuideText,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
-                text = listOfNotNull(timeRange(program), program.category).joinToString(" · "),
-                style = AppleTvType.Caption1,
-                color = AppleTvColors.LabelSecondary,
+                text = listOfNotNull(timeRange(program), program.category).joinToString(" \u2022 "),
+                fontFamily = RctvDesign.BodyFont,
+                fontSize = 12.sp,
+                color = RctvDesign.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (program.isAiringAt(nowMs)) {
-                Spacer(modifier = Modifier.height(6.dp))
+                // Owner: the bar of how far the program is stays.
+                Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(AppleTvColors.LabelTertiary)
+                        .background(TileEdge)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(program.progressAt(nowMs))
                             .fillMaxHeight()
-                            .background(AppleTvColors.Accent)
+                            .background(RctvDesign.Royal)
                     )
                 }
             }
             program.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = subtitle,
-                    style = AppleTvType.Caption1,
-                    color = AppleTvColors.Label,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    fontSize = 12.5.sp,
+                    color = GuideText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             program.description?.takeIf { it.isNotBlank() }?.let { description ->
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = description,
-                    style = AppleTvType.Caption1,
-                    color = AppleTvColors.LabelSecondary,
-                    maxLines = 8,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = RctvDesign.TextSoft,
+                    maxLines = 6,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             channel?.let {
-                Spacer(modifier = Modifier.height(8.dp))
+                // Owner: only the channel's name (the provider's numbers aren't the channels' own).
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = it.name,
-                    style = AppleTvType.Caption2,
-                    color = AppleTvColors.LabelSecondary,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontSize = 11.5.sp,
+                    color = RctvDesign.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         } else if (channel != null) {
-            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = channel.name,
-                style = AppleTvType.Headline,
-                color = AppleTvColors.Label,
+                fontFamily = RctvDesign.TitleFont,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 17.sp,
+                color = GuideText,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        }
         }
     }
 }

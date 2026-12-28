@@ -606,13 +606,9 @@ fun SearchScreen(
             .background(NuvioTheme.colors.Background),
         contentAlignment = Alignment.TopCenter
     ) {
-        // RCTV redesign (owner's Search page): the app's background and the RCTV logo top right.
+        // RCTV redesign (owner's Search page): the app's background (owner, 27 Dec 2026: no RCTV logo
+        // on the pages).
         com.nuvio.tv.ui.theme.RctvBackground()
-        com.nuvio.tv.ui.theme.RctvCornerLogo(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 46.dp, end = SEARCH_PAGE_START)
-        )
         val listState = rememberLazyListState()
 
         // Step back within Search before falling through to the root handler.
@@ -736,8 +732,8 @@ fun SearchScreen(
                 .dpadRepeatThrottle(),
             state = listState,
             contentPadding = PaddingValues(
-                // RCTV redesign: under the RCTV logo; room at the bottom for the hint bar.
-                top = 90.dp,
+                // RCTV redesign: room at the top (no logo above now) and at the bottom for the hint bar.
+                top = 48.dp,
                 bottom = if (uiState.query.isBlank()) 64.dp else NuvioTheme.spacing.lg
             ),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)

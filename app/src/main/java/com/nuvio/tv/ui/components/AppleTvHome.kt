@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.tv.ui.theme.rctvGlow
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -657,6 +658,37 @@ fun AppleGlassButton(
     }
 }
 
+/** RCTV redesign (owner's guide pill): midnight glass with a thin edge; royal with a glow when focused. */
+@Composable
+private fun RctvGlassPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (contentColor: Color) -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .rctvGlow(focused, 17.dp, spread = 6.dp),
+        shape = CardDefaults.shape(shape = shape),
+        colors = CardDefaults.colors(
+            containerColor = com.nuvio.tv.ui.theme.RctvDesign.Glass.copy(alpha = 0.86f),
+            focusedContainerColor = com.nuvio.tv.ui.theme.RctvDesign.Royal
+        ),
+        border = CardDefaults.border(
+            border = Border(androidx.compose.foundation.BorderStroke(1.dp, com.nuvio.tv.ui.theme.RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(androidx.compose.foundation.BorderStroke(1.5.dp, com.nuvio.tv.ui.theme.RctvDesign.RoyalLight), shape = shape)
+        ),
+        scale = CardDefaults.scale(focusedScale = 1f)
+    ) {
+        Box(modifier = Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+            content(Color.White)
+        }
+    }
+}
+
 @Composable
 internal fun AppleGlassIconButton(
     icon: ImageVector,
@@ -927,10 +959,23 @@ fun AppleFilterMenuButton(
     /** Called each time the menu opens (e.g. to look up its counts). */
     onExpand: () -> Unit = {},
     /** Puts focus on the pill from elsewhere (e.g. Right at the end of a See All grid's row). */
-    buttonFocusRequester: FocusRequester? = null
+    buttonFocusRequester: FocusRequester? = null,
+    /** RCTV redesign: the owner's glass pill (royal when focused) instead of the white one. */
+    rctvStyle: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
     val firstRowRequester = remember { FocusRequester() }
+    val pill: @Composable (Modifier, @Composable (Color) -> Unit) -> Unit = { pillModifier, pillContent ->
+        val toggle = {
+            expanded = !expanded
+            if (expanded) onExpand()
+        }
+        if (rctvStyle) {
+            RctvGlassPill(onClick = toggle, modifier = pillModifier, content = pillContent)
+        } else {
+            AppleGlassButton(onClick = toggle, shape = HeroPillShape, minWidth = 140.dp, modifier = pillModifier, content = pillContent)
+        }
+    }
 
     // Opening the menu puts focus on its first row.
     LaunchedEffect(expanded) {
@@ -942,15 +987,9 @@ fun AppleFilterMenuButton(
     }
 
     Box(modifier = modifier) {
-        AppleGlassButton(
-            onClick = {
-                expanded = !expanded
-                if (expanded) onExpand()
-            },
-            shape = HeroPillShape,
-            minWidth = 140.dp,
-            modifier = Modifier
-                .height(40.dp)
+        pill(
+            Modifier
+                .height(if (rctvStyle) 34.dp else 40.dp)
                 .then(if (buttonFocusRequester != null) Modifier.focusRequester(buttonFocusRequester) else Modifier)
         ) { color ->
             Row(
@@ -969,7 +1008,15 @@ fun AppleFilterMenuButton(
                 Text(
                     text = label,
                     color = color,
-                    style = AppleTvType.Callout,
+                    style = if (rctvStyle) {
+                        androidx.compose.ui.text.TextStyle(
+                            fontFamily = com.nuvio.tv.ui.theme.RctvDesign.BodyFont,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        AppleTvType.Callout
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 260.dp)

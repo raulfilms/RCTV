@@ -72,7 +72,6 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.SportsTeam
 import com.nuvio.tv.domain.model.SportsTeamKey
 import com.nuvio.tv.ui.theme.RctvBackground
-import com.nuvio.tv.ui.theme.RctvCornerLogo
 import com.nuvio.tv.ui.theme.RctvDesign
 import com.nuvio.tv.ui.theme.RctvPrimaryButton
 import com.nuvio.tv.ui.theme.RctvStepDots
@@ -117,11 +116,7 @@ fun RctvCustomizeScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         RctvBackground()
-        RctvCornerLogo(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 50.dp, end = 60.dp)
-        )
+        // RCTV redesign (owner, 27 Dec 2026): no RCTV logo on the pages.
         if (welcome) {
             WelcomePage(onChoose = { welcome = false })
         } else {

@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.RctvBackground
-import com.nuvio.tv.ui.theme.RctvCornerLogo
 import com.nuvio.tv.ui.theme.RctvDesign
 
 /** His warning circle's amber. */
@@ -56,11 +55,7 @@ internal fun LiveChannelProblemScreen(modifier: Modifier = Modifier) {
             .focusable()
     ) {
         RctvBackground()
-        RctvCornerLogo(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 50.dp, end = 60.dp)
-        )
+        // RCTV redesign (owner, 27 Dec 2026): no RCTV logo on the pages.
         Column(
             modifier = Modifier
                 .align(Alignment.Center)

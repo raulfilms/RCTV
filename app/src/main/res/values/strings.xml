@@ -4737,6 +4737,8 @@
     <string name="rctv_search_popular_documentaries">Documentaries</string>
     <string name="rctv_search_popular_news">News</string>
     <string name="rctv_search_popular_kids_family">Kids &amp; Family</string>
+    <!-- RCTV redesign: the guide -->
+    <string name="rctv_guide_now_live">Now Live</string>
     <string name="rctv_customize_subtitle_series">Tell us which shows you love: they go to your Library, ready to watch.</string>
     <string name="rctv_customize_continue">Continue</string>
     <string name="rctv_customize_back">Back</string>

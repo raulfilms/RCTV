@@ -1355,6 +1355,22 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: la guía de Live TV y sin logo de RCTV en las páginas (27 dic 2026, rama `redesign`)
+
+- Como su foto: el fondo de la app (con un canal sonando detrás, ese canal se sigue viendo, como
+  escogió), "Live TV" en la letra de títulos y la pastilla de vidrio "Live Now ⌄" (el mismo menú de
+  siempre; royal al estar encima). La de país (International) y la de 24/7 igual.
+- La fila de horas: "Today, Dec 20", las medias horas y la pastilla roja NOW con su línea roja.
+- Cada logo y cada programa en su propia tarjeta de vidrio redondeada, un poco separadas; la que
+  tiene el foco con borde royal y brillo. Las marcas de catch-up, DVR y LIVE siguen igual.
+- El panel de la derecha es una tarjeta: la foto con "NOW LIVE" (lo que está dando ahora), el título,
+  hora • género, la barrita de cuánto va (la quiso dejar), el episodio, la descripción y solo el
+  nombre del canal (los números del proveedor no son los del canal).
+- Dueño: "Sin logo y Todas las otras páginas también sin logo": se quitó el logo de RCTV de la
+  pantalla del código, Welcome/personalizar, Search y "There's a problem with this channel". En
+  Search la lista sube (ya no deja espacio para el logo).
+- Nada de cómo cargan los canales cambió. Sin probar en la TV.
+
 ### Key plays que caían en otra jugada (27 dic 2026, Beta 19.7, `redesign` y grabador 1.12.2)
 
 Dueño: "Tienes que arreglar los keyplays por qué sale una jugada y no es la que es". Revisado con el

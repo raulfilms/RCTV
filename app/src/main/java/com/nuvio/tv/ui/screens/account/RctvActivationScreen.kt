@@ -63,7 +63,6 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.rctvcontrol.RctvActivation
 import com.nuvio.tv.core.rctvcontrol.RctvCodes
 import com.nuvio.tv.ui.theme.RctvBackground
-import com.nuvio.tv.ui.theme.RctvCornerLogo
 import com.nuvio.tv.ui.theme.RctvDesign
 import com.nuvio.tv.ui.theme.RctvPrimaryButton
 import com.nuvio.tv.ui.theme.RctvStepDots
@@ -116,11 +115,7 @@ fun RctvActivationScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         RctvBackground()
-        RctvCornerLogo(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 50.dp, end = 60.dp)
-        )
+        // RCTV redesign (owner, 27 Dec 2026): no RCTV logo on the pages.
 
         Column(
             modifier = Modifier
