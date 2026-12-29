@@ -1561,7 +1561,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                             (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
                                 error.errorCode in 2000..2999 ||
                                 error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) &&
-                            (switchToNextGameChannel("error ${error.errorCodeName}") || tryChannelFromNewList())
+                            (switchToNextGameChannel("error ${error.errorCodeName}") || tryChannelFromNewList() ||
+                                // RCTV (owner, 29 Dec 2026): the Main failed: the same channel on the Backup IPTV.
+                                tryBackupIptv())
                         ) {
                             return
                         }

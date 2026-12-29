@@ -703,6 +703,10 @@ class PlayerRuntimeController(
     // RCTV (owner): the channel whose provider's list was last read again (every version failed), and when.
     internal var liveListReadFor: String? = null
     internal var liveListReadAtMs: Long = 0L
+    /** RCTV (owner, 29 Dec 2026): playing the Backup IPTV (the channel failed on the Main). */
+    internal var liveOnBackup: Boolean = false
+    /** RCTV: the channel the Backup was already tried for (once per channel). */
+    internal var liveBackupTriedFor: String? = null
     // RCTV (owner): the game the channel was opened for (every channel showing it), the ones that
     // failed, its visible stops lately, a turn to its next channel under way, and whether the one
     // it turned to was noted as working.
@@ -864,6 +868,8 @@ class PlayerRuntimeController(
     fun onCleared() {
         // The last of it is kept (before the player goes) for a report made right after.
         com.nuvio.tv.core.bugreport.BugReportProbes.keepLast(BUG_REPORT_PROBE, this)
+        // RCTV (the Backup IPTV): nothing of this player's Backup is kept once it's gone.
+        leaveLiveBackup()
         previewSeekCommitJob?.cancel()
         seekPreviewFrames.close()
         releasePlayer()

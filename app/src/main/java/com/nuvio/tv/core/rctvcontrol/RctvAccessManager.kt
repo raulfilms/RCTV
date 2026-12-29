@@ -444,6 +444,18 @@ class RctvAccessManager @Inject constructor(
         return start
     }
 
+    /**
+     * RCTV (owner, 29 Dec 2026): a channel that failed on the Main goes on in the Backup of profile
+     * [slot]; the website ends this TV's Main there (never two) and counts the TVs on that Backup user.
+     */
+    suspend fun startBackupPlayback(slot: Int, title: String): RctvPlaybackStart {
+        val body = JSONObject().put("action", "start").put("kind", "iptv_backup").put("slot", slot).put("title", title.take(200))
+        val (status, text) = post("playback", body) ?: return RctvPlaybackStart.Unchecked
+        val start = RctvControlParser.playbackStart(status, text)
+        if (start is RctvPlaybackStart.Allowed) openSessions.add(start.sessionId)
+        return start
+    }
+
     /** Puts [com.nuvio.tv.ui.screens.livetv.LiveVersionShare]'s part in [body]; true when there was one. */
     private fun withVersions(body: JSONObject): Boolean {
         val versions = runCatching { com.nuvio.tv.ui.screens.livetv.LiveVersionShare.outgoing() }.getOrNull() ?: return false

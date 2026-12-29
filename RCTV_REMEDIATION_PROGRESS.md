@@ -1355,6 +1355,30 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Backup IPTV: si un canal falla en el Main, sigue en el Backup (29 dic 2026, `dev` y `redesign`; sin probar en TV)
+
+Dueño: "Tengo el main… y tengo un backup… en cada perfil… main… y abajo backup IPTV… va a ser el mismo
+servidor… para todas las cuentas, pero van a cambiar las conexiones por cada perfil". Sus respuestas:
+solo si falla el Main; el Main sigue por cuenta; el grabador con sus propias conexiones del Backup;
+las TVs a la vez de cada usuario del Backup se ponen en el website.
+
+- Website (rctv-control, `supabase-iptv-backup.sql` + función `iptv-backup`): el servidor del Backup
+  una vez en Configuración; en la pestaña IPTV de la cuenta, debajo del Main, el Backup de cada perfil
+  (usuario, contraseña, TVs a la vez); en Cloud DVR, el Backup del grabador (usuario, conexiones).
+  Todo en el Vault. `device-config` manda `iptv_backup` (solo con Full); `playback` acepta
+  `kind:'iptv_backup'` con el `slot` del perfil: el servidor termina el Main de ese TV (nunca dos) y
+  cuenta las TVs de ese usuario (`TOO_MANY_BACKUP`).
+- App: `RctvServices.iptvBackup` (guardado sellado con lo demás). `tryBackupIptv` entra solo después de
+  todo lo del Main (sus versiones, el juego en otro canal, la lista leída otra vez), justo donde antes
+  salía "este canal no está funcionando". Busca el mismo canal en la lista del Backup por su nombre
+  (`LiveBackupMatch`: sin la etiqueta del país ni la calidad; el de USA y la mejor imagen primero) y lo
+  abre con `reconnectLiveTv` (el Main ya está cerrado). Una vez por canal; otro canal vuelve al Main.
+  Sin ese canal en el Backup, o sin cupo, sale el aviso como antes. El guard del player sigue la sesión
+  del Backup mientras dura (`LiveIptvBackup`).
+- La lista del Backup se lee una vez (solo se guardan los canales de la Guía) y sirve 3 horas.
+- Sin resolver: no se ha visto la lista del proveedor del Backup (no tengo su acceso): si nombra los
+  canales muy distinto, no los va a encontrar (Sentry: "the Main failed: not on the Backup").
+
 ### Los plugins del website, solo cuando los servidores no encuentran nada (29 dic 2026, `dev` y `redesign`; sin probar en TV)
 
 Dueño, con la Beta 19.8 en su Mi Box: "puse Carnival Eats y… no había ningún stream, no había ningún

@@ -203,6 +203,8 @@ fun NowPlayingBannerHost(
     RctvPlaybackGuard(
         kind = current.guardKind,
         title = current.guardTitle,
+        // RCTV (owner, 29 Dec 2026): the player's channel on the Backup IPTV counts as the Backup's.
+        followsLiveBackup = true,
         onStop = { messageRes ->
             PlaybackSession.stopMinimized()
             com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, messageRes, Toast.LENGTH_LONG).show()

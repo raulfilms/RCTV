@@ -134,6 +134,27 @@ class RctvAccessTest {
     }
 
     @Test
+    fun `the Backup IPTV reaches the TV by profile, never shown (owner, 29 Dec 2026)`() {
+        val services = RctvControlParser.deviceConfig(
+            """{"plan":"full","services":{},"iptv_backup":{"server":"http://backup.example.com:8080/",
+               "profiles":[{"slot":1,"username":"user1","password":"pass1","max_tvs":1},
+               {"slot":2,"username":"bad user","password":"p"},{"slot":9,"username":"u","password":"p"},
+               {"slot":3,"username":"user3","password":"pass3"}]}}"""
+        )!!.services
+        val backup = services.iptvBackup!!
+        assertEquals("http://backup.example.com:8080", backup.server)
+        // Slots 1 to 8 only, no spaces in a login.
+        assertEquals(setOf(1, 3), backup.logins.keys)
+        assertEquals("user3", backup.logins[3]!!.username)
+        // Never in a log.
+        assertTrue("pass1" !in services.toString() && "user1" !in services.toString() && "backup.example" !in services.toString())
+        // No server, or no profile with one: nothing.
+        assertNull(RctvControlParser.deviceConfig("""{"plan":"full","iptv_backup":{"profiles":[{"slot":1,"username":"u","password":"p"}]}}""")!!.services.iptvBackup)
+        assertNull(RctvControlParser.deviceConfig("""{"plan":"full","iptv_backup":{"server":"http://x.example","profiles":[]}}""")!!.services.iptvBackup)
+        assertNull(RctvControlParser.deviceConfig("""{"plan":"full","iptv_backup":null}""")!!.services.iptvBackup)
+    }
+
+    @Test
     fun `the account's addon list keeps the website's order`() {
         val services = RctvControlParser.deviceConfig(
             """{"plan":"light","services":{"addon_latam":"https://latam.example/manifest.json",

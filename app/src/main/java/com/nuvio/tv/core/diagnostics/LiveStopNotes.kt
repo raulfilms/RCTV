@@ -28,6 +28,10 @@ object LiveStopNotes {
     const val GAME_OTHER_CHANNEL = "game moved to another channel"
     /** RCTV (owner: "¿cómo tú no puedes saber antes?"): read before it played, another version (or channel) opened. */
     const val CHECKED_OTHER = "checked before playing: another version"
+    /** RCTV (owner, 29 Dec 2026): every way on the Main failed: the channel opened on the Backup IPTV. */
+    const val BACKUP = "the Main failed: played on the Backup"
+    /** RCTV: every way on the Main failed and the Backup didn't have the channel (or couldn't be read). */
+    const val BACKUP_NOT_FOUND = "the Main failed: not on the Backup"
 
     private const val MAX_PER_HOUR = 30
     private const val PER_CHANNEL_SPACING_MS = 60_000L
