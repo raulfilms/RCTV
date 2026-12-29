@@ -113,6 +113,27 @@ class RctvAccessTest {
     }
 
     @Test
+    fun `the website's plugins reach the TV, and an older website leaves the TV's own (owner, 29 Dec 2026)`() {
+        val services = RctvControlParser.deviceConfig(
+            """{"plan":"full","services":{"plugins":[
+               {"url":"https://raw.example.com/All-in-One","kind":"js","enabled":["uhd","vidsrc"]},
+               {"url":"http://plain.example/repo.json","kind":"dex","enabled":["A"]},
+               {"url":"https://cs.example/repo.json","kind":"dex","enabled":[]}]}}"""
+        )!!.services
+        // HTTPS only; each with only the plugins turned on.
+        assertEquals(2, services.plugins!!.size)
+        assertEquals(setOf("uhd", "vidsrc"), services.plugins!![0].enabled)
+        assertEquals(false, services.plugins!![0].dex)
+        assertEquals(true, services.plugins!![1].dex)
+        assertTrue(services.plugins!![1].enabled.isEmpty())
+        // An account with none: the TV keeps none.
+        val none = RctvControlParser.deviceConfig("""{"plan":"full","services":{"plugins":[]}}""")!!.services
+        assertEquals(0, none.plugins!!.size)
+        // A website that doesn't set plugins yet: the TV keeps its own.
+        assertNull(RctvControlParser.deviceConfig("""{"plan":"full","services":{}}""")!!.services.plugins)
+    }
+
+    @Test
     fun `the account's addon list keeps the website's order`() {
         val services = RctvControlParser.deviceConfig(
             """{"plan":"light","services":{"addon_latam":"https://latam.example/manifest.json",

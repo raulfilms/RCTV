@@ -43,8 +43,7 @@ class AddonRolesServer(
                 json(replyJson(save(body.optString("role"), body.optString("url").trim().take(MAX_INPUT))))
             }
             session.method == Method.POST && session.uri == "/api/clear" -> json(replyJson(clear(bodyOf(session).optString("role"))))
-            session.method == Method.POST && session.uri == "/api/plugin" ->
-                json(replyJson(addPlugin(bodyOf(session).optString("url").trim().take(MAX_INPUT))))
+            // RCTV (owner, 29 Dec 2026): plugins are set only on the website (no /api/plugin).
             else -> newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
         }
     } catch (e: Exception) {

@@ -465,6 +465,10 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var rctvManagedAddons: com.nuvio.tv.core.rctvcontrol.RctvManagedAddons
 
+    /** RCTV Control (owner, 29 Dec 2026): the account's plugins, only from the website. */
+    @Inject
+    lateinit var rctvManagedPlugins: com.nuvio.tv.core.rctvcontrol.RctvManagedPlugins
+
     /** RCTV Control: each profile's library, watched titles and progress in its account (not Nuvio's cloud). */
     @Inject
     lateinit var rctvWatchSync: com.nuvio.tv.core.rctvcontrol.RctvWatchSync
@@ -590,6 +594,7 @@ open class MainActivity : ComponentActivity() {
                 // The account's profiles and addons follow the website.
                 launch { rctvProfileSync.run() }
                 launch { rctvManagedAddons.run() }
+                launch { rctvManagedPlugins.run() }
                 // The library, watched titles and progress follow the account on every TV.
                 launch { rctvWatchSync.run() }
                 // And the profile's favorites: sports, leagues, teams, games, channels, IMDb link.

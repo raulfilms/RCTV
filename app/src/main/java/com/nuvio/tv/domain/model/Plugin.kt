@@ -19,6 +19,18 @@ data class RemotePluginInfo(
 )
 
 /**
+ * RCTV (owner, 29 Dec 2026): one of the account's plugin repositories, set on the website: its link,
+ * whether it's a list of DEX extensions (CloudStream-style) or a Nuvio manifest, and the ids of the
+ * plugins turned on in it (a scraper's manifest id; an extension's internalName). The TV keeps only
+ * the website's repositories, and only these plugins on.
+ */
+data class AccountPluginRepo(
+    val url: String,
+    val dex: Boolean,
+    val enabled: Set<String>
+)
+
+/**
  * Represents a plugin repository containing scrapers
  */
 data class PluginRepository(

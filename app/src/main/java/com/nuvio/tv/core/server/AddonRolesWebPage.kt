@@ -26,8 +26,7 @@ internal object AddonRolesWebPage {
 
         val title = text(R.string.web_addon_roles_title, "Set up your servers")
         val intro = text(R.string.web_addon_roles_intro, "Paste each addon's link (it ends in manifest.json) next to its server and tap Save. The TV installs it and knows which one it is.")
-        val plugins = text(R.string.web_addon_roles_plugins, "Plugins")
-        val pluginHint = text(R.string.web_addon_roles_plugin_hint, "Plugin repository link (All-in-One-Nuvio)")
+        // RCTV (owner, 29 Dec 2026): plugins are set only on the website now (none here).
         val add = text(R.string.web_addon_roles_add, "Add")
         val privacy = text(R.string.web_addon_roles_privacy, "The links stay on your TV. This page only shows each server's addon name and site.")
 
@@ -70,14 +69,6 @@ button:disabled{opacity:.45}
 <h1>${esc(title)}</h1>
 <p class="intro">${esc(intro)}</p>
 <div id="slots"></div>
-<h2>${esc(plugins)}</h2>
-<div class="slot" id="plugin">
-<div class="t">${esc(plugins)}</div>
-<div class="d" id="pluginList"></div>
-<input id="pluginUrl" placeholder="${esc(pluginHint)}" autocapitalize="off" autocomplete="off" spellcheck="false">
-<div class="row"><button class="main" id="pluginAdd">${esc(add)}</button></div>
-<div class="msg" id="pluginMsg"></div>
-</div>
 <p class="note">${esc(privacy)}</p>
 </div>
 <script>
@@ -125,7 +116,6 @@ function render(s){
     ${'$'}('state-' + slot.key).textContent = on ? (slot.name + (slot.host ? ' · ' + slot.host : '')) : T.notSet;
     ${'$'}('remove-' + slot.key).style.display = on ? '' : 'none';
   });
-  ${'$'}('pluginList').textContent = (s.plugins && s.plugins.length) ? s.plugins.join(' · ') : T.notSet;
 }
 function msg(id, text, kind){ const m = ${'$'}(id); m.textContent = text || ''; m.className = 'msg ' + (kind || ''); }
 async function refresh(){ if(busy) return; try { render(await call('/api/status')); } catch(e) {} }
@@ -143,12 +133,6 @@ async function saveSlot(key){
   if(reply && reply.ok) input.value = '';
 }
 function clearSlot(key){ act('msg-' + key, '/api/clear', { role: key }); }
-${'$'}('pluginAdd').onclick = async () => {
-  const input = ${'$'}('pluginUrl'); const url = input.value.trim();
-  if(!url){ msg('pluginMsg', T.errorEmpty, 'err'); return; }
-  const reply = await act('pluginMsg', '/api/plugin', { url: url });
-  if(reply && reply.ok) input.value = '';
-};
 refresh();
 setInterval(refresh, 6000);
 </script>

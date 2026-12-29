@@ -84,7 +84,13 @@ data class RctvServices(
      */
     val addonRoles: Map<String, String> = emptyMap(),
     /** RCTV: the account's Seekr key (seekr.tv: the timeline's pictures while seeking). Never logged. */
-    val seekr: String? = null
+    val seekr: String? = null,
+    /**
+     * RCTV (owner, 29 Dec 2026): the account's plugins, only from the website: its repositories and
+     * the plugins turned on in each. Null: the website doesn't say (the TV keeps its own); empty:
+     * the account has none (the TV keeps none).
+     */
+    val plugins: List<com.nuvio.tv.domain.model.AccountPluginRepo>? = null
 ) {
     val isEmpty: Boolean get() =
         realDebrid == null && torbox == null && premiumize == null && addons.isEmpty() && addonList.isEmpty() && iptv == null && seekr == null
@@ -94,7 +100,7 @@ data class RctvServices(
         (addonList + RctvControlParser.ADDON_SERVICES.mapNotNull { addons[it] }).distinct()
 
     override fun toString(): String =
-        "RctvServices(debrid=${listOfNotNull(realDebrid?.let { "rd" }, torbox?.let { "tb" }, premiumize?.let { "pm" })}, addons=${addons.keys}, addonList=${addonList.size}, iptv=${iptv != null}, seekr=${seekr != null})"
+        "RctvServices(debrid=${listOfNotNull(realDebrid?.let { "rd" }, torbox?.let { "tb" }, premiumize?.let { "pm" })}, addons=${addons.keys}, addonList=${addonList.size}, iptv=${iptv != null}, seekr=${seekr != null}, plugins=${plugins?.size})"
 }
 
 /** The account's Xtream Codes login (only with Full). Never logged. */
@@ -286,9 +292,27 @@ object RctvControlParser {
             addonList = addonList,
             addonRoles = addonRoles,
             // One word: it goes in a header to Seekr only.
-            seekr = services?.optStringOrNull("seekr")?.trim()?.takeIf { SEEKR_KEY.matches(it) }
+            seekr = services?.optStringOrNull("seekr")?.trim()?.takeIf { SEEKR_KEY.matches(it) },
+            plugins = services?.optJSONArray("plugins")?.let(::pluginsOf)
         )
     }
+
+    /** RCTV (owner, 29 Dec 2026): the website's plugin repositories (HTTPS only), each with the plugins on. */
+    fun pluginsOf(list: org.json.JSONArray): List<com.nuvio.tv.domain.model.AccountPluginRepo> =
+        (0 until list.length()).mapNotNull { i ->
+            val repo = list.optJSONObject(i) ?: return@mapNotNull null
+            val url = repo.optString("url", "").trim().takeIf { url ->
+                url.startsWith("https://") && url.length <= MAX_ADDON_URL && url.none(Char::isWhitespace)
+            } ?: return@mapNotNull null
+            val on = repo.optJSONArray("enabled")
+            com.nuvio.tv.domain.model.AccountPluginRepo(
+                url = url,
+                dex = repo.optString("kind", "") == "dex",
+                enabled = (0 until (on?.length() ?: 0)).mapNotNull { j ->
+                    on?.optString(j, "")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 120 }
+                }.take(MAX_PLUGINS_ON).toSet()
+            )
+        }.distinctBy { it.url.trimEnd('/').lowercase() }.take(MAX_PLUGIN_REPOS)
 
     fun profilesOf(array: org.json.JSONArray): List<RctvRemoteProfile> = buildList {
         for (i in 0 until array.length()) {
@@ -345,6 +369,9 @@ object RctvControlParser {
     const val MAX_ADDONS = 30
     private val ROLE = Regex("[a-z_]{2,20}")
     private const val MAX_ADDON_URL = 4000
+    /** RCTV: the website's plugins (account-plugins keeps 10 repositories, 1,500 plugins each). */
+    private const val MAX_PLUGIN_REPOS = 10
+    private const val MAX_PLUGINS_ON = 1500
     private val COLOR = Regex("^#[0-9A-Fa-f]{6}$")
 
     /** "2026-11-12T03:00:00.123456+00:00" or "…Z" as milliseconds; null when it isn't a time. */

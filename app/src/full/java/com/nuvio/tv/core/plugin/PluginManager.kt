@@ -8,6 +8,7 @@ import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
 import com.nuvio.tv.data.local.PluginDataStore
+import com.nuvio.tv.domain.model.AccountPluginRepo
 import com.nuvio.tv.domain.model.ExternalPluginEntry
 import com.nuvio.tv.domain.model.LocalScraperResult
 import com.nuvio.tv.domain.model.PluginManifest
@@ -561,6 +562,91 @@ class PluginManager @Inject constructor(
     }
     
     /**
+     * RCTV (owner, 29 Dec 2026): what the website set for the account, while it sets the plugins
+     * (null: it doesn't, and the TV keeps its own). New plugins a repository brings are off unless
+     * the website turned them on.
+     */
+    @Volatile
+    private var accountPlugins: List<AccountPluginRepo>? = null
+
+    private fun accountRepoFor(url: String): AccountPluginRepo? =
+        accountPlugins?.firstOrNull { sameAccountRepo(it.url, url) }
+
+    /** The website's link and the TV's are the same repository (the TV may keep it with /manifest.json). */
+    private fun sameAccountRepo(websiteUrl: String, localUrl: String): Boolean {
+        val plain = { u: String -> sanitizeScheme(u).trimEnd('/').lowercase() }
+        return normalizeUrl(websiteUrl) == normalizeUrl(localUrl) || plain(websiteUrl) == plain(localUrl)
+    }
+
+    /** A plugin's own id inside its repository (the website's): a scraper's id, an extension's internalName. */
+    private fun pluginIdOf(scraper: ScraperInfo): String = scraper.id.substringAfter(':')
+
+    /**
+     * RCTV (owner, 29 Dec 2026: "los plugins los pongo yo en el website"): the account's plugins, only
+     * from the website. Exactly its repositories stay on the TV (every other one goes, also when it
+     * has none), in its order, and in each only the plugins turned on there are on. A list of
+     * extensions only downloads the ones turned on (it can bring hundreds).
+     */
+    suspend fun applyAccountPlugins(wanted: List<AccountPluginRepo>) = reconcileMutex.withLock {
+        accountPlugins = wanted
+        dataStore.repositories.first()
+            .filter { repo -> wanted.none { sameAccountRepo(it.url, repo.url) } }
+            .forEach { repo ->
+                Log.d(TAG, "account plugins: removing a repository the website doesn't have: ${repo.name}")
+                removeRepository(repo.id)
+            }
+        for (repo in wanted) {
+            try {
+                applyAccountRepo(repo)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Tried again the next time the website's plugins change or the app opens.
+                Log.w(TAG, "account plugins: a repository couldn't be set: ${e.javaClass.simpleName}")
+            }
+        }
+        val current = dataStore.repositories.first()
+        val ordered = wanted.mapNotNull { w -> current.firstOrNull { sameAccountRepo(w.url, it.url) } }.distinctBy { it.id }
+        if (ordered.map { it.id } != current.map { it.id }) dataStore.saveRepositories(ordered)
+    }
+
+    private suspend fun applyAccountRepo(wanted: AccountPluginRepo) {
+        val link = sanitizeScheme(wanted.url).trimEnd('/')
+        val repo = dataStore.repositories.first().firstOrNull { sameAccountRepo(wanted.url, it.url) }
+            ?: if (wanted.dex) {
+                val parsed = externalRepoParser.tryParse(link) ?: return
+                addExternalRepository(link, parsed.copy(plugins = parsed.plugins.filter { it.internalName in wanted.enabled }))
+                    .getOrNull() ?: return
+            } else {
+                addRepositoryWithTypeHint(link, RepositoryType.NUVIO_JS).getOrNull() ?: return
+            }
+        val have = dataStore.scrapers.first().filter { it.repositoryId == repo.id }.map(::pluginIdOf).toSet()
+        val missing = wanted.enabled - have
+        if (repo.type == RepositoryType.EXTERNAL_DEX) {
+            // Off: not on the TV at all.
+            val scrapers = dataStore.scrapers.first()
+            val off = scrapers.filter { it.repositoryId == repo.id && pluginIdOf(it) !in wanted.enabled }
+            off.forEach { externalExtensionLoader.deleteExtension(it.id) }
+            if (off.isNotEmpty()) dataStore.saveScrapers(scrapers - off.toSet())
+            if (missing.isNotEmpty()) {
+                externalRepoParser.tryParse(repo.url)?.plugins
+                    ?.filter { it.internalName in missing }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { downloadDexExtensions(repo.id, it) }
+            }
+            val after = dataStore.scrapers.first()
+            val on = after.map { if (it.repositoryId == repo.id && !it.enabled) it.copy(enabled = true) else it }
+            if (on != after) dataStore.saveScrapers(on)
+        } else {
+            // A plugin turned on that the TV doesn't have yet (the repository brought it later).
+            if (missing.isNotEmpty()) refreshRepository(repo.id)
+            val scrapers = dataStore.scrapers.first()
+            val set = scrapers.map { if (it.repositoryId == repo.id) it.copy(enabled = pluginIdOf(it) in wanted.enabled) else it }
+            if (set != scrapers) dataStore.saveScrapers(set)
+        }
+    }
+
+    /**
      * Refresh a repository - re-download manifest and scrapers
      */
     suspend fun refreshRepository(repoId: String): Result<Unit> = withContext(Dispatchers.IO) {
@@ -608,7 +694,9 @@ class PluginManager @Inject constructor(
         )
         dataStore.updateRepository(updatedRepo)
 
-        downloadDexExtensions(repo.id, parseResult.plugins)
+        // RCTV (owner, 29 Dec 2026): with the website setting the plugins, only the ones turned on.
+        val website = accountRepoFor(repo.url)
+        downloadDexExtensions(repo.id, website?.let { w -> parseResult.plugins.filter { it.internalName in w.enabled } } ?: parseResult.plugins)
 
         return Result.success(Unit)
     }
@@ -1154,6 +1242,8 @@ class PluginManager @Inject constructor(
                 // Create scraper info
                 val scraperId = "$repoId:${info.id}"
                 val existingScraper = existingScrapers.firstOrNull { it.id == scraperId }
+                // RCTV (owner, 29 Dec 2026): with the website setting the plugins, only its choices are on.
+                val websiteChoice = accountRepoFor(manifestUrl)?.let { info.id in it.enabled }
                 val defaultEnabled = info.enabled &&
                     !PluginSafety.isVideoEasyScraper(
                         scraperId = info.id,
@@ -1168,7 +1258,7 @@ class PluginManager @Inject constructor(
                     version = info.version,
                     filename = info.filename,
                     supportedTypes = info.supportedTypes,
-                    enabled = existingScraper?.enabled ?: defaultEnabled,
+                    enabled = websiteChoice ?: existingScraper?.enabled ?: defaultEnabled,
                     manifestEnabled = info.enabled,
                     logo = info.logo,
                     contentLanguage = info.contentLanguage ?: emptyList(),
