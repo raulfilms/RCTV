@@ -533,6 +533,8 @@ private fun PlayerRuntimeController.giveUpLiveTv() {
     // may have changed the channel).
     if (switchToNextGameChannel("no picture after its tries")) return
     if (tryChannelFromNewList()) return
+    // RCTV (owner, 29 Dec 2026): the Main failed: the same channel on the profile's Backup IPTV.
+    if (tryBackupIptv()) return
     showLiveChannelFailed()
 }
 
@@ -600,7 +602,8 @@ internal fun PlayerRuntimeController.tryChannelFromNewList(): Boolean {
                 PlayerRuntimeController.TAG,
                 "LIVE_LIST_READ: ${if (found == null) "the channel isn't in the list" else "its versions didn't change"}"
             )
-            showLiveChannelFailed()
+            // RCTV (owner, 29 Dec 2026): the Main failed: the same channel on the profile's Backup IPTV.
+            if (!tryBackupIptv()) showLiveChannelFailed()
             return@launch
         }
         Log.i(PlayerRuntimeController.TAG, "LIVE_LIST_READ: the channel has new versions, opened again")
@@ -613,6 +616,118 @@ internal fun PlayerRuntimeController.tryChannelFromNewList(): Boolean {
     }
     return true
 }
+
+/**
+ * RCTV (owner, 29 Dec 2026: "Solo si falla el Main"): every way of playing the channel on the Main
+ * failed (its versions, the provider's list read again): the same channel, found by its name, opens
+ * on the Backup IPTV of the profile watching, with its own user. The Main's connection is already
+ * closed (never two). The website ends this TV's Main session and counts the TVs on that Backup user
+ * ("TVs at once"); with no room, or the Backup without that channel, "this channel isn't working" as
+ * before. Once per channel; another channel goes back to the Main. False: nothing to try (no Backup
+ * for this profile, a recording, already on the Backup).
+ */
+internal fun PlayerRuntimeController.tryBackupIptv(): Boolean {
+    if (!isLiveTvPlayback || liveRecordingPlayback || liveCloudRecordingPlayback || liveOnBackup) return false
+    val name = _uiState.value.title.trim()
+    if (name.isEmpty()) return false
+    val key = name.lowercase(java.util.Locale.ROOT)
+    if (liveBackupTriedFor == key) return false
+    val entry = runCatching {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, LiveBackupEntryPoint::class.java)
+    }.getOrNull() ?: return false
+    val backup = entry.managedServices().services.value.iptvBackup ?: return false
+    val slot = entry.profileManager().activeProfileId.value
+    val login = backup.logins[slot] ?: return false
+    liveBackupTriedFor = key
+    val connection = com.nuvio.tv.domain.model.LiveTvConnection.Xtream(
+        serverUrl = backup.server,
+        username = login.username,
+        password = login.password
+    )
+    // Never the address nor the login.
+    Log.w(PlayerRuntimeController.TAG, "LIVE_BACKUP: the channel failed on the Main, looking for it on the Backup")
+    errorRetryJob?.cancel()
+    runCatching { _exoPlayer?.stop() }
+    _uiState.update { it.copy(error = null, isBuffering = true) }
+    errorRetryJob = scope.launch {
+        val loader = entry.guideLoader()
+        val guide = loader.guide.value
+        val channelIds = guide?.channels.orEmpty().filter { it.name.trim().equals(name, ignoreCase = true) }.map { it.id }.toSet()
+        val names = buildList {
+            add(name)
+            guide?.hiddenChannels.orEmpty().filter { it.versionOf != null && it.versionOf in channelIds }.forEach { add(it.name) }
+        }
+        val url = try {
+            kotlinx.coroutines.withTimeoutOrNull(LIVE_BACKUP_FIND_MS) {
+                LiveBackupIndex.urlFor(entry.xtreamClient(), connection, names) {
+                    val now = loader.guide.value
+                    now?.channels.orEmpty().map { it.name } + now?.hiddenChannels.orEmpty().map { it.name }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (url == null) {
+            Log.w(PlayerRuntimeController.TAG, "LIVE_BACKUP: the Backup doesn't have the channel (or couldn't be read)")
+            com.nuvio.tv.core.diagnostics.LiveStopNotes.note(
+                outcome = com.nuvio.tv.core.diagnostics.LiveStopNotes.BACKUP_NOT_FOUND,
+                channel = name,
+                details = mapOf("names" to names.size.toString())
+            )
+            showLiveChannelFailed()
+            return@launch
+        }
+        val start = entry.rctvAccess().startBackupPlayback(slot, name)
+        if (start is com.nuvio.tv.core.rctvcontrol.RctvPlaybackStart.Denied) {
+            Log.w(PlayerRuntimeController.TAG, "LIVE_BACKUP: the website said ${start.reason}")
+            if (start.reason == "TOO_MANY_BACKUP") {
+                _uiState.update {
+                    it.copy(
+                        error = context.getString(com.nuvio.tv.R.string.rctv_playback_too_many_backup),
+                        isBuffering = false,
+                        showLoadingOverlay = false
+                    )
+                }
+            } else {
+                showLiveChannelFailed()
+            }
+            return@launch
+        }
+        Log.i(PlayerRuntimeController.TAG, "LIVE_BACKUP: the channel opens on the Backup")
+        com.nuvio.tv.core.diagnostics.LiveStopNotes.note(
+            outcome = com.nuvio.tv.core.diagnostics.LiveStopNotes.BACKUP,
+            channel = name,
+            details = emptyMap()
+        )
+        liveOnBackup = true
+        LiveIptvBackup.start(
+            LiveIptvBackup.Session(
+                slot = slot,
+                title = name,
+                sessionId = (start as? com.nuvio.tv.core.rctvcontrol.RctvPlaybackStart.Allowed)?.sessionId,
+                ownerId = System.identityHashCode(this@tryBackupIptv)
+            )
+        )
+        liveReconnectAttempts = 0
+        liveTvHasPlayed = false
+        // Its own job (this one is the reconnect's to cancel).
+        scope.launch { reconnectLiveTv(reason = "the Main failed: the Backup", version = url) }
+    }
+    return true
+}
+
+/** RCTV (the Backup IPTV): back on the Main (another channel, or the player closed). */
+internal fun PlayerRuntimeController.leaveLiveBackup() {
+    liveBackupTriedFor = null
+    if (!liveOnBackup) return
+    liveOnBackup = false
+    LiveIptvBackup.leave(System.identityHashCode(this))
+}
+
+/** RCTV (the Backup IPTV): how long finding the channel on the Backup may take (its list downloads). */
+private const val LIVE_BACKUP_FIND_MS = 30_000L
 
 internal fun PlayerRuntimeController.stopLiveTvWatchdog() {
     liveWatchdogJob?.cancel()

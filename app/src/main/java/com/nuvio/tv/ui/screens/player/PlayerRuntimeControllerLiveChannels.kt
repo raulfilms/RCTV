@@ -33,6 +33,8 @@ internal fun PlayerRuntimeController.switchToLiveChannel(
     liveChannelSwitchJob?.cancel()
     // RCTV ("Cambio sin pausa"): another channel: nothing of the last one's handover kept.
     LiveHandover.reset()
+    // RCTV (owner, 29 Dec 2026): another channel opens on the Main (the Backup only when it fails).
+    leaveLiveBackup()
     // Whatever was queued after the recording gives way to what's asked now.
     queuedLiveAfterRecording = null
     liveRecordingPlayback = recording

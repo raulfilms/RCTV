@@ -137,6 +137,7 @@ jobs:
           --tests 'com.nuvio.tv.data.repository.MetaRepository*'
           --tests 'com.nuvio.tv.data.repository.StreamRepositoryPluginIsolationTest'
           --tests 'com.nuvio.tv.core.rctvcontrol.RctvAccessTest'
+          --tests 'com.nuvio.tv.ui.screens.player.LiveBackupMatchTest'
           --tests 'com.nuvio.tv.ui.screens.home.HomeEnrichmentRepositoryBoundaryTest'
           --tests 'com.nuvio.tv.ui.screens.player.AfrPreflightPolicyTest'
           --tests 'com.nuvio.tv.ui.screens.player.PlayerFrameRateHeuristicsTest'

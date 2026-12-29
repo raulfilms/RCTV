@@ -4671,6 +4671,8 @@
     <string name="rctv_managed_by_account">Set by your RCTV account</string>
     <string name="rctv_iptv_managed_by_account">Live TV is set by your RCTV account.</string>
     <string name="rctv_playback_too_many_iptv">Too many people are watching</string>
+    <string name="rctv_playback_too_many_backup">Too many TVs are using this profile’s Backup IPTV</string>
+    <string name="rctv_playback_no_backup">This profile no longer has a Backup IPTV</string>
     <string name="rctv_playback_too_many_vod">You have reached your playback limit</string>
     <string name="rctv_playback_no_iptv">Live TV isn\'t included in your plan</string>
     <string name="rctv_playback_plan_ended">Live TV is no longer included in your plan</string>

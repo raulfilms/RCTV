@@ -144,6 +144,70 @@ class XtreamClient @Inject constructor(
     }.getOrNull()
 
     /**
+     * RCTV (owner, 29 Dec 2026, the Backup IPTV): every live channel of [connection] as its list
+     * downloads, its number, name and group handed to [each] (nothing kept here: a big provider's
+     * list is more than a TV box's memory has). Returns the live format the account may play, for
+     * [liveStreamUrl]. The login is never logged.
+     */
+    fun scanLiveStreams(
+        connection: LiveTvConnection.Xtream,
+        each: (id: String, name: String, group: String?) -> Unit
+    ): String {
+        val server = normalizedServerUrl(connection.serverUrl)
+        val user = connection.username.trim()
+        val pass = connection.password.trim()
+        if (user.isBlank() || pass.isBlank()) throw XtreamException("Missing username or password")
+        val extension = liveExtensionOf(authenticate(server, user, pass))
+        val groups = fetchCategoryNames(server, user, pass, "get_live_categories")
+        val url = playerApiUrl(server, user, pass, "get_live_streams")
+        clientFor(url).newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw XtreamException("HTTP ${response.code}")
+            val body = response.body ?: throw XtreamException("Empty response")
+            try {
+                android.util.JsonReader(body.charStream()).use { reader ->
+                    if (reader.peek() != android.util.JsonToken.BEGIN_ARRAY) {
+                        throw XtreamException("Couldn't read the channel list from this server")
+                    }
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        if (reader.peek() != android.util.JsonToken.BEGIN_OBJECT) {
+                            reader.skipValue()
+                            continue
+                        }
+                        var streamId: String? = null
+                        var name: String? = null
+                        var categoryId: String? = null
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            when (reader.nextName()) {
+                                "stream_id" -> streamId = reader.textOrNull()
+                                "name" -> name = reader.textOrNull()
+                                "category_id" -> categoryId = reader.textOrNull()
+                                else -> reader.skipValue()
+                            }
+                        }
+                        reader.endObject()
+                        val id = streamId?.trim()?.removeSuffix(".0")?.takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) } ?: continue
+                        val title = name?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                        val category = categoryId?.trim().orEmpty()
+                        each(id, title, groups[category] ?: category.takeIf { it.isNotBlank() })
+                    }
+                    reader.endArray()
+                }
+            } catch (e: IllegalStateException) {
+                throw XtreamException("Couldn't read the channel list from this server")
+            } catch (e: android.util.MalformedJsonException) {
+                throw XtreamException("Couldn't read the channel list from this server")
+            }
+        }
+        return extension
+    }
+
+    /** RCTV (the Backup IPTV): the address that plays live channel [id] (carries the login: never logged). */
+    fun liveStreamUrl(connection: LiveTvConnection.Xtream, id: String, extension: String): String =
+        "${normalizedServerUrl(connection.serverUrl)}/live/${connection.username.trim()}/${connection.password.trim()}/$id.$extension"
+
+    /**
      * RCTV: the live format the account may play: HLS (m3u8) when it's allowed or not said, else
      * MPEG-TS (an account that only allows "ts" gets nothing from an .m3u8 address).
      */

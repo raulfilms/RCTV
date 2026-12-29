@@ -106,6 +106,22 @@ class RctvManagedServices @Inject constructor(
                     .put("epg_url", iptv.epgUrl ?: JSONObject.NULL)
             )
         }
+        // RCTV (owner, 29 Dec 2026): the Backup IPTV, kept sealed with the rest.
+        services.iptvBackup?.let { backup ->
+            json.put(
+                "iptv_backup",
+                JSONObject()
+                    .put("server", backup.server)
+                    .put(
+                        "profiles",
+                        org.json.JSONArray(
+                            backup.logins.toSortedMap().map { (slot, login) ->
+                                JSONObject().put("slot", slot).put("username", login.username).put("password", login.password)
+                            }
+                        )
+                    )
+            )
+        }
         return json.toString()
     }
 

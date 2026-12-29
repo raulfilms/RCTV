@@ -1064,6 +1064,8 @@ private fun PlaybackNavHost(
                 },
                 title = guardArgs?.getString("contentName")?.takeIf { it.isNotBlank() }
                     ?: guardArgs?.getString("title").orEmpty(),
+                // RCTV (owner, 29 Dec 2026): the player's channel on the Backup IPTV counts as the Backup's.
+                followsLiveBackup = true,
                 onStop = { messageRes ->
                     com.nuvio.tv.core.diagnostics.RctvToast.makeText(guardContext, messageRes, android.widget.Toast.LENGTH_LONG).show()
                     navController.popBackStack()

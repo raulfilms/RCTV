@@ -90,22 +90,41 @@ data class RctvServices(
      * the plugins turned on in each. Null: the website doesn't say (the TV keeps its own); empty:
      * the account has none (the TV keeps none).
      */
-    val plugins: List<com.nuvio.tv.domain.model.AccountPluginRepo>? = null
+    val plugins: List<com.nuvio.tv.domain.model.AccountPluginRepo>? = null,
+    /**
+     * RCTV (owner, 29 Dec 2026): the Backup IPTV (only with Full): its server and each profile's own
+     * login. Used only when a channel fails on the Main ([iptv]). Never logged.
+     */
+    val iptvBackup: RctvIptvBackup? = null
 ) {
     val isEmpty: Boolean get() =
-        realDebrid == null && torbox == null && premiumize == null && addons.isEmpty() && addonList.isEmpty() && iptv == null && seekr == null
+        realDebrid == null && torbox == null && premiumize == null && addons.isEmpty() && addonList.isEmpty() && iptv == null && seekr == null &&
+            iptvBackup == null
 
     /** Every addon the website sets, in its order: the account's list, then LatinoDebrid and Addon LATAM. */
     val managedAddonUrls: List<String> get() =
         (addonList + RctvControlParser.ADDON_SERVICES.mapNotNull { addons[it] }).distinct()
 
     override fun toString(): String =
-        "RctvServices(debrid=${listOfNotNull(realDebrid?.let { "rd" }, torbox?.let { "tb" }, premiumize?.let { "pm" })}, addons=${addons.keys}, addonList=${addonList.size}, iptv=${iptv != null}, seekr=${seekr != null}, plugins=${plugins?.size})"
+        "RctvServices(debrid=${listOfNotNull(realDebrid?.let { "rd" }, torbox?.let { "tb" }, premiumize?.let { "pm" })}, addons=${addons.keys}, addonList=${addonList.size}, iptv=${iptv != null}, iptvBackup=${iptvBackup?.logins?.keys}, seekr=${seekr != null}, plugins=${plugins?.size})"
 }
 
 /** The account's Xtream Codes login (only with Full). Never logged. */
 data class RctvIptv(val server: String, val username: String, val password: String, val epgUrl: String? = null) {
     override fun toString(): String = "RctvIptv(hidden)"
+}
+
+/**
+ * RCTV (owner, 29 Dec 2026): the Backup IPTV: one server for every account, and each profile's own
+ * user by its number (slot, 1 to 8). Never logged.
+ */
+data class RctvIptvBackup(val server: String, val logins: Map<Int, RctvBackupLogin>) {
+    override fun toString(): String = "RctvIptvBackup(profiles=${logins.keys})"
+}
+
+/** A profile's Backup user. Never logged. */
+data class RctvBackupLogin(val username: String, val password: String) {
+    override fun toString(): String = "RctvBackupLogin(hidden)"
 }
 
 /** A profile of the account, the same on every TV: its place (1 to 8, 1 the main one) and look. */
@@ -170,6 +189,10 @@ object RctvControlParser {
     private const val MIN_CHECK_SECONDS = 60
     /** RCTV: the most IPTV connections the website sets (supabase-iptv-connections.sql). */
     private const val MAX_IPTV_CONNECTIONS = 10
+    /** RCTV: the Backup IPTV's server address, at most (supabase-iptv-backup.sql). */
+    private const val MAX_BACKUP_SERVER = 300
+    /** RCTV: a profile's number on the website: 1 to 8. */
+    private const val MAX_PROFILE_SLOT = 8
     private const val MAX_CHECK_SECONDS = 3600
 
     fun planOf(value: String?): RctvPlan? = when (value?.trim()?.lowercase()) {
@@ -293,8 +316,28 @@ object RctvControlParser {
             addonRoles = addonRoles,
             // One word: it goes in a header to Seekr only.
             seekr = services?.optStringOrNull("seekr")?.trim()?.takeIf { SEEKR_KEY.matches(it) },
-            plugins = services?.optJSONArray("plugins")?.let(::pluginsOf)
+            plugins = services?.optJSONArray("plugins")?.let(::pluginsOf),
+            iptvBackup = json.optJSONObject("iptv_backup")?.let(::iptvBackupOf)
         )
+    }
+
+    /**
+     * RCTV (owner, 29 Dec 2026): the Backup IPTV: its server (HTTP is fine: many IPTV servers only have
+     * it) and each profile's user by its slot; null when there's no server or no profile has one.
+     */
+    fun iptvBackupOf(json: JSONObject): RctvIptvBackup? {
+        val server = json.optStringOrNull("server")?.trim()?.trimEnd('/')?.takeIf {
+            (it.startsWith("https://") || it.startsWith("http://")) && it.length <= MAX_BACKUP_SERVER && it.none(Char::isWhitespace)
+        } ?: return null
+        val list = json.optJSONArray("profiles") ?: return null
+        val logins = (0 until list.length()).mapNotNull { i ->
+            val p = list.optJSONObject(i) ?: return@mapNotNull null
+            val slot = p.optInt("slot", 0).takeIf { it in 1..MAX_PROFILE_SLOT } ?: return@mapNotNull null
+            val username = p.optStringOrNull("username")?.takeIf { it.length <= 200 && it.none(Char::isWhitespace) }
+            val password = p.optStringOrNull("password")?.takeIf { it.length <= 300 && it.none(Char::isWhitespace) }
+            if (username == null || password == null) null else slot to RctvBackupLogin(username, password)
+        }.toMap()
+        return if (logins.isEmpty()) null else RctvIptvBackup(server, logins)
     }
 
     /** RCTV (owner, 29 Dec 2026): the website's plugin repositories (HTTPS only), each with the plugins on. */
