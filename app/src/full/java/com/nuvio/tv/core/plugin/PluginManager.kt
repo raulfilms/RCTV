@@ -608,6 +608,12 @@ class PluginManager @Inject constructor(
         val current = dataStore.repositories.first()
         val ordered = wanted.mapNotNull { w -> current.firstOrNull { sameAccountRepo(w.url, it.url) } }.distinctBy { it.id }
         if (ordered.map { it.id } != current.map { it.id }) dataStore.saveRepositories(ordered)
+        // RCTV (owner, 29 Dec 2026): the TV's own plugins switch is hidden now; when the website has
+        // plugins turned on, it's always on, so they're asked when the servers find nothing.
+        if (wanted.any { it.enabled.isNotEmpty() } && !dataStore.pluginsEnabled.first()) {
+            Log.d(TAG, "account plugins: turning plugins on (the website has some on)")
+            dataStore.setPluginsEnabled(true)
+        }
     }
 
     private suspend fun applyAccountRepo(wanted: AccountPluginRepo) {

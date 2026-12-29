@@ -226,24 +226,15 @@ class StreamRepositoryImpl @Inject constructor(
                 // Channel to receive results as they complete
                 val resultChannel = Channel<AddonStreams>(Channel.UNLIMITED)
                 
-                // Track number of pending jobs (RCTV: the account's debrid clouds too).
-                val totalJobs = streamAddons.size + 2
+                // Track number of pending jobs (RCTV: the servers and the account's debrid clouds; the
+                // plugins come after, see below).
+                val totalJobs = streamAddons.size + 1
                 val completedJobs = java.util.concurrent.atomic.AtomicInteger(0)
 
-                // RCTV (owner): the app's last-resort sources, for when nothing else finds the title.
-                // If nothing has come in a moment they start alongside the others, so what they find
-                // is ready the instant the others all end empty; once anything is found, they stop.
+                // RCTV (owner): set once a link that plays now has come in (see [playsNow]).
                 val foundStreams = java.util.concurrent.atomic.AtomicBoolean(false)
-                val lastResortChannel = Channel<AddonStreams>(Channel.UNLIMITED)
-                val lastResort = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                    try {
-                        findLastResortStreams(type, videoId, season, episode) { lastResortChannel.send(it) }
-                    } finally {
-                        lastResortChannel.close()
-                    }
-                }
                 // RCTV (owner): the IPTV's own movies and series: the very last option of all (after the
-                // servers, the plugins and the app's last-resort sources); looked up early so it's ready.
+                // servers, the clouds and the plugins); looked up early so it's ready.
                 xtreamVod.refreshIfStale()
                 val iptvVod = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                     findIptvVodStreams(type, videoId, season, episode)
@@ -251,7 +242,6 @@ class StreamRepositoryImpl @Inject constructor(
                 val lastResortHeadStart = launch {
                     kotlinx.coroutines.delay(LAST_RESORT_HEAD_START_MS)
                     if (!foundStreams.get()) {
-                        lastResort.start()
                         iptvVod.start()
                     }
                 }
@@ -352,44 +342,6 @@ class StreamRepositoryImpl @Inject constructor(
                     }
                 }
 
-                launch {
-                    try {
-                        if (!hasCompatiblePlugins) return@launch
-
-                        val tmdbId = tmdbService.ensureTmdbId(videoId, type)
-                        Log.d(TAG, "Video ID: $videoId -> TMDB ID: $tmdbId (type: $type)")
-                        val pluginRequest = buildPluginRequest(tmdbId, type, videoId)
-                            ?: return@launch
-                        val (pluginSeason, pluginEpisode) = resolvePluginSeasonEpisode(
-                            videoId = videoId,
-                            season = season,
-                            episode = episode
-                        )
-                        localPluginSearchPaused
-                            .transformLatest { paused ->
-                                if (!paused) {
-                                    streamLocalPlugins(
-                                        pluginId = pluginRequest.id,
-                                        mediaType = pluginRequest.mediaType,
-                                        pluginSource = pluginRequest.source,
-                                        season = pluginSeason,
-                                        episode = pluginEpisode,
-                                        resultChannel = resultChannel
-                                    )
-                                    emit(Unit)
-                                }
-                            }
-                            .first()
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e(TAG, "Plugin execution failed: ${e.message}")
-                    } finally {
-                        if (completedJobs.incrementAndGet() >= totalJobs) {
-                            resultChannel.close()
-                        }
-                    }
-                }
-
                 // Emit results as they arrive
                 for (result in resultChannel) {
                     val checkingResult = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull() ?: result
@@ -398,25 +350,62 @@ class StreamRepositoryImpl @Inject constructor(
                     // RCTV (owner, 18 Dec): only a link that plays now stops them (see [playsNow]).
                     if (checkedResult.streams.any { playsNow(it) } && foundStreams.compareAndSet(false, true)) {
                         lastResortHeadStart.cancel()
-                        lastResort.cancel()
                         iptvVod.cancel()
                     }
                     emit(NetworkResult.Success(accumulatedResults.toList()))
                     Log.d(TAG, "Emitted ${accumulatedResults.size} addon(s), latest: ${checkedResult.addonName} with ${checkedResult.streams.size} streams")
                 }
-
-                // RCTV: nothing found anywhere: the last-resort sources' streams (often already in),
-                // each source's as it finds them.
                 lastResortHeadStart.cancel()
-                if (!foundStreams.get()) {
-                    lastResort.start()
-                    for (fallback in lastResortChannel) {
-                        mergePresentedResult(accumulatedResults, fallback, debridSettings)
-                        emit(NetworkResult.Success(accumulatedResults.toList()))
-                        Log.d(TAG, "Emitted ${fallback.streams.size} last-resort streams")
+
+                // RCTV (owner, 29 Dec 2026: "Si no encuentras ninguno de esos add-ons, pues va a los
+                // plugins"): the servers (AIO Stream, Torrentio, LatinoDebrid, Addon LATAM...) and the
+                // account's clouds (Real-Debrid, TorBox, Premiumize) have all answered with nothing that
+                // plays now: only then are the website's plugins asked, each one's links as they come.
+                if (!foundStreams.get() && hasCompatiblePlugins) {
+                    val pluginChannel = Channel<AddonStreams>(Channel.UNLIMITED)
+                    launch {
+                        try {
+                            val tmdbId = tmdbService.ensureTmdbId(videoId, type)
+                            Log.d(TAG, "Video ID: $videoId -> TMDB ID: $tmdbId (type: $type)")
+                            val pluginRequest = buildPluginRequest(tmdbId, type, videoId)
+                                ?: return@launch
+                            val (pluginSeason, pluginEpisode) = resolvePluginSeasonEpisode(
+                                videoId = videoId,
+                                season = season,
+                                episode = episode
+                            )
+                            localPluginSearchPaused
+                                .transformLatest { paused ->
+                                    if (!paused) {
+                                        streamLocalPlugins(
+                                            pluginId = pluginRequest.id,
+                                            mediaType = pluginRequest.mediaType,
+                                            pluginSource = pluginRequest.source,
+                                            season = pluginSeason,
+                                            episode = pluginEpisode,
+                                            resultChannel = pluginChannel
+                                        )
+                                        emit(Unit)
+                                    }
+                                }
+                                .first()
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            Log.e(TAG, "Plugin execution failed: ${e.message}")
+                        } finally {
+                            pluginChannel.close()
+                        }
                     }
-                } else {
-                    lastResort.cancel()
+                    for (result in pluginChannel) {
+                        val checkingResult = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull() ?: result
+                        val checkedResult = localDebridAvailabilityService.annotateCachedAvailability(listOf(checkingResult)).firstOrNull() ?: checkingResult
+                        mergePresentedResult(accumulatedResults, checkedResult, debridSettings)
+                        if (checkedResult.streams.any { playsNow(it) } && foundStreams.compareAndSet(false, true)) {
+                            iptvVod.cancel()
+                        }
+                        emit(NetworkResult.Success(accumulatedResults.toList()))
+                        Log.d(TAG, "Emitted plugin streams, latest: ${checkedResult.addonName} with ${checkedResult.streams.size} streams")
+                    }
                 }
                 // RCTV (owner): still nothing anywhere: the IPTV's own version, when it has the title.
                 if (accumulatedResults.none { result -> result.streams.any { playsNow(it) } }) {
@@ -527,23 +516,6 @@ class StreamRepositoryImpl @Inject constructor(
             return stream.getStreamUrl() != null
         }
         return source.isPlayable && source.cache != com.nuvio.tv.core.smartscraper.CacheState.UNCACHED
-    }
-
-    /**
-     * RCTV (owner): the app's built-in last-resort sources (full build only), for a movie or a
-     * series episode: each source's streams to [onFound] as it finds them. Shown under the app's
-     * own name: never the sources'.
-     */
-    private suspend fun findLastResortStreams(
-        type: String,
-        videoId: String,
-        season: Int?,
-        episode: Int?,
-        onFound: suspend (AddonStreams) -> Unit
-    ) {
-        // RCTV (owner, 29 Dec 2026: "quítame ese plugin instalado"): the app's own last-resort plugin
-        // (All-in-One-Nuvio's PlayIMDb, VidEasy, VidLink, VidSrc) is gone: plugins come only from the
-        // website now, and they're asked with the other sources.
     }
 
     /**
