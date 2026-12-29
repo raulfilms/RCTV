@@ -1355,6 +1355,25 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Los plugins del website, solo cuando los servidores no encuentran nada (29 dic 2026, `dev` y `redesign`; sin probar en TV)
+
+Dueño, con la Beta 19.8 en su Mi Box: "puse Carnival Eats y… no había ningún stream, no había ningún
+link". Y el orden que quiere: primero los add-ons (AIO Stream, Torrentio, LatinoDebrid, Addon LATAM),
+después sus nubes (TorBox, Premiumize, Real-Debrid), "Si no encuentras ninguno de esos add-ons, pues va
+a los plugins".
+
+- `StreamRepositoryImpl.fetchStreamsFromAllSources`: los plugins ya no corren junto con los servidores.
+  Los servidores y las nubes buscan a la vez, como antes; cuando todos terminan sin un link que se pueda
+  ver ya (`playsNow`), se preguntan los plugins del website y sus links salen según llegan. Si algo de
+  los servidores o las nubes se puede ver, los plugins ni se preguntan (la búsqueda termina antes).
+  El VOD del IPTV sigue de último, igual que antes.
+- Quitados los restos del último recurso que venía dentro de la app (`findLastResortStreams`).
+- `PluginManager.applyAccountPlugins`: si el website tiene algún plugin prendido, el interruptor
+  general de plugins del TV se prende (esa pantalla ya no sale, y si estaba apagado no se buscaba nada).
+- Sin resolver: por qué la 19.8 no dio links de Carnival Eats en el Mi Box no se pudo ver desde aquí
+  (no hay registro del TV); las dos causas probables (los plugins buscando a la par de los servidores,
+  hasta 2 min cada uno, y el interruptor apagado) quedan cubiertas, pero falta probarlo en el TV.
+
 ### Plugins solo desde el website (29 dic 2026, `dev` y `redesign`; sin probar en TV)
 
 Pedido del dueño: "quítame ese plugin instalado… yo pongo los plugins en el website" y sus respuestas
