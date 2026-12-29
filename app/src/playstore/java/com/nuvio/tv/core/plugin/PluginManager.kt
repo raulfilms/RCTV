@@ -37,6 +37,9 @@ class PluginManager {
         removeMissingLocal: Boolean = true
     ) = Unit
 
+    /** RCTV: the website's plugins (plugins aren't in this build). */
+    suspend fun applyAccountPlugins(wanted: List<com.nuvio.tv.domain.model.AccountPluginRepo>) = Unit
+
     suspend fun refreshRepository(repoId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Plugins are not available in this build."))
 

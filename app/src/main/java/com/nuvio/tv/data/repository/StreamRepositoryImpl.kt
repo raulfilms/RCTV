@@ -541,34 +541,9 @@ class StreamRepositoryImpl @Inject constructor(
         episode: Int?,
         onFound: suspend (AddonStreams) -> Unit
     ) {
-        try {
-            val mediaType = when (type.lowercase()) {
-                "movie" -> "movie"
-                "series", "show" -> "tv"
-                else -> return
-            }
-            val tmdbId = tmdbService.ensureTmdbId(videoId, type) ?: return
-            val (pluginSeason, pluginEpisode) = resolvePluginSeasonEpisode(
-                videoId = videoId,
-                season = season,
-                episode = episode
-            )
-            if (mediaType == "tv" && (pluginSeason == null || pluginEpisode == null)) return
-            pluginManager.rctvLastResortStreaming(
-                tmdbId = tmdbId,
-                mediaType = mediaType,
-                season = pluginSeason,
-                episode = pluginEpisode
-            ).collect { results ->
-                val streams = results.map { it.toLastResortStream() }
-                if (streams.isNotEmpty()) {
-                    onFound(AddonStreams(addonName = LAST_RESORT_NAME, addonLogo = null, streams = streams))
-                }
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Log.w(TAG, "Last-resort search failed: ${e.javaClass.simpleName}")
-        }
+        // RCTV (owner, 29 Dec 2026: "quítame ese plugin instalado"): the app's own last-resort plugin
+        // (All-in-One-Nuvio's PlayIMDb, VidEasy, VidLink, VidSrc) is gone: plugins come only from the
+        // website now, and they're asked with the other sources.
     }
 
     /**

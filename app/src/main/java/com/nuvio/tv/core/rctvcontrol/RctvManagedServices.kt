@@ -81,6 +81,20 @@ class RctvManagedServices @Inject constructor(
             values.put("addon_roles", org.json.JSONArray(services.addonList.map { services.addonRoles[it].orEmpty() }))
         }
         services.seekr?.let { values.put("seekr", it) }
+        // RCTV (owner, 29 Dec 2026): the website's plugins (kept also when the account has none).
+        services.plugins?.let { repos ->
+            values.put(
+                "plugins",
+                org.json.JSONArray(
+                    repos.map { repo ->
+                        JSONObject()
+                            .put("url", repo.url)
+                            .put("kind", if (repo.dex) "dex" else "js")
+                            .put("enabled", org.json.JSONArray(repo.enabled.toList()))
+                    }
+                )
+            )
+        }
         json.put("services", values)
         services.iptv?.let { iptv ->
             json.put(

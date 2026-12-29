@@ -1355,6 +1355,23 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Plugins solo desde el website (29 dic 2026, `dev` y `redesign`; sin probar en TV)
+
+Pedido del dueño: "quítame ese plugin instalado… yo pongo los plugins en el website" y sus respuestas
+(los nuevos apagados; quitar la página del TV; todos los perfiles, Light y Full; las dos versiones).
+
+- Fuera el plugin que venía dentro de la app (el "último recurso": PlayIMDb, VidEasy, VidLink y VidSrc
+  de All-in-One-Nuvio): `findLastResortStreams` ya no busca nada.
+- El website (rctv-control, `account-plugins` + `supabase-plugins.sql`) guarda los plugins de cada cuenta:
+  el link de cada repositorio, los plugins que trae y cuáles están prendidos. `device-config` se los
+  manda al TV en `services.plugins` (antes del SQL no manda nada y el TV sigue con los suyos).
+- `RctvManagedPlugins` + `PluginManager.applyAccountPlugins`: el TV se queda solo con los repositorios
+  del website (los demás se quitan, también si la cuenta no tiene ninguno), en su orden, y solo con los
+  plugins prendidos. De una lista de extensiones (CloudStream) solo se bajan los prendidos. Los que un
+  repositorio traiga después quedan apagados hasta que se prendan en el website.
+- La página del TV (la de los "addon roles") ya no tiene la caja de plugins, y Settings › Plugins no
+  sale mientras el website los maneja.
+
 ### Rediseño: el player de Live TV y DVR (28 dic 2026, rama `redesign`, sin probar en TV)
 
 Plan del dueño (fotos + "PLAN: PLAYER NUEVO DE LIVE TV") y sus respuestas a las 7 dudas:

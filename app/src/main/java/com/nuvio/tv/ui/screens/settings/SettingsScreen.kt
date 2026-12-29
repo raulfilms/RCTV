@@ -1007,6 +1007,14 @@ private fun SettingsDetailPane(
     onNavigateToSupportersContributors: () -> Unit,
     onNavigateToLicensesAttributions: () -> Unit
 ) {
+    // RCTV (owner, 29 Dec 2026): the account's plugins are set only on the website, so the TV's own
+    // Plugins screen isn't offered then.
+    val pluginsContext = androidx.compose.ui.platform.LocalContext.current
+    val pluginsByWebsite by remember(pluginsContext) {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(pluginsContext.applicationContext, RctvPluginsEntryPoint::class.java)
+            .managedPlugins().setByWebsite
+    }.collectAsStateWithLifecycle(initialValue = false)
     when (selectedCategory) {
         SettingsCategory.EXPERIENCE -> EssentialAdvancedSettingsContent(
             experienceModeViewModel = experienceModeViewModel,
@@ -1102,7 +1110,7 @@ private fun SettingsDetailPane(
         SettingsCategory.CONTENT_DISCOVERY -> ContentDiscoverySettingsContent(
             onNavigateToAddons = onNavigateToAddons,
             onNavigateToPlugins = onNavigateToPlugins,
-            showPlugins = AppFeaturePolicy.pluginsEnabled && !isEssentialMode,
+            showPlugins = AppFeaturePolicy.pluginsEnabled && !isEssentialMode && !pluginsByWebsite,
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.CONTENT_DISCOVERY]
             } else {
@@ -1413,3 +1421,10 @@ private fun Key.isDirection(): Boolean =
         this == Key.DirectionDown ||
         this == Key.DirectionLeft ||
         this == Key.DirectionRight
+
+/** RCTV (owner, 29 Dec 2026): whether the website sets the account's plugins. */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface RctvPluginsEntryPoint {
+    fun managedPlugins(): com.nuvio.tv.core.rctvcontrol.RctvManagedPlugins
+}
