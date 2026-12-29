@@ -4964,4 +4964,42 @@
         <item quantity="one">Begins in %d minute</item>
         <item quantity="other">Begins in %d minutes</item>
     </plurals>
+    <!-- RCTV (owner, 28 Dec 2026): the new Live TV player -->
+    <string name="rctv_player_add_to_library">Add to Library</string>
+    <string name="rctv_player_recording">Recording</string>
+    <string name="rctv_player_in_library">In Library</string>
+    <string name="rctv_player_pause">Pause</string>
+    <string name="rctv_player_play">Play</string>
+    <string name="rctv_player_quality">Quality</string>
+    <string name="rctv_player_subtitles_audio">Subtitles &amp; Audio</string>
+    <string name="rctv_player_info">Info</string>
+    <string name="rctv_player_go_to_live">Go to Live</string>
+    <string name="rctv_player_watching">Watching</string>
+    <string name="rctv_player_stop_title">Stop Recording?</string>
+    <string name="rctv_player_stop_body">%1$s is still recording. If you stop now, only the part recorded so far will be saved.</string>
+    <string name="rctv_player_keep_recording">Keep Recording</string>
+    <string name="rctv_player_stop_recording">Stop Recording</string>
+    <string name="rctv_player_stop_and_remove">Stop and Remove from Library</string>
+    <string name="rctv_player_stop_done">Recording stopped. What was recorded is saved.</string>
+    <string name="rctv_player_stop_removed">Removed from your Library. What was already recorded stays in DVR.</string>
+    <string name="rctv_player_stop_not_yours">Another profile added this recording. Only that profile can stop it.</string>
+    <string name="rctv_player_stop_shared">Another profile also asked for this recording, so it keeps recording.</string>
+    <string name="rctv_player_stop_not_recording">It isn\'t recording right now.</string>
+    <string name="rctv_player_stop_failed">Couldn\'t stop the recording. Try again.</string>
+    <string name="rctv_player_record_starting">It starts recording in a moment.</string>
+    <string name="rctv_player_record_game_title">Record %1$s</string>
+    <string name="rctv_player_record_only_this">Only this game</string>
+    <string name="rctv_player_record_team">All %1$s games</string>
+    <string name="rctv_player_series_title">Add %1$s</string>
+    <string name="rctv_player_series_add">Add to Library</string>
+    <string name="rctv_player_series_add_record">Add to Library + Record new episodes</string>
+    <string name="rctv_player_subtitles">Subtitles</string>
+    <string name="rctv_player_audio">Audio</string>
+    <string name="rctv_player_captions_on">On</string>
+    <string name="rctv_player_captions_off">Off</string>
+    <string name="rctv_player_caption_style">Caption Style</string>
+    <string name="rctv_player_no_other_audio">Only one audio track</string>
+    <string name="rctv_player_aspect">Aspect Ratio</string>
+    <string name="rctv_player_engine">Player Engine</string>
+    <string name="rctv_player_stats">Stats for Nerds</string>
 </resources>

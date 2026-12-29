@@ -240,6 +240,28 @@ class LiveProgramLibrary @Inject constructor(
     }
 
     /**
+     * RCTV (owner, 28 Dec 2026: the player's "Stop and Remove from Library"): the series (or movie)
+     * out of the library, under each id it may be kept under. False when it couldn't be taken out
+     * (a tracking service asks to confirm it on its page).
+     */
+    suspend fun removeTitle(match: LiveProgramMatch): Boolean = try {
+        var removed = true
+        for (id in listOf(libraryId(match), match.itemId).distinct()) {
+            if (!libraryRepository.isInLibrary(id, match.itemType).first()) continue
+            val result = libraryRepository.toggleDefault(match.toInput(id))
+            if (result.requiresRemovalConfirmation) removed = false
+        }
+        removed
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    /** The id the series' page (and its DVR button) keeps it under. */
+    suspend fun seriesId(match: LiveProgramMatch): String = libraryId(match)
+
+    /**
      * The id the rest of the app keeps a title under (its page, the catalogs, the library): its IMDb
      * id, else "tmdb:<id>" when TMDB doesn't know it (or can't be reached).
      */

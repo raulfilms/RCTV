@@ -30,6 +30,20 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material.icons.outlined.ClosedCaption as ClosedCaptionOutlined
+import androidx.compose.material.icons.outlined.Info as InfoOutlined
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.nuvio.tv.ui.theme.RctvDesign
+import com.nuvio.tv.ui.theme.rctvGlow
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BarChart
@@ -102,10 +116,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
-import com.nuvio.tv.ui.components.tileCardBorder
 
 /** The live player's tabs: icons on the left, "Networks" after the divider (as on YouTube TV). */
-private enum class LiveTab { MORE, QUALITY, AUDIO, CAPTIONS, LIBRARY, NETWORKS, CATCH_UP, EPISODES, MORE_TO_WATCH }
+private enum class LiveTab { QUALITY, CAPTIONS, INFO, NETWORKS, CATCH_UP, EPISODES, MORE_TO_WATCH }
 
 /**
  * RCTV (owner): a La Liga or Champions League game's audio: English (its channel in English) or
@@ -114,14 +127,15 @@ private enum class LiveTab { MORE, QUALITY, AUDIO, CAPTIONS, LIBRARY, NETWORKS, 
 internal class LiveGameLanguage(val spanish: Boolean, val onChoose: (spanish: Boolean) -> Unit)
 
 /**
- * The player's controls for a Live TV channel, in the player's own style (its circular buttons,
- * white on focus, its gradients and accent bar), laid out like YouTube TV: the channel's logo,
- * LIVE, what's on (title, time, how far along), then a row of tabs whose content shows below as
- * each one is focused:
- * - ⋮: audio, aspect ratio, player engine, stats;
- * - HD: the stream's qualities (Auto, 1080p60, 720p...);
- * - CC: no captions, each caption track, caption style;
- * - ✓: the program's TMDB card, Add to library and More info;
+ * The player's controls for a Live TV channel, RCTV's new player (owner's design, 28 Dec 2026): LIVE,
+ * the program's name and "Channel • Next: …", the clock at the top right, the timeline with its
+ * start and end, then Pause, Record / Add to Library, HD, Subtitles & Audio, ⓘ | Go to Live and the
+ * options in text. The controls open clean; choosing an option (OK) opens its row under them:
+ * - Record / Add to Library: one press does it all, as YouTube TV (the dot records; the + adds);
+ *   red while recording: "Stop Recording?";
+ * - HD: the versions and qualities, then aspect ratio, the player engine and Stats for Nerds;
+ * - Subtitles & Audio: the sound on the left, the captions (and their style) on the right;
+ * - ⓘ: the program's card, Add to Library (the same as the record button), More info, Report a Problem;
  * - Networks: the channels and what's on them; choosing one switches to it;
  * - Catch Up (a channel the IPTV provider records only): its recorded programs, newest first;
  *   choosing one plays it from the recording (the one on now starts over);
@@ -182,7 +196,12 @@ internal fun LiveTvPlayerOverlay(
      * RCTV (owner, 18 Dec: "yo no quiero el nombre [del canal]"): the account's recording playing:
      * its show and episode at once (before the Guide), never the channel's name.
      */
-    recordedShow: com.nuvio.tv.data.dvr.DvrRecording? = null
+    recordedShow: com.nuvio.tv.data.dvr.DvrRecording? = null,
+    /**
+     * RCTV (owner, 28 Dec 2026): set while the controls show: Back asks it first (a row open closes,
+     * true); false, the player's own Back goes on.
+     */
+    panelBack: androidx.compose.runtime.MutableState<(() -> Boolean)?>? = null
 ) {
     val guide by liveViewModel.guide.collectAsState()
     val nowMs by liveViewModel.nowMs.collectAsState()
@@ -275,115 +294,262 @@ internal fun LiveTvPlayerOverlay(
         }
     }
 
+    // ------------------------------------------------------------------ RCTV new player (owner, 28 Dec 2026)
+    // "Arriba muestra el player limpio: título, barra de tiempo, controles y las opciones en texto. Al
+    // escoger una opción se abre su fila debajo."
+    var panelOpen by remember { mutableStateOf(false) }
+    var enterPanel by remember { mutableStateOf(0) }
+    val openPanelFor: (LiveTab) -> Unit = { tab ->
+        selectedTab = tab
+        panelOpen = true
+        enterPanel++
+        onResetHideTimer()
+    }
+    LaunchedEffect(enterPanel) {
+        if (enterPanel == 0) return@LaunchedEffect
+        // Its row is laid out first, then the remote goes into it.
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { contentEntry.requestFocus() }
+    }
+    // Back with a row open closes the row (the player's own Back asks first).
+    if (panelBack != null) {
+        DisposableEffect(panelBack) {
+            panelBack.value = {
+                if (panelOpen) {
+                    panelOpen = false
+                    runCatching { tabFocusRequester(selectedTab).requestFocus() }
+                    true
+                } else {
+                    false
+                }
+            }
+            onDispose { panelBack.value = null }
+        }
+    }
+
+    // The record / Add to Library button (owner: "Un toque hace todo, como YouTube TV").
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dvrOn by liveViewModel.cloudDvrEnabled.collectAsState()
+    val activeRecording = remember(cloudRecordings, channel?.id, program?.startMs, game?.id, dvrOn) {
+        liveViewModel.activeRecording(channel, program, game)
+    }
+    val eventInLibrary by remember(channel?.id, program?.startMs, game?.id) {
+        liveViewModel.eventInLibrary(channel, program, game)
+    }.collectAsState(initial = false)
+    val recordKind = when {
+        programState.isGame -> LiveRecordKind.GAME
+        programState.match?.isMovie == true -> LiveRecordKind.MOVIE
+        isShow || (programState.match == null && programState.canAdd) -> LiveRecordKind.SHOW
+        programState.match != null -> LiveRecordKind.SERIES
+        else -> LiveRecordKind.UNKNOWN
+    }
+    val titleIsLibrary = recordKind == LiveRecordKind.MOVIE || recordKind == LiveRecordKind.SERIES
+    val alreadyInLibrary = if (titleIsLibrary) programState.inLibrary else eventInLibrary || programState.inLibrary
+    val recordLook = when {
+        activeRecording != null -> LiveRecordLook.RECORDING
+        dvrOn && !titleIsLibrary -> LiveRecordLook.RECORD
+        alreadyInLibrary -> LiveRecordLook.IN_LIBRARY
+        else -> LiveRecordLook.ADD
+    }
+    val recordLabel = stringResource(
+        when (recordLook) {
+            LiveRecordLook.RECORDING -> R.string.rctv_player_recording
+            LiveRecordLook.IN_LIBRARY -> R.string.rctv_player_in_library
+            else -> R.string.rctv_player_add_to_library
+        }
+    )
+    var stopAsk by remember { mutableStateOf<com.nuvio.tv.data.dvr.DvrRecording?>(null) }
+    var gameAsk by remember { mutableStateOf<com.nuvio.tv.domain.model.SportsEvent?>(null) }
+    var seriesAsk by remember { mutableStateOf(false) }
+    val say: (Int) -> Unit = { message ->
+        com.nuvio.tv.core.diagnostics.RctvToast.makeText(context, context.getString(message), android.widget.Toast.LENGTH_LONG).show()
+    }
+    val onRecord: () -> Unit = {
+        val playing = channel
+        val recording = activeRecording
+        when {
+            // Red: "Stop Recording?" (only the profile that added it).
+            recording != null && recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING ->
+                if (recording.mine) stopAsk = recording else say(R.string.rctv_player_stop_not_yours)
+            recording != null -> say(R.string.rctv_player_record_starting)
+            programState.isAdding -> Unit
+            // A movie, or an account without Cloud DVR: the +, added (✓ once it's there).
+            !dvrOn || recordKind == LiveRecordKind.MOVIE ->
+                if (recordLook != LiveRecordLook.IN_LIBRARY) liveViewModel.addToLibrary(playing)
+            // A series: "Add to Library" or "Add to Library + Record new episodes".
+            recordKind == LiveRecordKind.SERIES ->
+                if (!programState.inLibrary || !programState.seriesRecording) seriesAsk = true
+            // A game: only this one, or every game of either team.
+            recordKind == LiveRecordKind.GAME -> scope.launch {
+                val found = game ?: if (playing != null && program != null) liveViewModel.gameOnNow(playing, program) else null
+                if (found != null && playing != null && !found.homeTeamId.isNullOrBlank() && !found.awayTeamId.isNullOrBlank()) {
+                    gameAsk = found
+                } else {
+                    liveViewModel.addToLibrary(playing)
+                }
+            }
+            // A TV show (news, a talk or game show): added, recorded now and its new episodes.
+            recordKind == LiveRecordKind.SHOW && playing != null -> liveViewModel.recordProgram(playing)
+            else -> liveViewModel.recordWhatsOn(playing)
+        }
+        onResetHideTimer()
+    }
+    // OK held on it: ★ PRIORITY (only on what can be recorded).
+    val priorityKey = game?.id ?: if (channel != null && program != null) {
+        com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.programEventId(channel, program)
+    } else {
+        null
+    }
+    val gameStart = game?.startTimeMs
+    val wholeRecording = dvr?.finished == true && (recordedShow != null || game != null)
+    val showGame = game != null && (wholeRecording || dvr == null || !dvr.isBehind(atMs) || gameStart == null ||
+        atMs >= gameStart - GAME_TITLE_EARLY_MS)
+    // RCTV (owner): a game is its name ("Saints at Panthers"); a whole recording its own name (the game,
+    // or the show), never what the channel had; else what's on where the timeline is.
+    val titleText = if (showGame && game != null) LiveGameTitle.of(game)
+    else if (wholeRecording && recordedShow != null) LiveProgramLibrary.cleanTitle(recordedShow.title).ifBlank { recordedShow.title }
+    else program?.let { LiveProgramLibrary.cleanTitle(it.title) }
+        ?: recordedShow?.let { LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
+        ?: uiState.title
+    val priority = com.nuvio.tv.ui.components.rememberDvrPriority(
+        eventKey = activeRecording?.eventKey ?: priorityKey,
+        title = titleText,
+        recordable = dvrOn && (activeRecording != null || recordKind == LiveRecordKind.SHOW || recordKind == LiveRecordKind.GAME),
+        inLibrary = activeRecording != null || eventInLibrary,
+        addToLibrary = {
+            channel?.let { playing ->
+                if (recordKind == LiveRecordKind.SHOW) liveViewModel.recordProgram(playing) else liveViewModel.addToLibrary(playing)
+            }
+        },
+        game = game,
+        channel = channel,
+        program = program
+    )
+    // A question on screen: the controls stay.
+    val asking = stopAsk != null || gameAsk != null || seriesAsk
+    LaunchedEffect(asking) {
+        while (asking) {
+            onResetHideTimer()
+            kotlinx.coroutines.delay(ASKING_KEEP_MS)
+        }
+    }
+    // The line under the title: "CBS • Next: NFL Football".
+    val nextProgram = remember(channel?.id, program?.endMs, guide) {
+        if (channel != null && program != null) liveViewModel.programAt(channel, program.endMs + 1) else null
+    }
+    val nextLabel = nextProgram?.let { stringResource(R.string.player_live_next_program, LiveProgramLibrary.cleanTitle(it.title)) }
+    val subline = when {
+        showGame && game != null -> listOfNotNull(
+            game.leagueName?.takeIf { it.isNotBlank() },
+            (channel?.name ?: uiState.title).takeIf { recordedShow == null }
+        )
+        wholeRecording -> listOfNotNull(recordedShow?.subtitle?.takeIf { it.isNotBlank() })
+        else -> listOfNotNull(
+            channel?.name?.takeIf { program != null && recordedShow == null },
+            nextLabel?.takeIf { program != null }
+        )
+    }.joinToString(" • ")
+    // HD: the versions and qualities as always, then the player's own choices (from the old ⋮).
+    val playerChoices = listOf(
+        LiveOption(icon = Icons.Default.AspectRatio, label = stringResource(R.string.rctv_player_aspect)) {
+            onEvent(PlayerEvent.OnToggleAspectRatio)
+        },
+        LiveOption(icon = Icons.Default.SwapHoriz, label = stringResource(R.string.rctv_player_engine)) {
+            onEvent(PlayerEvent.OnSwitchInternalPlayerEngine)
+        },
+        LiveOption(icon = Icons.Default.BarChart, label = stringResource(R.string.rctv_player_stats)) {
+            onEvent(PlayerEvent.OnShowStreamInfo)
+        }
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // The player's gradients, the bottom one taller to hold the tabs' content.
+        // RCTV (owner's design): a dark navy shade at the bottom (taller with a row open), a light one
+        // at the top for the clock.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp)
+                .height(120.dp)
                 .align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.62f)
+                .fillMaxHeight(if (panelOpen) 0.8f else 0.56f)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
-                        // RCTV (owner): a little darker under the text below (the cards'), not too much: the
-                        // channel still shows.
                         colorStops = arrayOf(
                             0f to Color.Transparent,
-                            0.35f to Color.Black.copy(alpha = 0.55f),
-                            0.6f to Color.Black.copy(alpha = 0.78f),
-                            1f to Color.Black.copy(alpha = 0.92f)
+                            0.32f to LiveShade.copy(alpha = 0.62f),
+                            0.68f to LiveShade.copy(alpha = 0.88f),
+                            1f to LiveShade.copy(alpha = 0.97f)
                         )
                     )
                 )
+        )
+        // The clock, top right.
+        Text(
+            text = dvrClockLabel(nowMs),
+            color = Color.White,
+            fontFamily = RctvDesign.BodyFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 18.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 26.dp, end = 44.dp)
         )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 12.dp)
+                .padding(start = 44.dp, end = 44.dp, top = 16.dp, bottom = 22.dp)
         ) {
-            // The channel and what's on.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val logo = channel?.logoUrl ?: uiState.logo
-                if (!logo.isNullOrBlank()) {
-                    AsyncImage(
-                        model = logo,
-                        contentDescription = channel?.name ?: uiState.title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .height(28.dp)
-                            .widthIn(max = 90.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                }
-                // RCTV (owner, the DVR): behind live, the time playing instead of LIVE; a whole
-                // recording (owner, 25 Dec 2026): its own time, watched / total, never LIVE.
-                when {
-                    dvr != null && dvr.finished -> DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs, text = dvrRecordingTimeLabel(atMs, dvr))
-                    dvr != null && dvr.isBehind(atMs) -> DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs)
-                    else -> LiveBadge()
-                }
+            // LIVE (no channel logo: owner, 28 Dec 2026). Behind live, the time playing; a whole
+            // recording (owner, 25 Dec 2026): its own time, watched / total, never LIVE.
+            when {
+                dvr != null && dvr.finished -> DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs, text = dvrRecordingTimeLabel(atMs, dvr))
+                dvr != null && dvr.isBehind(atMs) -> DvrTimeBadge(atMs = atMs, nowMs = dvr.nowMs)
+                else -> LiveBadge(large = true)
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(modifier = Modifier.weight(1f)) {
-                    // RCTV (owner): a game is its name ("Saints at Panthers"), the league and the channel
-                    // under it; going back on the timeline to before it, what was on then.
-                    // RCTV (owner, 25 Dec 2026: "Quiero que salga el nombre que es"): a whole recording
-                    // is its own name (the game, or the show and its episode), never what the channel had.
-                    val wholeRecording = dvr?.finished == true && (recordedShow != null || game != null)
-                    val gameStart = game?.startTimeMs
-                    val showGame = game != null && (wholeRecording || dvr == null || !dvr.isBehind(atMs) || gameStart == null ||
-                        atMs >= gameStart - GAME_TITLE_EARLY_MS)
+                    // The program's name in text, never a logo (owner).
                     Text(
-                        text = if (showGame && game != null) LiveGameTitle.of(game)
-                        else if (wholeRecording && recordedShow != null) LiveProgramLibrary.cleanTitle(recordedShow.title).ifBlank { recordedShow.title }
-                        else program?.let { LiveProgramLibrary.cleanTitle(it.title) }
-                            ?: recordedShow?.let { LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
-                            ?: uiState.title,
+                        text = titleText,
                         color = Color.White,
-                        fontSize = 22.sp,
+                        fontFamily = RctvDesign.TitleFont,
                         fontWeight = FontWeight.ExtraBold,
+                        fontSize = 34.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val secondLine = when {
-                        showGame && game != null -> listOfNotNull(
-                            game.leagueName?.takeIf { it.isNotBlank() },
-                            (channel?.name ?: uiState.title).takeIf { recordedShow == null }
-                        )
-                        wholeRecording -> listOfNotNull(recordedShow?.subtitle?.takeIf { it.isNotBlank() })
-                        else -> listOfNotNull(
-                            (program?.subtitle ?: recordedShow?.subtitle?.takeIf { program == null })?.takeIf { it.isNotBlank() },
-                            channel?.name?.takeIf { program != null && recordedShow == null }
-                        )
-                    }.joinToString(" · ")
-                    if (secondLine.isNotBlank()) {
+                    if (subline.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = secondLine,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = subline,
+                            color = RctvDesign.TextSoft,
+                            fontFamily = RctvDesign.BodyFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                // RCTV (as YouTube TV): a game on now: its stats and the league's games, at the right
-                // above the timeline; Down goes back to the timeline, Up to full screen.
+                // RCTV (as YouTube TV): a game on now: its stats, at the right above the timeline;
+                // Down goes back to the timeline, Up to full screen.
                 if (onOpenGameCenter != null) {
                     Spacer(modifier = Modifier.width(16.dp))
-                    IconButton(
+                    LiveCircleButton(
+                        label = stringResource(R.string.player_live_game_stats),
                         onClick = onOpenGameCenter,
+                        onFocused = onResetHideTimer,
                         modifier = Modifier
-                            .size(44.dp)
                             .focusRequester(statsRequester)
                             .focusProperties { down = progressFocusRequester }
                             .onPreviewKeyEvent { event ->
@@ -395,21 +561,8 @@ internal fun LiveTvPlayerOverlay(
                                 } else {
                                     false
                                 }
-                            }
-                            .onFocusChanged { if (it.isFocused) onResetHideTimer() },
-                        colors = IconButtonDefaults.colors(
-                            containerColor = Color.Black.copy(alpha = 0.45f),
-                            focusedContainerColor = Color.White,
-                            contentColor = Color.White,
-                            focusedContentColor = Color.Black
-                        ),
-                        border = IconButtonDefaults.border(
-                            border = androidx.tv.material3.Border(
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                                shape = CircleShape
-                            )
-                        ),
-                        shape = IconButtonDefaults.shape(shape = CircleShape)
+                            },
+                        labelBelow = true
                     ) {
                         Icon(
                             imageVector = Icons.Default.BarChart,
@@ -419,9 +572,9 @@ internal fun LiveTvPlayerOverlay(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             // RCTV (as YouTube TV): the timeline can be selected (a live channel doesn't move along
-            // it): Up from it goes to the game's stats, or back to full screen; Down to the tabs.
+            // it): Up from it goes to the game's stats, or back to full screen; Down to the buttons.
             LiveTimeline(
                 program = program,
                 nowMs = dvr?.nowMs ?: nowMs,
@@ -473,174 +626,175 @@ internal fun LiveTvPlayerOverlay(
                         }
                     }
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // The tabs: focusing one shows its content below.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // Down goes into the tab's content (when it has something to choose).
+            // Pause, Record / Add to Library, HD, Subtitles, ⓘ | Go to Live, Networks, Catch Up,
+            // Episodes, More to Watch (owner's order). The options open their row on OK.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Down goes into the open row (when it has something to choose).
                 val contentFocusable = when (shownTab) {
-                    LiveTab.LIBRARY -> programState.isLoading || programState.canAdd
                     LiveTab.NETWORKS -> guide.channels.isNotEmpty()
                     LiveTab.EPISODES -> if (isShow) showEpisodes.isNotEmpty() else episodesState.seasons.isNotEmpty()
                     LiveTab.MORE_TO_WATCH -> moreState.items.isNotEmpty() || moreState.channels.isNotEmpty()
                     LiveTab.CATCH_UP -> catchUpState.programs.isNotEmpty()
                     else -> true
                 }
+                val upToBar = Modifier.focusProperties { up = progressFocusRequester }
                 val tabModifier: (LiveTab) -> Modifier = { tab ->
                     Modifier
                         .focusRequester(tabFocusRequester(tab))
                         .focusProperties {
-                            if (contentFocusable) down = contentEntry
+                            if (panelOpen && contentFocusable) down = contentEntry
                             up = progressFocusRequester
                         }
                         .onFocusChanged {
                             if (it.isFocused) {
-                                selectedTab = tab
+                                // With a row open, the row follows the option the remote is on.
+                                if (panelOpen) selectedTab = tab
                                 onResetHideTimer()
                             }
                         }
                 }
-                // RCTV Key Plays (owner, 23 Dec 2026): catching up, OK opens these with a button to
-                // leave the plays (the game plays on from there).
-                dvr?.onExitKeyPlays?.let { exitKeyPlays ->
-                    DvrKeyPlaysExitButton(
-                        onClick = exitKeyPlays,
-                        modifier = Modifier.focusProperties { up = progressFocusRequester }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                // RCTV (owner, the DVR as YouTube TV): behind live, back to live in one press (never
-                // in a whole recording, owner, 25 Dec 2026: "ya no me vas a poner el Go to Live").
-                if (dvr != null && dvr.isBehind(atMs) && !dvr.finished) {
-                    DvrGoLiveButton(
-                        onClick = dvr.onGoLive,
-                        modifier = Modifier.focusProperties { up = progressFocusRequester }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                LiveIconTab(
-                    icon = Icons.Default.MoreVert,
-                    contentDescription = stringResource(R.string.cd_more_actions),
-                    selected = shownTab == LiveTab.MORE,
-                    onClick = { runCatching { contentEntry.requestFocus() } },
-                    modifier = tabModifier(LiveTab.MORE)
-                )
-                LiveIconTab(
-                    icon = Icons.Default.HighQuality,
-                    contentDescription = stringResource(R.string.player_live_quality),
-                    selected = shownTab == LiveTab.QUALITY,
-                    onClick = { runCatching { contentEntry.requestFocus() } },
-                    modifier = tabModifier(LiveTab.QUALITY)
-                )
-                if (gameLanguage != null) {
-                    LiveIconTab(
-                        icon = Icons.Default.Language,
-                        contentDescription = stringResource(R.string.player_live_game_audio),
-                        selected = shownTab == LiveTab.AUDIO,
-                        onClick = { runCatching { contentEntry.requestFocus() } },
-                        modifier = tabModifier(LiveTab.AUDIO)
-                    )
-                }
-                LiveIconTab(
-                    icon = Icons.Default.ClosedCaption,
-                    contentDescription = stringResource(R.string.cd_subtitles),
-                    selected = shownTab == LiveTab.CAPTIONS,
-                    // RCTV (owner, as YouTube TV): OK on CC turns the captions on at once (the
-                    // channel's English ones first, else its first), and off again; the row below
-                    // still shows which, and the caption style. A channel without captions: OK
-                    // goes down to the row, as before.
+                LiveCircleButton(
+                    label = stringResource(if (uiState.isPlaying) R.string.rctv_player_pause else R.string.rctv_player_play),
                     onClick = {
-                        val tracks = uiState.subtitleTracks
-                        val captionsOn = tracks.any { it.isSelected } || uiState.selectedAddonSubtitle != null
-                        when {
-                            captionsOn -> onEvent(PlayerEvent.OnDisableSubtitles)
-                            tracks.isNotEmpty() -> {
-                                val track = tracks.firstOrNull { it.language?.lowercase()?.startsWith("en") == true }
-                                    ?: tracks.first()
-                                onEvent(PlayerEvent.OnSelectSubtitleTrack(track.index))
-                            }
-                            else -> runCatching { contentEntry.requestFocus() }
-                        }
+                        onEvent(PlayerEvent.OnPlayPause)
                         onResetHideTimer()
                     },
+                    onFocused = onResetHideTimer,
+                    modifier = upToBar
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                LiveCircleButton(
+                    label = recordLabel,
+                    onClick = onRecord,
+                    onLongClick = priority?.toggle,
+                    onFocused = onResetHideTimer,
+                    modifier = upToBar
+                ) {
+                    LiveRecordIcon(recordLook)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                LiveCircleButton(
+                    label = stringResource(R.string.rctv_player_quality),
+                    selected = panelOpen && shownTab == LiveTab.QUALITY,
+                    onClick = { openPanelFor(LiveTab.QUALITY) },
+                    modifier = tabModifier(LiveTab.QUALITY)
+                ) {
+                    Text(
+                        text = "HD",
+                        fontFamily = RctvDesign.BodyFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .border(1.6.dp, androidx.tv.material3.LocalContentColor.current, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                LiveCircleButton(
+                    label = stringResource(R.string.rctv_player_subtitles_audio),
+                    selected = panelOpen && shownTab == LiveTab.CAPTIONS,
+                    onClick = { openPanelFor(LiveTab.CAPTIONS) },
                     modifier = tabModifier(LiveTab.CAPTIONS)
-                )
-                LiveIconTab(
-                    icon = if (programState.inLibrary) Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,
-                    contentDescription = stringResource(R.string.hero_add_to_library),
-                    selected = shownTab == LiveTab.LIBRARY,
-                    onClick = { runCatching { contentEntry.requestFocus() } },
-                    modifier = tabModifier(LiveTab.LIBRARY)
-                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ClosedCaptionOutlined,
+                        contentDescription = stringResource(R.string.cd_subtitles),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                LiveCircleButton(
+                    label = stringResource(R.string.rctv_player_info),
+                    selected = panelOpen && shownTab == LiveTab.INFO,
+                    onClick = { openPanelFor(LiveTab.INFO) },
+                    modifier = tabModifier(LiveTab.INFO)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.InfoOutlined,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 6.dp)
+                        .padding(horizontal = 14.dp)
                         .width(1.dp)
-                        .height(20.dp)
-                        .background(Color.White.copy(alpha = 0.4f))
+                        .height(26.dp)
+                        .background(Color.White.copy(alpha = 0.35f))
                 )
+                // RCTV Key Plays (owner, 23 Dec 2026): catching up, the button to leave the plays (in
+                // Go to Live's place, only while they're watched).
+                val exitKeyPlays = dvr?.onExitKeyPlays
+                if (exitKeyPlays != null) {
+                    DvrKeyPlaysExitButton(onClick = exitKeyPlays, modifier = upToBar)
+                    Spacer(modifier = Modifier.width(10.dp))
+                } else if (dvr != null && dvr.isBehind(atMs) && !dvr.finished) {
+                    // RCTV (owner, 28 Dec 2026): behind live on a channel being recorded or with Catch
+                    // Up, back to live in one press; never live, never in a whole recording.
+                    LiveGoLivePill(onClick = dvr.onGoLive, modifier = upToBar)
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
                 LiveTextTab(
-                    icon = Icons.Default.LiveTv,
                     label = stringResource(R.string.player_live_networks),
-                    selected = shownTab == LiveTab.NETWORKS,
-                    onClick = { runCatching { contentEntry.requestFocus() } },
+                    selected = panelOpen && shownTab == LiveTab.NETWORKS,
+                    onClick = { openPanelFor(LiveTab.NETWORKS) },
                     modifier = tabModifier(LiveTab.NETWORKS)
                 )
                 // RCTV (owner: Altitude showed a talk show while its guide said Kings at Nuggets):
                 // a game opened from Sports, one press and its next channel showing it opens.
                 if (uiState.liveGameHasOtherChannel) {
                     LiveTextTab(
-                        icon = Icons.Default.SwapHoriz,
                         label = stringResource(R.string.player_live_not_the_game),
                         selected = false,
                         onClick = {
                             onEvent(PlayerEvent.OnNotTheGame)
                             onHideControls()
                         },
-                        modifier = Modifier
-                            .focusProperties { up = progressFocusRequester }
-                            .onFocusChanged { if (it.isFocused) onResetHideTimer() }
+                        modifier = upToBar.onFocusChanged { if (it.isFocused) onResetHideTimer() }
                     )
                 }
                 if (hasCatchUp) {
                     LiveTextTab(
-                        icon = Icons.Default.History,
                         label = stringResource(R.string.player_live_catch_up),
-                        selected = shownTab == LiveTab.CATCH_UP,
-                        onClick = { runCatching { contentEntry.requestFocus() } },
+                        selected = panelOpen && shownTab == LiveTab.CATCH_UP,
+                        onClick = { openPanelFor(LiveTab.CATCH_UP) },
                         modifier = tabModifier(LiveTab.CATCH_UP)
                     )
                 }
                 if (seriesMatch != null || isShow) {
                     LiveTextTab(
-                        icon = Icons.AutoMirrored.Filled.List,
                         label = stringResource(R.string.player_live_episodes),
-                        selected = shownTab == LiveTab.EPISODES,
-                        onClick = { runCatching { contentEntry.requestFocus() } },
+                        selected = panelOpen && shownTab == LiveTab.EPISODES,
+                        onClick = { openPanelFor(LiveTab.EPISODES) },
                         modifier = tabModifier(LiveTab.EPISODES)
                     )
                 }
-                // RCTV (owner): always the last tab.
+                // RCTV (owner): always the last.
                 LiveTextTab(
-                    icon = Icons.Default.ViewCarousel,
                     label = stringResource(R.string.player_live_more_to_watch),
-                    selected = shownTab == LiveTab.MORE_TO_WATCH,
-                    onClick = { runCatching { contentEntry.requestFocus() } },
+                    selected = panelOpen && shownTab == LiveTab.MORE_TO_WATCH,
+                    onClick = { openPanelFor(LiveTab.MORE_TO_WATCH) },
                     modifier = tabModifier(LiveTab.MORE_TO_WATCH)
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
 
-            // The focused tab's content.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-            ) {
-                when (shownTab) {
+            // The chosen option's row.
+            if (panelOpen) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(196.dp)
+                ) {
+                    when (shownTab) {
                     LiveTab.EPISODES -> if (isShow) ShowEpisodesRow(
                         items = showEpisodes,
                         entry = contentEntry,
@@ -710,47 +864,27 @@ internal fun LiveTvPlayerOverlay(
                             }
                         }
                     )
-                    LiveTab.LIBRARY -> LibraryCard(
+                    LiveTab.INFO -> LibraryCard(
                         channel = channel,
                         program = program,
                         state = programState,
                         entry = contentEntry,
                         itemModifier = upToTab,
                         onFocused = onResetHideTimer,
-                        onAdd = { liveViewModel.addToLibrary(channel) },
-                        onMoreInfo = onOpenTitle
+                        // RCTV (owner, 28 Dec 2026): the very same as the record button, and its look.
+                        addLabel = recordLabel,
+                        addIcon = { LiveRecordIcon(recordLook, size = 14.dp) },
+                        onAdd = onRecord,
+                        onMoreInfo = onOpenTitle,
+                        onReportProblem = onReportProblem
                     )
-                    LiveTab.AUDIO -> OptionsRow(
-                        options = listOf(
-                            LiveOption(glyph = "EN", label = "English", checked = gameLanguage?.spanish == false) {
-                                if (gameLanguage?.spanish == true) gameLanguage.onChoose(false)
-                            },
-                            LiveOption(glyph = "ES", label = "Español", checked = gameLanguage?.spanish == true) {
-                                if (gameLanguage?.spanish == false) gameLanguage.onChoose(true)
-                            }
-                        ),
+                    LiveTab.CAPTIONS -> CaptionsAudioPanel(
+                        uiState = uiState,
+                        gameLanguage = gameLanguage,
                         entry = contentEntry,
                         itemModifier = upToTab,
-                        onFocused = onResetHideTimer
-                    )
-                    LiveTab.CAPTIONS -> OptionsRow(
-                        options = buildList {
-                            val captionsOff = uiState.subtitleTracks.none { it.isSelected } && uiState.selectedAddonSubtitle == null
-                            add(LiveOption(glyph = "CC", label = stringResource(R.string.player_live_no_captions), checked = captionsOff) {
-                                onEvent(PlayerEvent.OnDisableSubtitles)
-                            })
-                            uiState.subtitleTracks.forEach { track ->
-                                add(LiveOption(glyph = "CC", label = track.name, checked = track.isSelected) {
-                                    onEvent(PlayerEvent.OnSelectSubtitleTrack(track.index))
-                                })
-                            }
-                            add(LiveOption(icon = Icons.Default.Edit, label = stringResource(R.string.player_live_caption_style)) {
-                                onEvent(PlayerEvent.OnOpenSubtitleStylePanel)
-                            })
-                        },
-                        entry = contentEntry,
-                        itemModifier = upToTab,
-                        onFocused = onResetHideTimer
+                        onFocused = onResetHideTimer,
+                        onEvent = onEvent
                     )
                     LiveTab.QUALITY -> OptionsRow(
                         options = buildList {
@@ -854,54 +988,111 @@ internal fun LiveTvPlayerOverlay(
                                     ) { onEvent(PlayerEvent.OnSelectVideoQuality(quality.height)) }
                                 )
                             }
-                        },
+                        } + playerChoices,
                         entry = contentEntry,
                         itemModifier = upToTab,
                         onFocused = onResetHideTimer
                     )
-                    LiveTab.MORE -> OptionsRow(
-                        options = buildList {
-                            val audio = uiState.audioTracks.firstOrNull { it.isSelected }?.name
-                            add(LiveOption(icon = Icons.Default.MusicNote, label = stringResource(R.string.player_live_audio), detail = audio) {
-                                onEvent(PlayerEvent.OnShowAudioOverlay)
-                            })
-                            add(LiveOption(icon = Icons.Default.AspectRatio, label = stringResource(R.string.cd_aspect_ratio)) {
-                                onEvent(PlayerEvent.OnToggleAspectRatio)
-                            })
-                            add(LiveOption(icon = Icons.Default.SwapHoriz, label = stringResource(R.string.cd_switch_player_engine)) {
-                                onEvent(PlayerEvent.OnSwitchInternalPlayerEngine)
-                            })
-                            add(LiveOption(icon = Icons.Default.BarChart, label = stringResource(R.string.player_live_stats)) {
-                                onEvent(PlayerEvent.OnShowStreamInfo)
-                            })
-                            onReportProblem?.let { report ->
-                                add(LiveOption(icon = Icons.Default.BugReport, label = stringResource(R.string.bug_report_title)) {
-                                    report()
-                                })
-                            }
-                        },
-                        entry = contentEntry,
-                        itemModifier = upToTab,
-                        onFocused = onResetHideTimer
-                    )
+                    }
                 }
             }
+        }
+
+        // RCTV (owner's design, 28 Dec 2026): "Stop Recording?" over the dimmed player.
+        stopAsk?.let { recording ->
+            LivePlayerDialog(
+                title = stringResource(R.string.rctv_player_stop_title),
+                body = stringResource(R.string.rctv_player_stop_body, titleText),
+                icon = { LiveRecordIcon(LiveRecordLook.RECORDING, size = 30.dp, tint = Color.White) },
+                choices = listOf(
+                    LiveDialogChoice(stringResource(R.string.rctv_player_keep_recording), LiveDialogTone.PRIMARY) {
+                        stopAsk = null
+                    },
+                    LiveDialogChoice(stringResource(R.string.rctv_player_stop_recording), LiveDialogTone.DANGER) {
+                        stopAsk = null
+                        liveViewModel.stopRecording(recording)
+                    },
+                    LiveDialogChoice(stringResource(R.string.rctv_player_stop_and_remove), LiveDialogTone.DANGER) {
+                        stopAsk = null
+                        liveViewModel.stopAndRemove(recording, channel, program, game)
+                    }
+                ),
+                onDismiss = { stopAsk = null }
+            )
+        }
+        // A game: only this one, or every game of either team (My Teams records them).
+        gameAsk?.let { found ->
+            val playing = channel
+            val name = found.name.ifBlank { "${found.awayTeamName} vs ${found.homeTeamName}" }
+            LivePlayerDialog(
+                title = stringResource(R.string.rctv_player_record_game_title, name),
+                body = null,
+                icon = { LiveRecordIcon(LiveRecordLook.RECORD, size = 30.dp, tint = Color.White) },
+                choices = listOfNotNull(
+                    LiveDialogChoice(stringResource(R.string.rctv_player_record_only_this), LiveDialogTone.PRIMARY) {
+                        gameAsk = null
+                        if (playing != null) liveViewModel.recordGame(playing, found, program, teamId = null)
+                    },
+                    found.awayTeamId?.let { teamId ->
+                        LiveDialogChoice(stringResource(R.string.rctv_player_record_team, found.awayTeamName), LiveDialogTone.PLAIN) {
+                            gameAsk = null
+                            if (playing != null) liveViewModel.recordGame(playing, found, program, teamId)
+                        }
+                    },
+                    found.homeTeamId?.let { teamId ->
+                        LiveDialogChoice(stringResource(R.string.rctv_player_record_team, found.homeTeamName), LiveDialogTone.PLAIN) {
+                            gameAsk = null
+                            if (playing != null) liveViewModel.recordGame(playing, found, program, teamId)
+                        }
+                    }
+                ),
+                onDismiss = { gameAsk = null }
+            )
+        }
+        // A series: "Add to Library" or "Add to Library + Record new episodes".
+        if (seriesAsk) {
+            val name = programState.match?.name ?: titleText
+            LivePlayerDialog(
+                title = stringResource(R.string.rctv_player_series_title, name),
+                body = null,
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                },
+                choices = listOf(
+                    LiveDialogChoice(stringResource(R.string.rctv_player_series_add), LiveDialogTone.PRIMARY) {
+                        seriesAsk = false
+                        liveViewModel.addSeries(recordNew = false)
+                    },
+                    LiveDialogChoice(stringResource(R.string.rctv_player_series_add_record), LiveDialogTone.PLAIN) {
+                        seriesAsk = false
+                        liveViewModel.addSeries(recordNew = true)
+                    }
+                ),
+                onDismiss = { seriesAsk = false }
+            )
         }
     }
 }
 
 /** The red LIVE badge. */
 @Composable
-private fun LiveBadge() {
+private fun LiveBadge(large: Boolean = false) {
     Text(
         text = stringResource(R.string.player_live_badge),
         color = Color.White,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
+        fontFamily = RctvDesign.BodyFont,
+        fontSize = if (large) 13.sp else 10.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = if (large) 0.6.sp else 0.sp,
         modifier = Modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(Color(0xFFE5202E))
-            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(if (large) 5.dp else 3.dp))
+            .background(LiveRed)
+            .padding(horizontal = if (large) 9.dp else 5.dp, vertical = if (large) 3.dp else 1.dp)
     )
 }
 
@@ -933,6 +1124,14 @@ private fun LiveTimeline(
     val recordedUpTo = program?.takeIf { dvr != null && !whole }?.let { p ->
         ((nowMs - p.startMs).toFloat() / (p.endMs - p.startMs).coerceAtLeast(1L)).coerceIn(progress, 1f)
     }
+    // RCTV (owner's design, 28 Dec 2026): its start at the left, its end at the right, the part
+    // watched in white with a round white knob where it plays.
+    val timeStyle = androidx.compose.ui.text.TextStyle(
+        color = Color.White,
+        fontFamily = RctvDesign.BodyFont,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -942,18 +1141,27 @@ private fun LiveTimeline(
             }
             .focusable()
     ) {
+        val startLabel = when {
+            whole && dvr != null -> dvrLengthLabel(atMs - dvr.recordingStartMs)
+            program != null -> dvrClockLabel(program.startMs)
+            else -> null
+        }
+        if (startLabel != null) {
+            Text(text = startLabel, style = timeStyle)
+            Spacer(modifier = Modifier.width(14.dp))
+        }
         BoxWithConstraints(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .weight(1f)
-                .height(16.dp)
+                .height(20.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (focused) 6.dp else 4.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White.copy(alpha = if (focused) 0.45f else 0.3f))
+                    .background(Color.White.copy(alpha = if (focused) 0.32f else 0.24f))
             ) {
                 if (recordedUpTo != null && recordedUpTo > progress) {
                     Box(
@@ -961,7 +1169,7 @@ private fun LiveTimeline(
                             .fillMaxHeight()
                             .fillMaxWidth(recordedUpTo)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(Color.White.copy(alpha = 0.55f))
+                            .background(Color.White.copy(alpha = 0.5f))
                     )
                 }
                 Box(
@@ -969,18 +1177,18 @@ private fun LiveTimeline(
                         .fillMaxHeight()
                         .fillMaxWidth(progress)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(accent)
-                )
-            }
-            if (focused || whole || (dvr != null && dvr.isBehind(atMs))) {
-                Box(
-                    modifier = Modifier
-                        .offset(x = (maxWidth * progress - 7.dp).coerceAtLeast(0.dp))
-                        .size(14.dp)
-                        .clip(CircleShape)
                         .background(Color.White)
                 )
             }
+            val knob = if (focused) 18.dp else 13.dp
+            Box(
+                modifier = Modifier
+                    .offset(x = (maxWidth * progress - knob / 2).coerceAtLeast(0.dp))
+                    .size(knob)
+                    .rctvGlow(focused, knob / 2)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
             // RCTV Cloud DVR (owner: "el thumbnail como el Seekr que tenemos en las películas"): moving
             // the timeline through the account's recording: the picture of that moment over the dot,
             // with its clock time, as the movies' timeline.
@@ -998,85 +1206,80 @@ private fun LiveTimeline(
                 )
             }
         }
-        if (whole) {
-            // A whole recording: its time is over the title (watched / total).
-        } else if (dvr != null && (dvr.previewMs != null || dvr.isBehind(atMs))) {
+        val endLabel = when {
+            // A whole recording: how long it is.
+            whole && dvr != null -> dvrLengthLabel(dvr.recordingEndMs - dvr.recordingStartMs)
             // RCTV (owner, the DVR): the time there and how far behind live ("9:14 PM · −12:30").
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = dvrPositionLabel(atMs, nowMs),
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-        } else if (program != null) {
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = timeRange(program),
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
+            dvr != null && (dvr.previewMs != null || dvr.isBehind(atMs)) -> dvrPositionLabel(atMs, nowMs)
+            program != null -> dvrClockLabel(program.endMs)
+            else -> null
+        }
+        if (endLabel != null) {
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(text = endLabel, style = timeStyle)
         }
     }
 }
 
-/** A round icon tab, like the player's buttons: white when focused, a soft white when its content shows. */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun LiveIconTab(
-    icon: ImageVector,
-    contentDescription: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.size(34.dp),
-        colors = IconButtonDefaults.colors(
-            containerColor = if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent,
-            focusedContainerColor = Color.White,
-            contentColor = Color.White,
-            focusedContentColor = Color.Black
-        ),
-        shape = IconButtonDefaults.shape(shape = CircleShape)
-    ) {
-        Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(18.dp))
-    }
-}
-
-/** A pill tab with an icon and a name ("Networks"). */
+/**
+ * An option in text ("Networks"), his design: royal pill with a glowing border when the remote is on
+ * it, a white line under it when its row is open.
+ */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun LiveTextTab(
-    icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
-        modifier = modifier.height(34.dp),
+        modifier = modifier
+            .height(42.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .rctvGlow(focused, 21.dp),
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent,
-            contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black
+            containerColor = Color.Transparent,
+            contentColor = if (selected) Color.White else RctvDesign.TextSoft,
+            focusedContainerColor = RctvDesign.Royal,
+            focusedContentColor = Color.White,
+            pressedContainerColor = RctvDesign.RoyalDeep,
+            pressedContentColor = Color.White
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = BorderStroke(1.5.dp, RctvDesign.RoyalLight), shape = CircleShape)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = label, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(
+                text = label,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                maxLines = 1,
+                modifier = if (selected && !focused) {
+                    Modifier.drawBehind {
+                        val y = size.height + 4.dp.toPx()
+                        drawLine(
+                            color = Color.White,
+                            start = androidx.compose.ui.geometry.Offset(0f, y),
+                            end = androidx.compose.ui.geometry.Offset(size.width, y),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
         }
     }
 }
@@ -1186,7 +1389,7 @@ private fun CatchUpRow(
                         containerColor = Color.White.copy(alpha = 0.14f),
                         focusedContainerColor = Color.White.copy(alpha = 0.22f)
                     ),
-                    border = tileCardBorder(RoundedCornerShape(10.dp)),
+                    border = liveCardBorder(RoundedCornerShape(10.dp)),
                     scale = CardDefaults.scale(focusedScale = 1.04f)
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -1369,7 +1572,7 @@ private fun LiveChannelCard(
                 containerColor = Color.White.copy(alpha = 0.14f),
                 focusedContainerColor = Color.White.copy(alpha = 0.22f)
             ),
-            border = tileCardBorder(RoundedCornerShape(10.dp)),
+            border = liveCardBorder(RoundedCornerShape(10.dp)),
             scale = CardDefaults.scale(focusedScale = 1.04f)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -1428,7 +1631,7 @@ private fun LiveChannelCard(
                 if (isPlaying) {
                     // RCTV: the channel on now, as YouTube TV.
                     Text(
-                        text = stringResource(R.string.player_live_playing),
+                        text = stringResource(R.string.rctv_player_watching),
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1436,7 +1639,7 @@ private fun LiveChannelCard(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp)
-                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                            .background(RctvDesign.Royal, RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -1452,7 +1655,7 @@ private fun LiveChannelCard(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(onNow.progressAt(nowMs))
-                                .background(NuvioTheme.palette.accentBrush())
+                                .background(Color.White)
                         )
                     }
                 }
@@ -1468,7 +1671,8 @@ private fun LiveChannelCard(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = listOfNotNull(item.name, onNow?.let { airingLabel(it) }).joinToString(" · "),
+            // RCTV (owner's design): "CBS • 1:00 PM – 2:00 PM".
+            text = listOfNotNull(item.name, onNow?.let { timeRange(it) }).joinToString(" • "),
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -1501,8 +1705,12 @@ private fun LibraryCard(
     entry: FocusRequester,
     itemModifier: Modifier,
     onFocused: () -> Unit,
+    /** RCTV (owner, 28 Dec 2026): the record button's own words and look ("Add to Library", "Recording"…). */
+    addLabel: String,
+    addIcon: @Composable () -> Unit,
     onAdd: () -> Unit,
-    onMoreInfo: (LiveProgramMatch) -> Unit
+    onMoreInfo: (LiveProgramMatch) -> Unit,
+    onReportProblem: (() -> Unit)? = null
 ) {
     val match = state.match
     Row(
@@ -1573,64 +1781,38 @@ private fun LibraryCard(
             modifier = Modifier.width(190.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            when {
-                // RCTV (owner, 23 Dec 2026): a game: added as the game (and recorded) at once, TMDB
-                // isn't waited for.
-                state.isGame && program != null -> LivePillButton(
-                    label = stringResource(R.string.hero_add_to_library),
-                    onClick = onAdd,
-                    enabled = !state.isAdding,
-                    modifier = itemModifier
-                        .focusRequester(entry)
-                        .onFocusChanged { if (it.isFocused) onFocused() }
+            // RCTV (owner, 28 Dec 2026): "Add to Library" does exactly what the record button does, and
+            // always looks the same as it.
+            LivePillButton(
+                label = addLabel,
+                leading = addIcon,
+                onClick = onAdd,
+                enabled = !state.isAdding,
+                modifier = itemModifier
+                    .focusRequester(entry)
+                    .onFocusChanged { if (it.isFocused) onFocused() }
+            )
+            if (match != null) {
+                LivePillButton(
+                    label = stringResource(R.string.player_live_more_info),
+                    icon = Icons.Default.Info,
+                    onClick = { onMoreInfo(match) },
+                    modifier = itemModifier.onFocusChanged { if (it.isFocused) onFocused() }
                 )
-                state.isLoading -> LivePillButton(
-                    label = stringResource(R.string.livetv_library_looking_up),
-                    onClick = {},
-                    modifier = itemModifier
-                        .focusRequester(entry)
-                        .onFocusChanged { if (it.isFocused) onFocused() }
-                )
-                match != null -> {
-                    LivePillButton(
-                        label = stringResource(if (state.inLibrary) R.string.player_live_added_to_library else R.string.hero_add_to_library),
-                        icon = if (state.inLibrary) Icons.Default.Check else null,
-                        onClick = onAdd,
-                        enabled = !state.isAdding,
-                        modifier = itemModifier
-                            .focusRequester(entry)
-                            .onFocusChanged { if (it.isFocused) onFocused() }
-                    )
-                    LivePillButton(
-                        label = stringResource(R.string.player_live_more_info),
-                        icon = Icons.Default.Info,
-                        onClick = { onMoreInfo(match) },
-                        modifier = itemModifier.onFocusChanged { if (it.isFocused) onFocused() }
-                    )
-                }
-                // RCTV: TMDB couldn't be asked: nothing said (it isn't "not on TMDB").
-                state.lookupFailed -> Unit
-                // RCTV (owner, 23 Dec 2026): not on TMDB (news, a special): the program itself, as
-                // from the Guide (recorded when the account records).
-                state.canAdd -> LivePillButton(
-                    label = stringResource(R.string.hero_add_to_library),
-                    onClick = onAdd,
-                    enabled = !state.isAdding,
-                    modifier = itemModifier
-                        .focusRequester(entry)
-                        .onFocusChanged { if (it.isFocused) onFocused() }
-                )
-                else -> Text(
-                    text = stringResource(R.string.livetv_library_not_on_tmdb),
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 12.sp
+            }
+            if (onReportProblem != null) {
+                LivePillButton(
+                    label = stringResource(R.string.bug_report_title),
+                    icon = Icons.Default.BugReport,
+                    onClick = onReportProblem,
+                    modifier = itemModifier.onFocusChanged { if (it.isFocused) onFocused() }
                 )
             }
         }
     }
 }
 
-/** A rounded button for the ✓ tab's actions, white on focus. */
+/** A rounded button of the ⓘ card (his design: glass, royal with a glow when the remote is on it). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun LivePillButton(
@@ -1638,38 +1820,59 @@ private fun LivePillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    leading: (@Composable () -> Unit)? = null,
     enabled: Boolean = true
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(19.dp)
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 34.dp),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(17.dp)),
+            .heightIn(min = 38.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .rctvGlow(focused, 19.dp),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.16f),
+            containerColor = RctvDesign.Glass.copy(alpha = 0.8f),
             contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
-            disabledContainerColor = Color.White.copy(alpha = 0.1f),
+            focusedContainerColor = RctvDesign.Royal,
+            focusedContentColor = Color.White,
+            pressedContainerColor = RctvDesign.RoyalDeep,
+            pressedContentColor = Color.White,
+            disabledContainerColor = RctvDesign.Glass.copy(alpha = 0.5f),
             disabledContentColor = Color.White.copy(alpha = 0.6f)
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(border = BorderStroke(1.5.dp, RctvDesign.RoyalLight), shape = shape)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 34.dp)
+                .heightIn(min = 38.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            if (icon != null) {
-                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
+            if (leading != null) {
+                Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) { leading() }
+                Spacer(modifier = Modifier.width(8.dp))
+            } else if (icon != null) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
             }
-            Text(text = label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = label,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1731,7 +1934,7 @@ private fun OptionsRow(
                         containerColor = Color.White.copy(alpha = 0.14f),
                         focusedContainerColor = Color.White.copy(alpha = 0.26f)
                     ),
-                    border = tileCardBorder(RoundedCornerShape(10.dp)),
+                    border = liveCardBorder(RoundedCornerShape(10.dp)),
                     scale = CardDefaults.scale(focusedScale = 1.05f)
                 ) {
                     Column(
@@ -1906,7 +2109,7 @@ private fun EpisodesContent(
                             containerColor = Color.White.copy(alpha = 0.14f),
                             focusedContainerColor = Color.White.copy(alpha = 0.22f)
                         ),
-                        border = tileCardBorder(RoundedCornerShape(10.dp)),
+                        border = liveCardBorder(RoundedCornerShape(10.dp)),
                         scale = CardDefaults.scale(focusedScale = 1.04f)
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -1922,7 +2125,7 @@ private fun EpisodesContent(
                             if (isAiring) {
                                 // RCTV: "Playing" on the episode on now, as YouTube TV.
                                 Text(
-                                    text = stringResource(R.string.player_live_playing),
+                                    text = stringResource(R.string.rctv_player_watching),
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -2127,7 +2330,7 @@ private fun ShowEpisodesRow(
                         containerColor = Color.White.copy(alpha = 0.14f),
                         focusedContainerColor = Color.White.copy(alpha = 0.22f)
                     ),
-                    border = tileCardBorder(RoundedCornerShape(10.dp)),
+                    border = liveCardBorder(RoundedCornerShape(10.dp)),
                     scale = CardDefaults.scale(focusedScale = 1.04f)
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -2146,7 +2349,7 @@ private fun ShowEpisodesRow(
                         }
                         if (item is LiveShowEpisode.Recorded && item.playing) {
                             Text(
-                                text = stringResource(R.string.player_live_playing),
+                                text = stringResource(R.string.rctv_player_watching),
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -2213,3 +2416,523 @@ private fun ShowEpisodesRow(
 
 /** RCTV: how many of a show's airings still to come its Episodes shows. */
 private const val UPCOMING_EPISODES_MAX = 8
+
+// ------------------------------------------------------------------ RCTV new player (owner, 28 Dec 2026)
+
+/** The dark navy of the player's bottom shade (his design). */
+private val LiveShade = Color(0xFF040A19)
+private val LiveRed = Color(0xFFE5202E)
+/** While a question shows, the controls are kept this often. */
+private const val ASKING_KEEP_MS = 2_000L
+
+/** What the program on now is, for the record / Add to Library button. */
+private enum class LiveRecordKind { SHOW, GAME, SERIES, MOVIE, UNKNOWN }
+
+/** The button's look: a white ring (record), red (recording), + (add) or ✓ (in the Library). */
+private enum class LiveRecordLook { RECORD, RECORDING, ADD, IN_LIBRARY }
+
+@Composable
+private fun LiveRecordIcon(
+    look: LiveRecordLook,
+    size: Dp = 20.dp,
+    tint: Color = androidx.tv.material3.LocalContentColor.current
+) {
+    when (look) {
+        LiveRecordLook.RECORDING -> Box(
+            modifier = Modifier
+                .size(size)
+                .background(LiveRed, CircleShape)
+                .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+        )
+        LiveRecordLook.RECORD -> Box(
+            modifier = Modifier
+                .size(size)
+                .border(2.dp, tint, CircleShape)
+        )
+        LiveRecordLook.IN_LIBRARY -> Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size + 6.dp)
+        )
+        LiveRecordLook.ADD -> Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size + 8.dp)
+        )
+    }
+}
+
+/**
+ * A round button of the player (his design): white icon, royal with a glowing border when the remote
+ * is on it, its name in a small tag over it ([labelBelow]: under it). [onLongClick]: OK held.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun LiveCircleButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onFocused: () -> Unit = {},
+    labelBelow: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = modifier
+                .size(46.dp)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) onFocused()
+                }
+                .rctvGlow(focused, 23.dp),
+            shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                contentColor = Color.White,
+                focusedContainerColor = RctvDesign.Royal,
+                focusedContentColor = Color.White,
+                pressedContainerColor = RctvDesign.RoyalDeep,
+                pressedContentColor = Color.White
+            ),
+            border = ClickableSurfaceDefaults.border(
+                focusedBorder = Border(border = BorderStroke(1.5.dp, RctvDesign.RoyalLight), shape = CircleShape)
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f)
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+        }
+        if (focused && label.isNotBlank()) {
+            // Laid over the row (it never moves the buttons beside it).
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .wrapContentSize(align = if (labelBelow) Alignment.BottomCenter else Alignment.TopCenter, unbounded = true)
+                    .offset(y = if (labelBelow) 34.dp else (-34).dp)
+            ) {
+                Text(
+                    text = label,
+                    color = Color.White,
+                    fontFamily = RctvDesign.BodyFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .background(RctvDesign.Midnight.copy(alpha = 0.92f), RoundedCornerShape(6.dp))
+                        .border(1.dp, RctvDesign.GlassBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+/** "((•)) Go to Live": a glass pill with a red live mark (his design), only when behind live. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun LiveGoLivePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(21.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(42.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .rctvGlow(focused, 21.dp),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = RctvDesign.Glass.copy(alpha = 0.85f),
+            contentColor = Color.White,
+            focusedContainerColor = RctvDesign.Royal,
+            focusedContentColor = Color.White,
+            pressedContainerColor = RctvDesign.RoyalDeep,
+            pressedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(border = BorderStroke(1.5.dp, RctvDesign.RoyalLight), shape = shape)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.WifiTethering,
+                contentDescription = null,
+                tint = LiveRed,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.rctv_player_go_to_live),
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/** The royal ring of a card the remote is on (his design). */
+@Composable
+private fun liveCardBorder(shape: androidx.compose.ui.graphics.Shape) = CardDefaults.border(
+    border = Border.None,
+    focusedBorder = Border(border = BorderStroke(2.dp, RctvDesign.Royal), shape = shape),
+    pressedBorder = Border(border = BorderStroke(2.dp, RctvDesign.RoyalLight), shape = shape)
+)
+
+/** A column's name in Subtitles & Audio. */
+@Composable
+private fun PanelHeader(text: String) {
+    Text(
+        text = text,
+        color = RctvDesign.TextMuted,
+        fontFamily = RctvDesign.TitleFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 14.sp,
+        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+    )
+}
+
+/** A choice in Subtitles & Audio: its name, a check when it's the one on. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PanelChoice(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    onFocused: () -> Unit,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .rctvGlow(focused, 10.dp),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = RctvDesign.Glass.copy(alpha = 0.7f),
+            contentColor = Color.White,
+            focusedContainerColor = RctvDesign.Royal,
+            focusedContentColor = Color.White,
+            pressedContainerColor = RctvDesign.RoyalDeep,
+            pressedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, RctvDesign.GlassBorder), shape = shape),
+            focusedBorder = Border(border = BorderStroke(1.5.dp, RctvDesign.RoyalLight), shape = shape)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(
+                text = label,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (checked) {
+                Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/**
+ * RCTV (owner, 28 Dec 2026): Subtitles & Audio: the sound on the left (a La Liga or Champions League
+ * game's English / Español first), the captions on the right. It opens on "On": OK turns the
+ * captions on (English first). The caption style is here too.
+ */
+@Composable
+private fun CaptionsAudioPanel(
+    uiState: PlayerUiState,
+    gameLanguage: LiveGameLanguage?,
+    entry: FocusRequester,
+    itemModifier: Modifier,
+    onFocused: () -> Unit,
+    onEvent: (PlayerEvent) -> Unit
+) {
+    val tracks = uiState.subtitleTracks
+    val captionsOn = tracks.any { it.isSelected } || uiState.selectedAddonSubtitle != null
+    val audioTracks = uiState.audioTracks
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            PanelHeader(stringResource(R.string.rctv_player_audio))
+            androidx.compose.foundation.lazy.LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                if (gameLanguage != null) {
+                    item {
+                        PanelChoice(
+                            label = "English",
+                            checked = !gameLanguage.spanish,
+                            modifier = itemModifier,
+                            onFocused = onFocused
+                        ) { if (gameLanguage.spanish) gameLanguage.onChoose(false) }
+                    }
+                    item {
+                        PanelChoice(
+                            label = "Español",
+                            checked = gameLanguage.spanish,
+                            modifier = itemModifier,
+                            onFocused = onFocused
+                        ) { if (!gameLanguage.spanish) gameLanguage.onChoose(true) }
+                    }
+                }
+                if (audioTracks.size > 1) {
+                    items(audioTracks.size) { i ->
+                        val track = audioTracks[i]
+                        PanelChoice(
+                            label = track.name,
+                            checked = track.isSelected,
+                            modifier = itemModifier,
+                            onFocused = onFocused
+                        ) { onEvent(PlayerEvent.OnSelectAudioTrack(track.index)) }
+                    }
+                } else if (gameLanguage == null) {
+                    item {
+                        Text(
+                            text = audioTracks.firstOrNull()?.name ?: stringResource(R.string.rctv_player_no_other_audio),
+                            color = RctvDesign.TextSoft,
+                            fontFamily = RctvDesign.BodyFont,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            PanelHeader(stringResource(R.string.rctv_player_subtitles))
+            androidx.compose.foundation.lazy.LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                item {
+                    PanelChoice(
+                        label = stringResource(R.string.rctv_player_captions_on),
+                        checked = captionsOn,
+                        modifier = itemModifier.focusRequester(entry),
+                        icon = Icons.Outlined.ClosedCaptionOutlined,
+                        onFocused = onFocused
+                    ) {
+                        // English first, else the channel's first.
+                        if (!captionsOn && tracks.isNotEmpty()) {
+                            val track = tracks.firstOrNull { it.language?.lowercase()?.startsWith("en") == true } ?: tracks.first()
+                            onEvent(PlayerEvent.OnSelectSubtitleTrack(track.index))
+                        }
+                    }
+                }
+                item {
+                    PanelChoice(
+                        label = stringResource(R.string.rctv_player_captions_off),
+                        checked = !captionsOn,
+                        modifier = itemModifier,
+                        onFocused = onFocused
+                    ) { onEvent(PlayerEvent.OnDisableSubtitles) }
+                }
+                if (tracks.size > 1) {
+                    items(tracks.size) { i ->
+                        val track = tracks[i]
+                        PanelChoice(
+                            label = track.name,
+                            checked = track.isSelected,
+                            modifier = itemModifier,
+                            onFocused = onFocused
+                        ) { onEvent(PlayerEvent.OnSelectSubtitleTrack(track.index)) }
+                    }
+                }
+                item {
+                    PanelChoice(
+                        label = stringResource(R.string.rctv_player_caption_style),
+                        checked = false,
+                        modifier = itemModifier,
+                        icon = Icons.Default.Edit,
+                        onFocused = onFocused
+                    ) { onEvent(PlayerEvent.OnOpenSubtitleStylePanel) }
+                }
+            }
+        }
+    }
+}
+
+private enum class LiveDialogTone { PRIMARY, DANGER, PLAIN }
+
+private class LiveDialogChoice(val label: String, val tone: LiveDialogTone, val onClick: () -> Unit)
+
+/**
+ * RCTV (owner's design, 28 Dec 2026): a question over the dimmed player: a midnight glass card with
+ * its mark, title, words and buttons (the first one, royal, is where the remote starts).
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun LivePlayerDialog(
+    title: String,
+    body: String?,
+    icon: @Composable () -> Unit,
+    choices: List<LiveDialogChoice>,
+    onDismiss: () -> Unit
+) {
+    val first = remember { FocusRequester() }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 620.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(RctvDesign.Midnight.copy(alpha = 0.96f))
+                    .border(1.dp, RctvDesign.GlassBorder, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 34.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .background(RctvDesign.Glass, CircleShape)
+                        .border(1.dp, RctvDesign.GlassBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { icon() }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontFamily = RctvDesign.TitleFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp,
+                    textAlign = TextAlign.Center
+                )
+                if (!body.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = body,
+                        color = RctvDesign.TextSoft,
+                        fontFamily = RctvDesign.BodyFont,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    choices.forEachIndexed { index, choice ->
+                        LiveDialogButton(
+                            choice = choice,
+                            modifier = if (index == 0) Modifier.focusRequester(first) else Modifier
+                        )
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        // The dialog's window opens first.
+        repeat(DIALOG_FOCUS_TRIES) {
+            if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+            kotlinx.coroutines.delay(DIALOG_FOCUS_WAIT_MS)
+        }
+    }
+}
+
+private const val DIALOG_FOCUS_TRIES = 10
+private const val DIALOG_FOCUS_WAIT_MS = 50L
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun LiveDialogButton(choice: LiveDialogChoice, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    val (fill, line) = when (choice.tone) {
+        LiveDialogTone.PRIMARY -> RctvDesign.RoyalDeep to RctvDesign.Royal
+        LiveDialogTone.DANGER -> Color(0xFF3A1016) to Color(0xFFE5484D)
+        LiveDialogTone.PLAIN -> RctvDesign.Glass to RctvDesign.GlassBorder
+    }
+    val focusFill = when (choice.tone) {
+        LiveDialogTone.DANGER -> Color(0xFF7A1A22)
+        else -> RctvDesign.Royal
+    }
+    val glow = if (choice.tone == LiveDialogTone.DANGER) Color(0xFFE5484D) else RctvDesign.Royal
+    Surface(
+        onClick = choice.onClick,
+        modifier = modifier
+            .heightIn(min = 46.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .rctvGlow(focused, 10.dp, color = glow),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = fill,
+            contentColor = Color.White,
+            focusedContainerColor = focusFill,
+            focusedContentColor = Color.White,
+            pressedContainerColor = focusFill,
+            pressedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(border = BorderStroke(1.dp, line), shape = shape),
+            focusedBorder = Border(
+                border = BorderStroke(1.5.dp, if (choice.tone == LiveDialogTone.DANGER) Color(0xFFFF8A8E) else RctvDesign.RoyalLight),
+                shape = shape
+            )
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
+    ) {
+        Box(
+            modifier = Modifier
+                .heightIn(min = 46.dp)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = choice.label,
+                fontFamily = RctvDesign.BodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        }
+    }
+}

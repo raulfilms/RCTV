@@ -1355,6 +1355,35 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Rediseño: el player de Live TV y DVR (28 dic 2026, rama `redesign`, sin probar en TV)
+
+Plan del dueño (fotos + "PLAN: PLAYER NUEVO DE LIVE TV") y sus respuestas a las 7 dudas:
+
+- Abre limpio: LIVE (sin logo del canal), el nombre del programa grande (Plus Jakarta Sans), "Canal •
+  Next: …", el reloj arriba a la derecha, la barra con la hora de empezar y de terminar (blanca, con
+  su bolita), y los botones: Pausa, Grabar / Add to Library, HD, Subtítulos, ⓘ | Go to Live, Networks,
+  Not the game, Catch Up, Episodes, More to Watch. Las opciones abren su fila abajo con OK; Back la
+  cierra. El ⋮ ya no está: lo suyo se repartió (audio → Subtítulos; tamaño, motor y Stats for Nerds →
+  HD; Report a Problem → ⓘ).
+- Botón de grabar: el punto en lo que se graba (shows, juegos) si la cuenta tiene Cloud DVR; + en
+  series, películas y cuentas sin DVR. Dice "Add to Library", "Recording" (rojo) o "In Library" (✓).
+  Show: un toque lo añade y graba. Juego: "Only this game" / "All <equipo> games" (el equipo va a My
+  Teams y además se graba este juego). Serie: "Add to Library" / "Add to Library + Record new
+  episodes". OK dejado pegado: ★ PRIORITY.
+- Rojo: "Stop Recording?" con Keep Recording, Stop Recording (para ya, lo grabado se guarda) y Stop and
+  Remove from Library (deja de pedirlo; lo grabado se queda para toda la cuenta hasta sus 4 días).
+  Otro perfil: "Only that profile can stop it". Si otro perfil también lo pidió, no se para.
+- La ⓘ: la tarjeta de siempre; su Add to Library es el mismo botón de grabar (mismo efecto y mismo
+  aspecto) y lleva Report a Problem.
+- Go to Live: solo atrasado, en lo que se graba o en canales con Catch Up; nunca en vivo ni en una
+  grabación terminada.
+- Servidor (rctv-control, NO puesto en vivo todavía): `supabase-dvr-stop.sql` (columna `stop_at`,
+  `dvr_stop_now`, `dvr_let_go`, `dvr_unrequest_keep`), acciones `stop` y `stop_remove` en la función
+  `dvr` ('remove' sigue igual para la app de ahora) y el grabador 1.12.3 (ve `stop_at` y termina la
+  grabación como si el programa se hubiera acabado). Orden para ponerlo: SQL, función, grabador; y
+  después la app.
+- Probado: `VersionUtilsTest` (19.10 > 19.9). Los TVs no guardan su canal (Stable/Beta) en el servidor.
+
 ### De la grabación al vivo sin que se vea cargar (28 dic 2026, Beta 19.7 y `redesign`)
 
 Dueño: viendo grabado un programa que se está grabando, al llegar al vivo "que llegue smoothly... que

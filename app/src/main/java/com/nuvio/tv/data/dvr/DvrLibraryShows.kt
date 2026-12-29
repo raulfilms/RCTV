@@ -145,7 +145,7 @@ class DvrLibraryShows @Inject constructor(
      * The series' DVR button: on, its new episodes are recorded; off, no longer (its Library event,
      * and so its recording rule, goes). True when it's on now.
      */
-    suspend fun toggleDvr(seriesId: String, name: String): Boolean {
+    suspend fun toggleDvr(seriesId: String, name: String, keepRecorded: Boolean = false): Boolean {
         val profile = profileManager.activeProfileId.value
         val key = KEY_DVR + profile
         val saved = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
@@ -155,6 +155,9 @@ class DvrLibraryShows @Inject constructor(
             val eventId = prefs.getString(eventKey(profile, seriesId), null)
             prefs.edit().putStringSet(key, saved).remove(eventKey(profile, seriesId)).apply()
             if (eventId != null) {
+                // RCTV (owner, 28 Dec 2026): the player's "Stop and Remove from Library": nothing
+                // recorded is deleted.
+                if (keepRecorded) cloudDvr.keepRecordedWhenRemoved(eventId)
                 try {
                     libraryPreferences.removeItem(eventId, CloudDvr.LIBRARY_EVENT_TYPE, profile)
                 } catch (e: CancellationException) {

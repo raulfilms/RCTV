@@ -31,6 +31,17 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `RCTV 19_10 is newer than 19_9 (owner, 28 Dec 2026)`() {
+        // The release workflow turns "19.10" into 19.10.0 (Stable) or 19.10.0-beta (Beta).
+        assertTrue(VersionUtils.isRemoteNewer("19.10.0", "19.9.0"))
+        assertTrue(VersionUtils.isRemoteNewer("19.10.0-beta", "19.9.0-beta"))
+        assertTrue(VersionUtils.isRemoteNewer("v19.10.0-beta", "19.9.0"))
+        assertTrue(VersionUtils.isRemoteNewer("19.11.0", "19.10.0"))
+        assertFalse(VersionUtils.isRemoteNewer("19.9.0", "19.10.0-beta"))
+        assertTrue(VersionUtils.isRemoteNewer("20.0.0", "19.11.0"))
+    }
+
+    @Test
     fun `invalid remote version is not offered`() {
         assertFalse(VersionUtils.isRemoteNewer("latest", "1.0.0"))
     }

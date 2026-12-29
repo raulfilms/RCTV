@@ -1257,8 +1257,12 @@ fun PlayerScreen(
         }
     }
 
+    // RCTV (owner, 28 Dec 2026): the new Live TV player's open row, closed by Back first.
+    val livePanelBack = remember { mutableStateOf<(() -> Boolean)?>(null) }
     val handleBackPress = handleBackPress@{
         if (externalHandoffInProgress) return@handleBackPress
+        // RCTV (owner, 28 Dec 2026, the new Live TV player): Back with an option's row open closes the row.
+        if (uiState.showControls && livePanelBack.value?.invoke() == true) return@handleBackPress
         // RCTV: Back on the game center closes it; the game goes on full screen.
         if (showGameCenter) {
             showGameCenter = false
@@ -2718,6 +2722,7 @@ fun PlayerScreen(
                     onReportProblem = { viewModel.openBugReport() },
                     onOpenMoreToWatch = openMoreToWatch,
                     recordedShow = recordedShow,
+                    panelBack = livePanelBack,
                     // RCTV (owner, the DVR): a recorded program of the channel playing: right here,
                     // from its start, on the timeline.
                     // RCTV (owner, 17 Dec): a show's recording chosen in Episodes plays here, from

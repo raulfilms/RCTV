@@ -4456,4 +4456,42 @@
         <item quantity="many">Empieza en %d minutos</item>
         <item quantity="other">Empieza en %d minutos</item>
     </plurals>
+    <!-- RCTV (owner, 28 Dec 2026): the new Live TV player -->
+    <string name="rctv_player_add_to_library">Añadir a la biblioteca</string>
+    <string name="rctv_player_recording">Grabando</string>
+    <string name="rctv_player_in_library">En la biblioteca</string>
+    <string name="rctv_player_pause">Pausa</string>
+    <string name="rctv_player_play">Reproducir</string>
+    <string name="rctv_player_quality">Calidad</string>
+    <string name="rctv_player_subtitles_audio">Subtítulos y audio</string>
+    <string name="rctv_player_info">Información</string>
+    <string name="rctv_player_go_to_live">Ir al vivo</string>
+    <string name="rctv_player_watching">Viendo</string>
+    <string name="rctv_player_stop_title">¿Dejar de grabar?</string>
+    <string name="rctv_player_stop_body">%1$s todavía se está grabando. Si paras ahora, solo se guardará lo que se ha grabado hasta ahora.</string>
+    <string name="rctv_player_keep_recording">Seguir grabando</string>
+    <string name="rctv_player_stop_recording">Dejar de grabar</string>
+    <string name="rctv_player_stop_and_remove">Dejar de grabar y quitar de la biblioteca</string>
+    <string name="rctv_player_stop_done">Se dejó de grabar. Lo grabado se guardó.</string>
+    <string name="rctv_player_stop_removed">Se quitó de tu biblioteca. Lo que ya se grabó se queda en el DVR.</string>
+    <string name="rctv_player_stop_not_yours">Otro perfil añadió esta grabación. Solo ese perfil la puede parar.</string>
+    <string name="rctv_player_stop_shared">Otro perfil también pidió esta grabación, así que se sigue grabando.</string>
+    <string name="rctv_player_stop_not_recording">No se está grabando ahora mismo.</string>
+    <string name="rctv_player_stop_failed">No se pudo parar la grabación. Inténtalo otra vez.</string>
+    <string name="rctv_player_record_starting">Empieza a grabar en un momento.</string>
+    <string name="rctv_player_record_game_title">Grabar %1$s</string>
+    <string name="rctv_player_record_only_this">Solo este juego</string>
+    <string name="rctv_player_record_team">Todos los juegos de %1$s</string>
+    <string name="rctv_player_series_title">Añadir %1$s</string>
+    <string name="rctv_player_series_add">Añadir a la biblioteca</string>
+    <string name="rctv_player_series_add_record">Añadir a la biblioteca + grabar episodios nuevos</string>
+    <string name="rctv_player_subtitles">Subtítulos</string>
+    <string name="rctv_player_audio">Audio</string>
+    <string name="rctv_player_captions_on">Activados</string>
+    <string name="rctv_player_captions_off">Desactivados</string>
+    <string name="rctv_player_caption_style">Estilo de subtítulos</string>
+    <string name="rctv_player_no_other_audio">Solo hay un audio</string>
+    <string name="rctv_player_aspect">Tamaño de pantalla</string>
+    <string name="rctv_player_engine">Motor de reproducción</string>
+    <string name="rctv_player_stats">Estadísticas</string>
 </resources>

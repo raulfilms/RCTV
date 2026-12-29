@@ -413,6 +413,9 @@ class CloudDvr @Inject constructor(
      * for the one it was linked to: the same game added from another screen or profile).
      */
     fun onLibraryEventRemoved(eventKey: String, profileId: Int) {
+        // RCTV (owner, 28 Dec 2026): the player's "Stop and Remove from Library": nothing recorded is
+        // deleted (it stays its days for the whole account); any other removal is as always.
+        val action = if (keepOnRemove.remove(eventKey)) "stop_remove" else "remove"
         guideDetails.remove(eventKey)
         val linked = linkedKeyOf(profileId, eventKey)
         linkPrefs.edit().remove(linkKey(profileId, eventKey)).apply()
@@ -428,9 +431,63 @@ class CloudDvr @Inject constructor(
                 emptyList()
             }
             (listOf(eventKey) + listOfNotNull(linked) + sameGame).distinct().forEach { key ->
-                access.dvr(JSONObject().put("action", "remove").put("slot", askSlot).put("event_key", key))
+                access.dvr(JSONObject().put("action", action).put("slot", askSlot).put("event_key", key))
             }
             refresh(force = true)
+        }
+    }
+
+    /** Library items whose removal keeps what was recorded ([keepRecordedWhenRemoved]). */
+    private val keepOnRemove: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * RCTV (owner, 28 Dec 2026: "Stop and Remove from Library"): the next removal of [eventKey] from
+     * the Library stops asking for its recordings without deleting anything recorded: what's
+     * recording stops and is kept, what's recorded stays its days for the whole account.
+     */
+    fun keepRecordedWhenRemoved(eventKey: String) {
+        keepOnRemove += eventKey
+    }
+
+    /**
+     * RCTV (owner, 28 Dec 2026): "Stop and Remove from Library" for a recording no Library item of
+     * this profile asked for by itself (a game of My Teams): this profile stops asking for it; it
+     * stops now and what's recorded is kept.
+     */
+    suspend fun stopAndForget(recording: DvrRecording): Boolean {
+        if (!access.isEnabled || !_enabled.value) return false
+        val body = JSONObject().put("action", "stop_remove").put("slot", slot()).put("event_key", recording.eventKey)
+        val (status, _) = access.dvr(body) ?: return false
+        if (status == 403) setEnabled(false)
+        if (status != 200) return false
+        refresh(force = true)
+        return true
+    }
+
+    /**
+     * RCTV (owner, 28 Dec 2026: the player's "Stop Recording"): what's being recorded stops now and
+     * what was recorded is kept (only by the profile that asked for it, and only when no other
+     * profile asked for it too).
+     */
+    suspend fun stopNow(recording: DvrRecording): DvrStopResult {
+        if (!access.isEnabled || !_enabled.value) return DvrStopResult.FAILED
+        val body = JSONObject().put("action", "stop").put("slot", slot()).put("id", recording.id)
+        val (status, text) = access.dvr(body) ?: return DvrStopResult.FAILED
+        if (status == 403) {
+            setEnabled(false)
+            return DvrStopResult.FAILED
+        }
+        if (status != 200) return DvrStopResult.FAILED
+        val answer = runCatching { JSONObject(text.orEmpty()) }.getOrNull() ?: return DvrStopResult.FAILED
+        return when (answer.optString("status")) {
+            "OK" -> {
+                refresh(force = true)
+                DvrStopResult.STOPPED
+            }
+            "NOT_YOURS" -> DvrStopResult.NOT_YOURS
+            "SHARED" -> DvrStopResult.SHARED
+            "NOT_RECORDING", "NOT_FOUND" -> DvrStopResult.NOT_RECORDING
+            else -> DvrStopResult.FAILED
         }
     }
 
@@ -724,6 +781,9 @@ data class DvrContinue(
 data class DvrPriorityHolder(val id: String, val title: String, val channelName: String)
 
 /** RCTV Cloud DVR ★ PRIORITY: what the website answered. */
+/** RCTV (owner, 28 Dec 2026): what the player's Stop Recording did. */
+enum class DvrStopResult { STOPPED, NOT_YOURS, SHARED, NOT_RECORDING, FAILED }
+
 sealed class DvrPriorityResult {
     /** Done: [on] is how it is now. */
     data class Done(val on: Boolean) : DvrPriorityResult()

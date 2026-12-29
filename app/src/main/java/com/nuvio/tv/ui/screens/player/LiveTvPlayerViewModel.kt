@@ -1,6 +1,8 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.screens.sports.isLiveAt
+import com.nuvio.tv.ui.screens.sports.teamOf
+import com.nuvio.tv.domain.model.hasTeam
 import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -46,7 +48,12 @@ data class LivePlayerProgramState(
      * RCTV (owner, 23 Dec 2026: "estoy viendo un juego, y le doy a tu library… se graba
      * automáticamente"): it's a game: added as the game (as from the Guide) and recorded from its channel.
      */
-    val isGame: Boolean = false
+    val isGame: Boolean = false,
+    /**
+     * RCTV (owner, 28 Dec 2026): a series (TMDB) whose new episodes this profile records ("Add to
+     * Library + Record new episodes").
+     */
+    val seriesRecording: Boolean = false
 ) {
     /**
      * RCTV (owner, 23 Dec 2026): "Add to Library" is offered: a game, TMDB's movie or series, or the
@@ -142,7 +149,13 @@ class LiveTvPlayerViewModel @Inject constructor(
     /** RCTV Cloud DVR (owner: "el thumbnail como el Seekr"): the recordings' timeline pictures. */
     private val dvrPictures: com.nuvio.tv.core.player.DvrPictureLoader,
     /** RCTV Key Plays (owner, 23 Dec 2026): the recorded games' key plays. */
-    private val dvrKeyPlays: com.nuvio.tv.core.player.DvrKeyPlaysLoader
+    private val dvrKeyPlays: com.nuvio.tv.core.player.DvrKeyPlaysLoader,
+    /** RCTV (owner, 28 Dec 2026, the new player's record button): a series' new episodes recorded. */
+    private val dvrLibraryShows: com.nuvio.tv.data.dvr.DvrLibraryShows,
+    /** ... a team's games recorded (My Teams), and the Library's events. */
+    private val sportsLibraryStore: com.nuvio.tv.data.local.SportsLibraryStore,
+    private val sportsPreferences: com.nuvio.tv.data.local.SportsPreferencesDataStore,
+    private val libraryPreferences: com.nuvio.tv.data.local.LibraryPreferences
 ) : ViewModel() {
 
     val guide: StateFlow<LiveTvPlayerSession.Guide> = session.guide
@@ -298,8 +311,13 @@ class LiveTvPlayerViewModel @Inject constructor(
             _program.update { it.copy(isLoading = false, match = match, lookupFailed = failed) }
             // A game is added as the game: TMDB's title it may be taken for isn't what's added.
             if (match != null && !isGame) {
-                liveProgramLibrary.isInLibrary(match).collect { inLibrary ->
-                    _program.update { it.copy(inLibrary = inLibrary) }
+                // RCTV (owner, 28 Dec 2026): a series: whether its new episodes are recorded too.
+                val recording = if (match.isMovie) kotlinx.coroutines.flow.flowOf(false)
+                else dvrLibraryShows.isDvr(liveProgramLibrary.seriesId(match))
+                kotlinx.coroutines.flow.combine(liveProgramLibrary.isInLibrary(match), recording) { inLibrary, records ->
+                    inLibrary to records
+                }.collect { (inLibrary, records) ->
+                    _program.update { it.copy(inLibrary = inLibrary, seriesRecording = records) }
                 }
             }
         }
@@ -865,6 +883,186 @@ class LiveTvPlayerViewModel @Inject constructor(
         viewModelScope.launch {
             sayTitle(match)
             _program.update { it.copy(isAdding = false) }
+        }
+    }
+
+    // ------------------------------------------------------------------ the record button
+    // RCTV (owner, 28 Dec 2026, the new player: "Un toque hace todo, como YouTube TV").
+
+    /** The account records (Cloud DVR): the button is the dot; else always the +. */
+    val cloudDvrEnabled: StateFlow<Boolean> = cloudDvr.enabled
+
+    /** The account's recording of what's on (to record, or recording), whichever profile asked for it. */
+    fun activeRecording(
+        channel: LiveTvChannel?,
+        program: EpgProgram?,
+        game: com.nuvio.tv.domain.model.SportsEvent?
+    ): com.nuvio.tv.data.dvr.DvrRecording? {
+        if (!cloudDvr.enabled.value) return null
+        val key = game?.id ?: if (channel != null && program != null) {
+            com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.programEventId(channel, program)
+        } else {
+            return null
+        }
+        return cloudDvr.activeRecordingFor(key, game, channel, program)
+    }
+
+    /** The game or program itself is in this profile's Library (the Library's Events). */
+    fun eventInLibrary(
+        channel: LiveTvChannel?,
+        program: EpgProgram?,
+        game: com.nuvio.tv.domain.model.SportsEvent?
+    ): kotlinx.coroutines.flow.Flow<Boolean> = when {
+        game != null -> liveEventLibrary.isGameInLibrary(game)
+        channel != null && program != null -> liveEventLibrary.isProgramInLibrary(channel, program)
+        else -> kotlinx.coroutines.flow.flowOf(false)
+    }
+
+    /** The game on now, as ESPN has it (its two teams), for "Only this game / All of a team's games". */
+    suspend fun gameOnNow(channel: LiveTvChannel, program: EpgProgram): com.nuvio.tv.domain.model.SportsEvent? = try {
+        liveEventLibrary.findGame(program, channel.name)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * A game: this game recorded now, and with [teamId] every game of that team too (the team goes
+     * into My Teams, which records all its games).
+     */
+    fun recordGame(channel: LiveTvChannel, game: com.nuvio.tv.domain.model.SportsEvent, program: EpgProgram?, teamId: String?) {
+        _program.update { it.copy(isAdding = true) }
+        viewModelScope.launch {
+            val name = game.name.ifBlank { "${game.awayTeamName} vs ${game.homeTeamName}" }
+            val added = liveEventLibrary.addGame(game, channel, program)
+            val team = teamId?.let { id -> game.teamOf(id) }
+            if (team != null) {
+                try {
+                    val key = com.nuvio.tv.domain.model.SportsTeamKey.of(team)
+                    val saved = sportsPreferences.favoriteTeamIds.value
+                    if (!saved.hasTeam(team)) {
+                        sportsLibraryStore.rememberTeams(listOf(team))
+                        sportsPreferences.toggleFavoriteTeam(key)
+                    }
+                    com.nuvio.tv.core.diagnostics.RctvToast.makeText(
+                        appContext, appContext.getString(R.string.voice_recording_team, team.name), Toast.LENGTH_SHORT
+                    ).show()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    sayEvent(com.nuvio.tv.ui.screens.livetv.LiveEventResult.FAILED, name)
+                }
+            } else {
+                sayEvent(added, name)
+            }
+            _program.update { it.copy(isAdding = false) }
+        }
+    }
+
+    /** A series: added to the Library, and with [recordNew] its new episodes recorded too. */
+    fun addSeries(recordNew: Boolean) {
+        val state = _program.value
+        val match = state.match ?: return
+        if (state.isAdding) return
+        _program.update { it.copy(isAdding = true) }
+        viewModelScope.launch {
+            sayTitle(match)
+            if (recordNew && cloudDvr.enabled.value) {
+                try {
+                    val id = liveProgramLibrary.seriesId(match)
+                    if (!dvrLibraryShows.isDvr(id).first()) dvrLibraryShows.toggleDvr(id, match.name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("LiveTvPlayer", "Series DVR: ${e.javaClass.simpleName}")
+                }
+            }
+            _program.update { it.copy(isAdding = false) }
+        }
+    }
+
+    /**
+     * A TV show (news, a talk or game show) or a program TMDB doesn't have: the program itself into
+     * the Library's Events, recorded now and its new airings (as from the Guide).
+     */
+    fun recordProgram(channel: LiveTvChannel) {
+        val state = _program.value
+        val program = state.program ?: return
+        if (state.isAdding) return
+        _program.update { it.copy(isAdding = true) }
+        viewModelScope.launch {
+            addProgramEvent(channel, program)
+            _program.update { it.copy(isAdding = false) }
+        }
+    }
+
+    /** "Stop Recording": it stops now, what was recorded is kept. */
+    fun stopRecording(recording: com.nuvio.tv.data.dvr.DvrRecording) {
+        viewModelScope.launch {
+            val message = when (cloudDvr.stopNow(recording)) {
+                com.nuvio.tv.data.dvr.DvrStopResult.STOPPED -> R.string.rctv_player_stop_done
+                com.nuvio.tv.data.dvr.DvrStopResult.NOT_YOURS -> R.string.rctv_player_stop_not_yours
+                com.nuvio.tv.data.dvr.DvrStopResult.SHARED -> R.string.rctv_player_stop_shared
+                com.nuvio.tv.data.dvr.DvrStopResult.NOT_RECORDING -> R.string.rctv_player_stop_not_recording
+                com.nuvio.tv.data.dvr.DvrStopResult.FAILED -> R.string.rctv_player_stop_failed
+            }
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, appContext.getString(message), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * "Stop and Remove from Library": this profile stops asking for it (its show, series or game:
+     * nothing new is recorded); what's recording stops and is kept, and what's recorded stays its
+     * days for the whole account.
+     */
+    fun stopAndRemove(
+        recording: com.nuvio.tv.data.dvr.DvrRecording,
+        channel: LiveTvChannel?,
+        program: EpgProgram?,
+        game: com.nuvio.tv.domain.model.SportsEvent?
+    ) {
+        val state = _program.value
+        viewModelScope.launch {
+            var removedAny = false
+            try {
+                // A series recorded by its DVR button: the button off, and the series out of the Library.
+                val match = state.match?.takeIf { !it.isMovie && !state.isGame }
+                if (match != null) {
+                    val seriesId = liveProgramLibrary.seriesId(match)
+                    if (dvrLibraryShows.isDvr(seriesId).first()) {
+                        dvrLibraryShows.toggleDvr(seriesId, match.name, keepRecorded = true)
+                        removedAny = true
+                    }
+                    if (state.inLibrary) liveProgramLibrary.removeTitle(match)
+                }
+                // The show or game this profile added (its Library event).
+                val candidates = listOfNotNull(
+                    recording.ruleOrigin,
+                    game?.id,
+                    if (channel != null && program != null) {
+                        com.nuvio.tv.ui.screens.livetv.LiveEventLibrary.programEventId(channel, program)
+                    } else {
+                        null
+                    },
+                    recording.eventKey
+                ).distinct()
+                for (id in candidates) {
+                    if (!libraryPreferences.isInLibrary(id, com.nuvio.tv.data.dvr.CloudDvr.LIBRARY_EVENT_TYPE).first()) continue
+                    cloudDvr.keepRecordedWhenRemoved(id)
+                    libraryPreferences.removeItem(itemId = id, itemType = com.nuvio.tv.data.dvr.CloudDvr.LIBRARY_EVENT_TYPE)
+                    runCatching { sportsLibraryStore.forgetEvent(id) }
+                    removedAny = true
+                }
+                // Nothing of this profile's Library asked for it by itself (a game of My Teams): only it stops.
+                if (!removedAny) removedAny = cloudDvr.stopAndForget(recording)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                removedAny = false
+            }
+            val message = if (removedAny) R.string.rctv_player_stop_removed else R.string.rctv_player_stop_failed
+            com.nuvio.tv.core.diagnostics.RctvToast.makeText(appContext, appContext.getString(message), Toast.LENGTH_LONG).show()
         }
     }
 
