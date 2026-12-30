@@ -870,6 +870,8 @@ class PlayerRuntimeController(
         com.nuvio.tv.core.bugreport.BugReportProbes.keepLast(BUG_REPORT_PROBE, this)
         // RCTV (the Backup IPTV): nothing of this player's Backup is kept once it's gone.
         leaveLiveBackup()
+        // RCTV time-shift: the VPS lets this TV's channel go.
+        LiveTimeShift.leave()
         previewSeekCommitJob?.cancel()
         seekPreviewFrames.close()
         releasePlayer()

@@ -226,8 +226,16 @@ class PlayerViewModel @Inject constructor(
      * recording that's ending, in this same player, so it plays on with no loading screen. False: it
      * can't (the switch at the end happens as before).
      */
-    fun queueLiveAfterRecording(url: String, name: String, logo: String?): Boolean =
-        controller.queueLiveAfterRecording(url, name, logo)
+    fun queueLiveAfterRecording(url: String, name: String, logo: String?, timeShift: Boolean = false): Boolean =
+        controller.queueLiveAfterRecording(url, name, logo, timeShift)
+
+    /** RCTV time-shift: the real time where the channel's live playlist starts now (null: unknown). */
+    fun liveWindowStartMs(): Long? = controller.liveWindowStartMs()
+
+    /** RCTV time-shift: what plays stops (the next channel is asked of the VPS: never two connections). */
+    fun stopForLiveSwitch(name: String, logo: String?) {
+        controller.stopForLiveSwitch(name, logo)
+    }
 
     /** RCTV (Networks): plays another Live TV channel in this same player. */
     fun switchLiveChannel(url: String, name: String, logo: String?) {

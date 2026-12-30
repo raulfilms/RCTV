@@ -1355,6 +1355,29 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Time-shift en el TV: los canales de ADMIN por el VPS (30 dic 2026, `dev` y `redesign`; sin probar en TV)
+
+Dueño (29 dic 2026, tras las paradas de FOX News en el SHIELD): "todos los canales por el VPS", como
+YouTube TV; solo ADMIN (la cuenta con el VPS); 15 conexiones en total, pero "vas a dejar 10 en el VPS y 4
+en la app hasta que hagamos el cambio completo en todos los dispositivos". El VPS (grabador 1.14.0,
+`rctvdvr.duckdns.org` con Caddy) se instala solo a las 3 AM del 30 dic.
+
+- `LiveTimeShift.kt`: pide un ticket a la website (`dvr` 'timeshift', 12 h; sin VPS que conteste: nada)
+  y le pide el canal al VPS (`/ts/start`: sus números del panel en el orden de sus versiones y su
+  nombre). Mientras se ve, le avisa cada 45 s (`/ts/keep`); otro canal, una grabación o cerrar el
+  player lo suelta (`/ts/stop`). Un canal que el VPS no tiene, no pudo abrir, o con todas sus
+  conexiones grabando ("ganan las grabaciones"), o el VPS sin contestar: el canal por sí solo, como
+  siempre (un rato sin volver a pedirlo). Nunca se loguean tickets, sesiones ni direcciones.
+- Nunca dos conexiones: lo que se ve se para antes de pedirle el canal al VPS (`stopForLiveSwitch`), y
+  una sesión que llega después de que el TV se fue a otra cosa se suelta al momento.
+- PlayerScreen: abrir un canal (Guía), cambiar de canal (Networks) y Go Live van por el VPS cuando la
+  cuenta lo tiene; se ve como una grabación que sigue creciendo (pausa, atrás hasta 2 horas, adelante,
+  Go Live), con las horas reales del playlist (`liveWindowStartMs`). Un canal que se está grabando
+  sigue abriendo la punta de su grabación (como desde 19.7). Al terminar la grabación del show, lo
+  que sigue se abre por el VPS un minuto antes y se pega detrás ("que siga el rolo"). Si falla por el
+  VPS: una vez más por el VPS y después el canal por sí solo.
+- Prueba: `LiveTimeShiftTest`.
+
 ### Adelantar una grabación sin que se acabe de golpe (29 dic 2026, `dev` y `redesign`; sin probar en TV)
 
 Dueño, con su mamá en el SHIELD (19.5) y The Five grabado: "le doy para adelante… hasta el final

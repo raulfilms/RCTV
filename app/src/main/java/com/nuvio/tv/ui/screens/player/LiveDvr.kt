@@ -108,6 +108,16 @@ internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L
 internal const val DVR_SCRUB_COMMIT_MS = 900L
 
 /**
+ * RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS"): what comes after the show being
+ * recorded is opened through the VPS this long ahead (its last minute, watched near its end), so it's
+ * ready when the recording ends.
+ */
+internal const val DVR_TIMESHIFT_AHEAD_MS = 60_000L
+
+/** RCTV time-shift: a channel that fails through the VPS is opened there again this many times. */
+internal const val DVR_TIMESHIFT_RECOVER_MAX = 1
+
+/**
  * RCTV (owner, 29 Dec 2026): forward through the account's finished recording stops this long before
  * its end (its last seconds play; it never ends right away).
  */
