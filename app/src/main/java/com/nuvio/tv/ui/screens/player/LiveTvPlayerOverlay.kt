@@ -453,8 +453,9 @@ internal fun LiveTvPlayerOverlay(
                                 }
                                 onResetHideTimer()
                                 dvr?.onScrub(
-                                    PlayerScrubRates.deltaMsForKeyRepeat(
-                                        repeatCount = event.nativeKeyEvent.repeatCount,
+                                    // RCTV (owner, 29 Dec 2026): faster by how long it's held, not too fast.
+                                    DvrScrubRates.deltaForKey(
+                                        event.nativeKeyEvent,
                                         forward = event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
                                     )
                                 )

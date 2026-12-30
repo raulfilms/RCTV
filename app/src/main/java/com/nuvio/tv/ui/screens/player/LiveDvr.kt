@@ -107,6 +107,12 @@ internal const val DVR_OFFER_FROM_BEGINNING_MS = 3 * 60_000L
 /** A moved timeline plays from there this long after the last press. */
 internal const val DVR_SCRUB_COMMIT_MS = 900L
 
+/**
+ * RCTV (owner, 29 Dec 2026): forward through the account's finished recording stops this long before
+ * its end (its last seconds play; it never ends right away).
+ */
+internal const val DVR_FINISHED_END_MARGIN_MS = 10_000L
+
 /** RCTV Cloud DVR: a moved timeline asks for the recording's picture each time it moves this much. */
 internal const val DVR_PICTURE_STEP_MS = 5_000L
 
