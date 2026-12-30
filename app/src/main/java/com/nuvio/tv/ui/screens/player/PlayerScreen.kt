@@ -10,6 +10,7 @@ import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import com.nuvio.tv.ui.theme.accentBrush
 
@@ -343,6 +344,28 @@ fun PlayerScreen(
     // RCTV (owner, 28 Dec 2026): the channel opened (or was switched to) at the end of the account's
     // recording of its show (live there): "Watch From Beginning" is still offered.
     val dvrLiveOnRecording = remember { booleanArrayOf(false) }
+    // RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS"): the channel through the
+    // account's VPS, opened ahead (as its show's recording ends) for the channel [timeShiftAheadFor].
+    val timeShiftAhead = remember { arrayOfNulls<kotlinx.coroutines.Deferred<LiveDvrStart?>>(1) }
+    val timeShiftAheadFor = remember { arrayOfNulls<String>(1) }
+    // The channel through the VPS queued after the recording (its start, once it's joined).
+    val timeShiftQueued = remember { arrayOfNulls<LiveDvrStart>(1) }
+    /** [channel] through the account's VPS (the one opened ahead for it, else now); null: by itself. */
+    val timeShiftFor: suspend (com.nuvio.tv.domain.model.LiveTvChannel) -> LiveDvrStart? = { channel ->
+        val ahead = timeShiftAhead[0]?.takeIf { timeShiftAheadFor[0] == channel.id && !it.isCancelled }
+        timeShiftAhead[0] = null
+        timeShiftAheadFor[0] = null
+        val opened = ahead?.let {
+            try {
+                it.await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        opened ?: liveTvViewModel.timeShiftStart(channel)
+    }
     val switchLiveChannel: (com.nuvio.tv.domain.model.LiveTvChannel) -> Unit = switchLiveChannel@{ channel ->
         if (exitDispatched) return@switchLiveChannel
         liveSwitchJob[0]?.cancel()
@@ -403,6 +426,26 @@ fun PlayerScreen(
                     recordingId = cloudLive.recording.id
                 )
                 return@launch
+            }
+            // RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS"): the channel through
+            // the account's VPS, live (back up to 2 hours, forward, Go Live). What plays stops first
+            // (never two connections); when the VPS can't, the channel plays by itself, as always.
+            if (liveTvViewModel.timeShiftOn()) {
+                viewModel.stopForLiveSwitch(channel.name, channel.logoUrl)
+                val timeShift = timeShiftFor(channel)
+                if (exitDispatched) return@launch
+                if (timeShift != null) {
+                    liveTvViewModel.dvrPlayingRecording(channel, timeShift)
+                    viewModel.playLiveRecording(
+                        url = timeShift.url,
+                        name = channel.name,
+                        logo = channel.logoUrl,
+                        recording = true,
+                        startPositionMs = 0L,
+                        cloud = true
+                    )
+                    return@launch
+                }
             }
             viewModel.switchLiveChannel(url, channel.name, channel.logoUrl)
         }
@@ -549,7 +592,7 @@ fun PlayerScreen(
     // (live, or another recording on the timeline, is the Guide's again).
     val recordedShow = LiveDvrHandoff.showing?.takeIf { show ->
         isLiveTvChannel && if (dvrState.recording) {
-            dvrState.cloud && dvrState.segmentStartMs == show.recordedFromMs
+            dvrState.cloud && !dvrState.timeShift && dvrState.segmentStartMs == show.recordedFromMs
         } else {
             LiveDvrHandoff.isOpening(viewModel.initialStreamUrl)
         }
@@ -596,6 +639,8 @@ fun PlayerScreen(
     var dvrOfferedFor by remember { mutableStateOf<String?>(null) }
     // RCTV (owner: "Resume from last watch"): where this profile left that program's recording.
     var dvrResumeAtMs by remember { mutableStateOf<Long?>(null) }
+    // RCTV time-shift: the next Go Live plays the channel by itself (it failed through the VPS).
+    val dvrTimeShiftGaveUp = remember { booleanArrayOf(false) }
     /** The real time playing now (now when live); read when needed, never watched. */
     val dvrPositionNow: () -> Long = {
         val state = liveTvViewModel.dvr.value
@@ -608,7 +653,10 @@ fun PlayerScreen(
         // used, and the show keeps its name; the channel comes once the show is over (its recording
         // ends: the live queued behind it, or the switch below).
         val recordingState = liveTvViewModel.dvr.value
-        if (recordingState.cloud && recordingState.recording && viewModel.recordingStillGrowing()) {
+        // (A channel through the VPS that failed is opened again below, not just moved to its end.)
+        if (recordingState.cloud && recordingState.recording && viewModel.recordingStillGrowing() &&
+            !(recordingState.timeShift && viewModel.uiState.value.error != null)
+        ) {
             val length = viewModel.playbackTimeline.value.duration
             if (length > 0L) {
                 dvrJobs[0]?.cancel()
@@ -635,6 +683,26 @@ fun PlayerScreen(
         dvrPreviewMs = null
         dvrJobs[1]?.cancel()
         dvrJobs[1] = liveScope.launch {
+            // RCTV time-shift (owner, 29 Dec 2026): live is the channel through the account's VPS (what
+            // plays stops first: never two connections); when the VPS can't, by itself, as always.
+            if (liveTvViewModel.timeShiftOn() && !dvrTimeShiftGaveUp[0]) {
+                viewModel.stopForLiveSwitch(channel.name, channel.logoUrl)
+                val timeShift = timeShiftFor(channel)
+                if (exitDispatched) return@launch
+                if (timeShift != null) {
+                    liveTvViewModel.dvrPlayingRecording(channel, timeShift)
+                    viewModel.playLiveRecording(
+                        url = timeShift.url,
+                        name = channel.name,
+                        logo = channel.logoUrl,
+                        recording = true,
+                        startPositionMs = 0L,
+                        cloud = true
+                    )
+                    return@launch
+                }
+            }
+            dvrTimeShiftGaveUp[0] = false
             val url = try {
                 liveTvViewModel.playableUrl(channel).takeIf { it.isNotBlank() }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -853,9 +921,15 @@ fun PlayerScreen(
         } else {
             // Only the account's recording: back to its first second.
             val state = liveTvViewModel.dvr.value
-            dvrCloudNow?.recordedFromMs
-                ?: state.segmentStartMs.takeIf { state.cloud && state.recording && state.channelId == channel.id }
-                ?: now
+            if (state.timeShift && state.recording && state.channelId == channel.id) {
+                // RCTV time-shift: back to the first of the VPS's last 2 hours (or the account's
+                // recording on now, when it started before them).
+                minOf(state.segmentStartMs, dvrCloudNow?.recordedFromMs ?: Long.MAX_VALUE)
+            } else {
+                dvrCloudNow?.recordedFromMs
+                    ?: state.segmentStartMs.takeIf { state.cloud && state.recording && state.channelId == channel.id }
+                    ?: now
+            }
         }
         // RCTV (owner, 29 Dec 2026: his mother forwarded The Five to its end and it was gone): the
         // account's finished recording goes forward up to 10 seconds before its end (its last seconds
@@ -927,22 +1001,67 @@ fun PlayerScreen(
     // after it in the same player as soon as its end is within what the player holds ahead
     // (DVR_QUEUE_LIVE_BEFORE_END_MS), so it's joined from about where the recording stopped and plays
     // on from there by itself. Not possible here: the switch at its end, as before.
-    LaunchedEffect(dvrRecording, dvrState.cloud, dvrState.segmentStartMs, dvrChannel?.id) {
-        if (!dvrRecording || !dvrState.cloud) return@LaunchedEffect
+    LaunchedEffect(dvrRecording, dvrState.cloud, dvrState.timeShift, dvrState.segmentStartMs, dvrChannel?.id) {
+        // (A channel through the VPS is live already: nothing goes after it.)
+        if (!dvrRecording || !dvrState.cloud || dvrState.timeShift) return@LaunchedEffect
         val channel = dvrChannel ?: return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(1_000L)
             val state = liveTvViewModel.dvr.value
-            if (!state.recording || !state.cloud || state.channelId != channel.id) return@LaunchedEffect
+            if (!state.recording || !state.cloud || state.timeShift || state.channelId != channel.id) return@LaunchedEffect
             // Only a show that was being recorded (its end is now): a finished one stays at its end.
             if (state.segmentEndMs < System.currentTimeMillis() - 90_000L) return@LaunchedEffect
             val timeline = viewModel.playbackTimeline.value
-            if (viewModel.recordingStillGrowing() || timeline.duration <= 0L) continue
-            if (timeline.duration - timeline.currentPosition > DVR_QUEUE_LIVE_BEFORE_END_MS) continue
+            val growing = viewModel.recordingStillGrowing()
+            val left = timeline.duration - timeline.currentPosition
             val live = if (channel.streamUrl.isNotBlank()) channel
             else liveGuide.channels.firstOrNull { it.id == channel.id }
                 ?: liveGuide.channels.firstOrNull { it.name == channel.name }
                 ?: return@LaunchedEffect
+            // RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS"): what comes after the
+            // show goes on through the account's VPS. It's opened ahead (the show's last minute, watched
+            // near its end, or once its recording stopped) so it's ready when the recording ends.
+            if (timeShiftAhead[0] == null && timeline.duration > 0L && liveTvViewModel.timeShiftOn()) {
+                val endsAt = liveTvViewModel.cloudRecordingAt(channel, state.segmentStartMs + timeline.duration)?.endMs
+                    ?: Long.MAX_VALUE
+                val nearEnd = if (growing) {
+                    System.currentTimeMillis() >= endsAt - DVR_TIMESHIFT_AHEAD_MS && left < DVR_TIMESHIFT_AHEAD_MS
+                } else {
+                    left <= DVR_QUEUE_LIVE_BEFORE_END_MS + DVR_TIMESHIFT_AHEAD_MS
+                }
+                if (nearEnd) {
+                    timeShiftAheadFor[0] = live.id
+                    timeShiftAhead[0] = liveScope.async { liveTvViewModel.timeShiftStart(live) }
+                }
+            }
+            if (growing || timeline.duration <= 0L) continue
+            if (left > DVR_QUEUE_LIVE_BEFORE_END_MS) continue
+            val ahead = timeShiftAhead[0]?.takeIf { timeShiftAheadFor[0] == live.id && !it.isCancelled }
+            if (ahead != null) {
+                // Not ready yet: waited for (at the recording's end, Go Live takes it).
+                if (!ahead.isCompleted) continue
+                val timeShift = try {
+                    ahead.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    if (!ahead.isCancelled) throw e
+                    null
+                } catch (e: Exception) {
+                    null
+                }
+                if (timeShift != null) {
+                    if (exitDispatched) return@LaunchedEffect
+                    if (viewModel.queueLiveAfterRecording(timeShift.url, live.name, live.logoUrl, timeShift = true)) {
+                        timeShiftAhead[0] = null
+                        timeShiftAheadFor[0] = null
+                        timeShiftQueued[0] = timeShift
+                    }
+                    // (Not possible here: at the recording's end, Go Live takes the one opened ahead.)
+                    return@LaunchedEffect
+                }
+                // The VPS couldn't: the channel by itself, as always.
+                timeShiftAhead[0] = null
+                timeShiftAheadFor[0] = null
+            }
             val url = try {
                 liveTvViewModel.playableUrl(live).takeIf { it.isNotBlank() }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -963,8 +1082,27 @@ fun PlayerScreen(
         else liveGuide.channels.firstOrNull { it.id == channel.id }
             ?: liveGuide.channels.firstOrNull { it.name == channel.name }
             ?: channel
-        liveTvViewModel.dvrPlayingLive(live)
+        // RCTV time-shift: it went on through the account's VPS (live, with back and forward).
+        val timeShift = timeShiftQueued[0]
+        timeShiftQueued[0] = null
+        if (timeShift != null) liveTvViewModel.dvrPlayingRecording(live, timeShift)
+        else liveTvViewModel.dvrPlayingLive(live)
     }
+    // RCTV time-shift: the timeline's times follow the VPS's last 2 hours as they move on (the
+    // playlist's real times; else its length back from now).
+    LaunchedEffect(dvrState.timeShift, dvrState.recording, dvrState.channelId) {
+        if (!dvrState.timeShift || !dvrState.recording) return@LaunchedEffect
+        var ticks = 0
+        while (true) {
+            kotlinx.coroutines.delay(if (ticks++ < 20) 1_000L else 5_000L)
+            val startMs = viewModel.liveWindowStartMs() ?: viewModel.playbackTimeline.value.duration
+                .takeIf { it > 0L }?.let { System.currentTimeMillis() - it }
+                ?: continue
+            liveTvViewModel.dvrTimeShiftWindow(startMs)
+        }
+    }
+    // RCTV time-shift: how many times the channel was opened again through the VPS after it failed there.
+    val timeShiftRecoveries = remember(dvrChannel?.id) { intArrayOf(0) }
     // The end of the recording: live again, or (far behind) the next part of it.
     LaunchedEffect(uiState.liveRecordingEnded) {
         if (!uiState.liveRecordingEnded) return@LaunchedEffect
@@ -1030,6 +1168,20 @@ fun PlayerScreen(
         if (uiState.error == null || !dvrRecording) return@LaunchedEffect
         val state = liveTvViewModel.dvr.value
         val channel = dvrChannel
+        if (state.timeShift && channel != null) {
+            // RCTV time-shift: the VPS let the channel go (a recording needed its connection) or it
+            // failed there: once more through the VPS, then the channel by itself (as always).
+            if (timeShiftRecoveries[0] >= DVR_TIMESHIFT_RECOVER_MAX) {
+                android.util.Log.w("PlayerScreen", "Time-shift: failed again: the channel by itself")
+                liveTvViewModel.timeShiftFailed(channel)
+                dvrTimeShiftGaveUp[0] = true
+            } else {
+                timeShiftRecoveries[0]++
+                android.util.Log.w("PlayerScreen", "Time-shift: failed: opened again through the VPS")
+            }
+            dvrGoLive()
+            return@LaunchedEffect
+        }
         if (state.cloud && channel != null) {
             // RCTV (owner, 24 Dec 2026: "Cuando hay un recording, se queda con el nombre de
             // recording"): the account's recording never goes live by itself: it's opened again where
@@ -1051,8 +1203,9 @@ fun PlayerScreen(
         val channel = dvrChannel ?: return@LaunchedEffect
         val program = dvrNowProgram ?: return@LaunchedEffect
         // (Opened at the end of the account's recording of the show, live there: still offered.)
-        val liveOnRecording = dvrLiveOnRecording[0] && liveTvViewModel.dvr.value.let {
-            it.cloud && it.segmentEndMs == Long.MAX_VALUE
+        val liveOnRecording = liveTvViewModel.dvr.value.let {
+            // RCTV time-shift: a channel through the VPS is live too.
+            it.timeShift || (dvrLiveOnRecording[0] && it.cloud && it.segmentEndMs == Long.MAX_VALUE)
         }
         if (dvrHandoffMs != null || (liveTvViewModel.dvr.value.recording && !liveOnRecording)) return@LaunchedEffect
         val key = "${channel.id}|${program.startMs}"
@@ -1063,7 +1216,9 @@ fun PlayerScreen(
         // tiene que dejar verlo desde el principio") the account is recording it: on a channel with
         // no catch-up too.
         val catchUpHasIt = channel.archiveDays > 0 && program.startMs >= now - channel.archiveDays * 24L * 60 * 60 * 1000
-        if (!catchUpHasIt && liveTvViewModel.cloudRecordingAt(channel, program.startMs) == null) return@LaunchedEffect
+        // RCTV time-shift: or the VPS's last 2 hours have it.
+        val timeShiftHasIt = liveTvViewModel.dvr.value.let { it.timeShift && it.recording && program.startMs >= it.segmentStartMs }
+        if (!catchUpHasIt && !timeShiftHasIt && liveTvViewModel.cloudRecordingAt(channel, program.startMs) == null) return@LaunchedEffect
         dvrOfferedFor = key
         dvrResumeAtMs = liveTvViewModel.cloudResumeAt(channel, program.startMs)
         dvrPromptVisible = true
@@ -1088,7 +1243,7 @@ fun PlayerScreen(
     // scores, stats y key plays"): the account's recording playing is a game ESPN knows: that game,
     // not what the channel shows now.
     val recordingGame = remember(recordedShow?.id, dvrRecording, dvrState.cloud, dvrState.segmentStartMs, playingLiveChannel?.id, cloudRecordings) {
-        val recording = recordedShow ?: playingLiveChannel?.takeIf { dvrRecording && dvrState.cloud }
+        val recording = recordedShow ?: playingLiveChannel?.takeIf { dvrRecording && dvrState.cloud && !dvrState.timeShift }
             ?.let { liveTvViewModel.cloudRecordingAt(it, dvrState.segmentStartMs + 1_000L) }
         recording?.let { com.nuvio.tv.data.dvr.DvrLinks.espnGameOf(it) }
     }
@@ -1482,6 +1637,8 @@ fun PlayerScreen(
             // a channel whose show the account is recording opens at that recording's end (live): live,
             // back, forward and Go Live are one video, never a cut. Looked for a moment at most (the
             // Guide still loading: the channel as always).
+            // The channel found (to open it through the account's VPS when nothing records it).
+            var openedChannel: com.nuvio.tv.domain.model.LiveTvChannel? = null
             val cloudLive = if (isLiveTvChannel) {
                 kotlinx.coroutines.withTimeoutOrNull(DVR_CLOUD_LIVE_LOOK_MS) {
                     var found: CloudLive? = null
@@ -1490,6 +1647,7 @@ fun PlayerScreen(
                         val shown = viewModel.uiState.value
                         val channel = if (guide.isPreview) null else liveTvViewModel.channelFor(shown.title, shown.logo, guide)
                         if (channel != null) {
+                            openedChannel = channel
                             found = try {
                                 liveTvViewModel.cloudLiveStart(channel)
                             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1512,7 +1670,23 @@ fun PlayerScreen(
                 dvrLiveOnRecording[0] = true
                 viewModel.startWithCloudRecording(cloudLive.start, cloudLive.channel.name, cloudLive.channel.logoUrl)
             } else {
-                viewModel.startInitialPlaybackIfNeeded()
+                // RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS"): the channel
+                // through the account's VPS, live (back up to 2 hours, forward, Go Live); when the VPS
+                // can't, the channel by itself, as always (nothing plays before: never two connections).
+                val channel = openedChannel
+                val timeShift = if (channel != null && !exitDispatched && liveTvViewModel.timeShiftOn()) {
+                    liveTvViewModel.timeShiftStart(channel)
+                } else {
+                    null
+                }
+                if (timeShift != null && channel != null && !exitDispatched) {
+                    liveTvViewModel.dvrPlayingRecording(channel, timeShift)
+                    viewModel.startWithCloudRecording(timeShift, channel.name, channel.logoUrl)
+                } else {
+                    // (Leaving the player meanwhile: the VPS lets it go.)
+                    if (timeShift != null) LiveTimeShift.leave()
+                    viewModel.startInitialPlaybackIfNeeded()
+                }
             }
         }
     }

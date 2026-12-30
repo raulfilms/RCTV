@@ -96,7 +96,12 @@ data class LiveDvrState(
     val segmentStartMs: Long = 0L,
     val segmentEndMs: Long = 0L,
     /** RCTV Cloud DVR: the recording playing is the account's own (not the provider's catch-up). */
-    val cloud: Boolean = false
+    val cloud: Boolean = false,
+    /**
+     * RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS"): the channel plays through
+     * the account's VPS: live, with its last 2 hours ([segmentStartMs] is where they start now).
+     */
+    val timeShift: Boolean = false
 )
 
 /**
@@ -112,7 +117,9 @@ data class LiveDvrStart(
     /** RCTV Skip Ads: the account's recording (its ad breaks), when [cloud]. */
     val recordingId: String? = null,
     /** RCTV Key Plays (owner, 23 Dec 2026): it opens at a key play, to go on through them. */
-    val keyPlays: Boolean = false
+    val keyPlays: Boolean = false,
+    /** RCTV time-shift: the channel through the account's VPS (live, with its last 2 hours). */
+    val timeShift: Boolean = false
 )
 
 data class LivePlayerMoreState(
@@ -481,8 +488,50 @@ class LiveTvPlayerViewModel @Inject constructor(
             recording = true,
             segmentStartMs = start.segmentStartMs,
             segmentEndMs = start.segmentEndMs,
-            cloud = start.cloud
+            cloud = start.cloud,
+            timeShift = start.timeShift
         )
+    }
+
+    /**
+     * RCTV time-shift (owner, 29 Dec 2026: "todos los canales por el VPS", only the account with the
+     * VPS): the account watches its channels through its VPS.
+     */
+    fun timeShiftOn(): Boolean = cloudDvr.enabled.value && !session.guide.value.isPreview
+
+    /**
+     * RCTV time-shift: [channel] through the account's VPS, live (back up to 2 hours, forward, Go Live);
+     * null when it can't be (the channel plays by itself, as always).
+     */
+    suspend fun timeShiftStart(channel: LiveTvChannel): LiveDvrStart? {
+        if (!timeShiftOn() || channel.streamUrl.isBlank()) return null
+        return try {
+            LiveTimeShift.open(
+                appContext,
+                channel,
+                com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(channel.streamUrl)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("LiveTvPlayerVM", "Time-shift failed: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** RCTV time-shift: [channel] failed through the VPS: it plays by itself for a while. */
+    fun timeShiftFailed(channel: LiveTvChannel) {
+        LiveTimeShift.failed(channel, com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.of(channel.streamUrl))
+    }
+
+    /**
+     * RCTV time-shift: the channel's last 2 hours start at [startMs] now (the playlist's real time;
+     * it moves on as it plays): the timeline's times follow it.
+     */
+    fun dvrTimeShiftWindow(startMs: Long) {
+        val state = _dvr.value
+        if (!state.timeShift || !state.recording || kotlin.math.abs(state.segmentStartMs - startMs) < 1_000L) return
+        _dvr.value = state.copy(segmentStartMs = startMs)
     }
 
     /** RCTV Cloud DVR: the account's recordings (the player looks again when they change). */
