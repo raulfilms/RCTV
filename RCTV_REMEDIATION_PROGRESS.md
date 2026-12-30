@@ -1355,6 +1355,22 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Subtítulos: dos arreglos por los reportes de Sentry (30 dic 2026, `dev` y `redesign`; sin probar en TV)
+
+Dueño (30 dic, 12:51 AM): revisar los errores nuevos de Sentry y arreglar lo que falte.
+
+- RCTV-TV-1R (`too_few_lines`, NCIS en el SHIELD y Lab Rats en el Mi Box): el archivo de AIOStreams
+  en inglés traía 1 sola línea, así que no salían subtítulos. Ahora un archivo con menos de 20 líneas
+  (o que no se puede leer) da paso al próximo de su idioma (`onAddonSubtitleNotShown`, el mismo de
+  "no bajó / sin líneas"): solo si lo puso la app; uno escogido a mano se queda.
+- RCTV-TV-1Q (`delay_by_hand`, NCIS en el SHIELD): no era la mamá. Cada reporte salió cuando empezaba
+  el próximo episodio, que pone su delay en 0 un momento antes de cambiar el video; el sync del
+  episodio anterior lo tomaba como "a mano". Ahora espera 3 s: si el video cambió, no reporta nada.
+- Sin cambio: RCTV-TV-1P (`no_match`): con el sonido por passthrough al receptor la app no oye el
+  audio para sincronizar (queda el tiempo del archivo). RCTV-TV-1T/1V (SHIELD, ESPN, 30 dic 12:32 AM):
+  el proveedor no dejó ver la parte de atrás de ESPN (su catch-up, HTTP 403); la app volvió a en vivo.
+  Con el time-shift, ir para atrás va por el VPS (no por el catch-up del proveedor).
+
 ### Time-shift en el TV: los canales de ADMIN por el VPS (30 dic 2026, `dev` y `redesign`; sin probar en TV)
 
 Dueño (29 dic 2026, tras las paradas de FOX News en el SHIELD): "todos los canales por el VPS", como

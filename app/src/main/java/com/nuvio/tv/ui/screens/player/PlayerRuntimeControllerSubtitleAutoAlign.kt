@@ -63,6 +63,8 @@ private val MORE_WINDOWS = listOf(0.08, 0.30, 0.60, 0.88, 0.22, 0.52)
 private const val WINDOW_MS = 36_000L
 /** Shorter than this (a trailer, a clip): left alone. */
 private const val MIN_DURATION_MS = 5L * 60 * 1000
+/** RCTV: a delay change is the next video opening (not the person's) when the video changes within this. */
+private const val NEXT_VIDEO_SETTLE_MS = 3_000L
 private const val DURATION_WAIT_MS = 90_000L
 /** The movie's start isn't slowed down by this: it begins a moment after the picture shows. */
 private const val START_AFTER_FIRST_FRAME_MS = 3_000L
@@ -299,8 +301,13 @@ private suspend fun PlayerRuntimeController.autoAlignSubtitle(subtitle: Subtitle
 
     val cues = subtitleCueSpans(subtitle)
     if (cues == null || cues.size < 20) {
-        Log.i(TAG, "Too few lines to sync: left as it is")
+        Log.i(TAG, "Too few lines to sync")
         reportSubtitleSync("too_few_lines", if (cues == null) "the subtitle couldn't be read" else "${cues.size} lines")
+        // RCTV (owner, Sentry 30 Dec 2026: NCIS on the Shield and Lab Rats on the Mi Box got an
+        // AIOStreams file with 1 line, so no subtitles): a file with almost nothing in it isn't a
+        // subtitle for this episode: the next one of its language goes on (only one the app put on;
+        // one chosen by hand stays).
+        onAddonSubtitleNotShown(subtitle, if (cues == null) "couldn't be read" else "only ${cues.size} lines")
         return
     }
     val sync = SubtitleSync(subtitle, streamUrl, headers, cues)
@@ -416,6 +423,11 @@ private suspend fun PlayerRuntimeController.followAlong(sync: SubtitleSync, tapS
     while (stillOn(sync.subtitle, sync.streamUrl)) {
         delay(FOLLOW_TICK_MS)
         if (handChanged(sync)) {
+            // RCTV (Sentry 30 Dec 2026, NCIS on the Shield: every "set to 0 ms by hand" came as the next
+            // episode opened): the next video sets its own delay as it opens, a moment before it
+            // plays: that isn't the person's, nothing to report.
+            delay(NEXT_VIDEO_SETTLE_MS)
+            if (!stillOn(sync.subtitle, sync.streamUrl)) return
             Log.i(TAG, "Subtitle delay set by hand: the sync leaves it")
             reportSubtitleSync(
                 "delay_by_hand",
