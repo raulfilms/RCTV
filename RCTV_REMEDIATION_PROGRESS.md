@@ -1355,6 +1355,22 @@ el reproductor, moverse por la app, reglas y lo que no va a poder hacer.
   burbuja ni aviso en Home) y el servicio "RCTV Mic Button" sale del manifest (ya no aparece en
   Accesibilidad). El código se queda, apagado, para el rediseño.
 
+### Adelantar una grabación sin que se acabe de golpe (29 dic 2026, `dev` y `redesign`; sin probar en TV)
+
+Dueño, con su mamá en el SHIELD (19.5) y The Five grabado: "le doy para adelante… hasta el final
+completo y se va el episodio". Lo que pasaba: apretado, cada repetición del control brincaba 1 minuto
+(unas 20 por segundo: 20 minutos de video por segundo), así que en 3 o 4 segundos llegaba al final; y
+al final de una grabación terminada sigue la siguiente grabación del canal (lo dejó así: "El show que
+sigue"). Sus respuestas: más despacio y 10 segundos antes del final.
+
+- `DvrScrubRates` (en `PlayerScrubRates.kt`): un toque mueve 10 s; apretado va por el tiempo que se
+  aguanta, no por cuántas repeticiones manda el control: ~30 s de video por segundo al principio, 1
+  minuto por segundo después de 1 s, 3 minutos por segundo después de 3 s (una hora en ~20 s). Solo
+  en las grabaciones (las flechas, y FF/REW del control); las películas siguen igual.
+- `dvrScrub` (PlayerScreen): en una grabación terminada de la cuenta, adelantar se queda 10 s antes de
+  su final (`DVR_FINISHED_END_MARGIN_MS`); se ven los últimos segundos y al final sigue como siempre.
+- Prueba: `DvrScrubRatesTest`.
+
 ### Backup IPTV: si un canal falla en el Main, sigue en el Backup (29 dic 2026, `dev` y `redesign`; sin probar en TV)
 
 Dueño: "Tengo el main… y tengo un backup… en cada perfil… main… y abajo backup IPTV… va a ser el mismo

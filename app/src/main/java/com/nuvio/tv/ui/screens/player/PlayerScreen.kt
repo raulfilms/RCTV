@@ -857,7 +857,18 @@ fun PlayerScreen(
                 ?: state.segmentStartMs.takeIf { state.cloud && state.recording && state.channelId == channel.id }
                 ?: now
         }
-        val target = ((dvrPreviewMs ?: dvrPositionNow()) + deltaMs).coerceIn(oldest, now)
+        // RCTV (owner, 29 Dec 2026: his mother forwarded The Five to its end and it was gone): the
+        // account's finished recording goes forward up to 10 seconds before its end (its last seconds
+        // play; at its end it goes on as always).
+        val recordingState = liveTvViewModel.dvr.value
+        val newest = recordingState.segmentEndMs
+            .takeIf {
+                recordingState.cloud && recordingState.recording && recordingState.channelId == channel.id &&
+                    it != Long.MAX_VALUE && it < now
+            }
+            ?.let { (it - DVR_FINISHED_END_MARGIN_MS).coerceAtLeast(oldest) }
+            ?: now
+        val target = ((dvrPreviewMs ?: dvrPositionNow()) + deltaMs).coerceIn(oldest, newest)
         dvrPreviewMs = target
         dvrJobs[0]?.cancel()
         dvrJobs[0] = liveScope.launch {
@@ -1963,8 +1974,9 @@ fun PlayerScreen(
                                 liveUpToTimeline = true
                                 viewModel.onEvent(PlayerEvent.OnToggleControls)
                                 dvrScrub(
-                                    PlayerScrubRates.deltaMsForKeyRepeat(
-                                        repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+                                    // RCTV (owner, 29 Dec 2026): faster by how long it's held, not too fast.
+                                    DvrScrubRates.deltaForKey(
+                                        keyEvent.nativeKeyEvent,
                                         forward = keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
                                     )
                                 )
@@ -2053,7 +2065,7 @@ fun PlayerScreen(
                                     liveUpToTimeline = true
                                     viewModel.onEvent(PlayerEvent.OnToggleControls)
                                 }
-                                dvrScrub(PlayerScrubRates.deltaMsForKeyRepeat(keyEvent.nativeKeyEvent.repeatCount, forward = true))
+                                dvrScrub(DvrScrubRates.deltaForKey(keyEvent.nativeKeyEvent, forward = true))
                                 return@onKeyEvent true
                             }
                             viewModel.onEvent(
@@ -2073,7 +2085,7 @@ fun PlayerScreen(
                                     liveUpToTimeline = true
                                     viewModel.onEvent(PlayerEvent.OnToggleControls)
                                 }
-                                dvrScrub(PlayerScrubRates.deltaMsForKeyRepeat(keyEvent.nativeKeyEvent.repeatCount, forward = false))
+                                dvrScrub(DvrScrubRates.deltaForKey(keyEvent.nativeKeyEvent, forward = false))
                                 return@onKeyEvent true
                             }
                             // RCTV: rewinding a live channel offers "Watch From Beginning".
