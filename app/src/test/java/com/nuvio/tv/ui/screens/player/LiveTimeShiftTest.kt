@@ -32,7 +32,7 @@ class LiveTimeShiftTest {
     }
 
     @Test
-    fun `the website's ticket: only an HTTPS name and a ticket`() {
+    fun `the website's ticket, only an HTTPS name and a ticket`() {
         val found = LiveTimeShift.ticketOf("""{"url":"https://rctvdvr.duckdns.org/","ticket":"$ticket","expires_at":"x"}""", 1_000L)!!
         assertEquals("https://rctvdvr.duckdns.org", found.base)
         assertEquals(ticket, found.value)
