@@ -1899,6 +1899,21 @@ en el rediseño. Escogió la muestra "A: gira suave".
 - No toca la carga de canales ni del IPTV; solo el dibujo del círculo.
 - Falta verlo en la TV.
 
+### El reporte de cierre siempre trae las notas de la app (31 dic 2026)
+
+La SHIELD (19.5.0, perfil Glissette) viendo ESPN directo: a las 2:48:30 PM Android cerró la app
+("SIGNALED 9", 671 MB, en frente; Sentry RCTV-TV-1W). El reporte solo traía esas 4 líneas: las notas
+de la app (pantalla, qué ponía, memoria por tipo) no vinieron: solo se enseñaban cuando decían que
+la app estaba "en pantalla" (por qué no lo decían esta vez, no se sabe todavía). Con su "Si":
+
+- `SessionTrail`: lee las últimas notas sea lo que sea que digan (`readNotes`, `lastNotesText`,
+  `takeLastNotes`), con cuándo se escribieron y cómo estaba la app (en pantalla, fuera de pantalla,
+  cerrándose a propósito). Mismo chequeo de antes: si la caja se reinició después, no cuentan.
+- `MainActivity`: cuando Android da la razón del cierre y no hay el otro resumen, se le añaden esas
+  notas. Va igual a la pantalla del error, a Sentry y al reporte de errores.
+- No toca la carga de canales ni el IPTV; solo el reporte. Pruebas nuevas en `SessionTrailTest` (2).
+- Falta: que vuelva a pasar con la versión nueva para ver qué llena la memoria.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
