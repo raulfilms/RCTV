@@ -868,6 +868,9 @@ open class MainActivity : ComponentActivity() {
                             ?: com.nuvio.tv.core.diagnostics.CrashLog.takeLastExit(context)
                         // RCTV: a close with no error kept: where the app was and how its memory stood.
                         val trail = com.nuvio.tv.core.diagnostics.SessionTrail.takeUnexpectedEnd()
+                        // RCTV (owner, the SHIELD: a close for memory came with only its reason):
+                        // the last notes, whatever they say of the app, when the system gave a reason.
+                        val notes = com.nuvio.tv.core.diagnostics.SessionTrail.takeLastNotes()
                         val shown = if (crash == null) {
                             trail
                         } else if (trail != null && (
@@ -878,6 +881,8 @@ open class MainActivity : ComponentActivity() {
                                 )
                         ) {
                             crash + "\n" + trail.lines().drop(2).joinToString("\n")
+                        } else if (notes != null && com.nuvio.tv.core.diagnostics.CrashLog.isSystemExit(crash)) {
+                            crash + "\n" + notes
                         } else {
                             crash
                         }

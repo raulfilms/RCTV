@@ -38,6 +38,7 @@ object SessionTrail {
     @Volatile private var screenSinceMs = System.currentTimeMillis()
     @Volatile private var memoryAsks = ""
     @Volatile private var previous: String? = null
+    @Volatile private var previousNotes: String? = null
     private var startedActivities = 0
 
     // The screens this session went through, each with the most native memory seen on it ("home 210").
@@ -154,6 +155,7 @@ object SessionTrail {
         if (appContext != null) return
         appContext = app
         previous = runCatching { readUnexpectedEnd(File(app.filesDir, FILE_NAME)) }.getOrNull()
+        previousNotes = runCatching { readNotes(File(app.filesDir, FILE_NAME))?.let(::lastNotesText) }.getOrNull()
 
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
@@ -294,6 +296,13 @@ object SessionTrail {
         return text
     }
 
+    /** The last session's notes, once, whatever they say of the app ([lastNotesText]); null when none. */
+    fun takeLastNotes(): String? {
+        val text = previousNotes
+        previousNotes = null
+        return text
+    }
+
     private fun noteMemoryAsk(level: String) {
         val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         // The latest few, newest last.
@@ -414,51 +423,80 @@ object SessionTrail {
     }
 
     /** The last session's notes as the crash dialog shows them, when it ended unexpectedly. */
-    private fun readUnexpectedEnd(file: File): String? {
+    private fun readNotes(file: File): Map<String, String>? {
         if (!file.exists()) return null
         val values = file.readLines().mapNotNull { line ->
             val key = line.substringBefore('=', missingDelimiterValue = "")
             if (key.isBlank()) null else key to line.substringAfter('=')
         }.toMap()
-        if (values["state"] != RUNNING) return null
         // RCTV (owner: "the box turned off by itself"): the box itself started again since these
         // notes were last written (every few seconds while the app is open): it turned off or
         // restarted with the app open; the app didn't close.
         val bootedAtMs = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
         if (file.lastModified() in 1 until bootedAtMs) return null
+        return values
+    }
+
+    private fun readUnexpectedEnd(file: File): String? {
+        val values = readNotes(file) ?: return null
+        if (values["state"] != RUNNING) return null
         return buildString {
             append(values["time"].orEmpty()).append(" · system exit\n")
             append("reason: closed with no error (the system closed it, most likely for memory, or a native crash)\n")
-            append("screen: ").append(values["screen"].orEmpty()).append('\n')
-            values["playing"]?.let { append("playing: ").append(it).append('\n') }
-            values["trailer"]?.let { append("trailer playing: ").append(it).append('\n') }
-            values["seek"]?.let { append("last jump (seek): ").append(it).append('\n') }
-            if (values["soundread"] == "yes") append("subtitle sync was reading the movie's sound from the file\n")
-            append("app memory: ").append(values["app"].orEmpty()).append('\n')
-            append("TV memory: ").append(values["tv"].orEmpty()).append('\n')
-            append("asked to free memory: ").append(values["asks"].orEmpty()).append('\n')
-            values["kinds"]?.let {
-                append("memory by kind (PSS")
-                values["kindsat"]?.let { at -> append(", read at ").append(at) }
-                append("): ").append(it).append('\n')
-            }
-            values["afterask"]?.let { append("after a memory ask: ").append(it).append('\n') }
-            values["threads"]?.let { append("threads: ").append(it).append('\n') }
-            values["process"]?.let { append("process: ").append(it).append('\n') }
-            values["room"]?.let {
-                append("address space by kind")
-                values["roomat"]?.let { at -> append(" (read at ").append(at).append(')') }
-                append(": ").append(it).append('\n')
-            }
-            values["imagecache"]?.let { append("image cache: ").append(it).append('\n') }
-            values["guard"]?.let { append("memory cleanups: ").append(it).append('\n') }
-            values["growth"]?.let { append("grew while (overlapping, cumulative): ").append(it).append('\n') }
-            values["guide"]?.let { append("TV guide: ").append(it).append('\n') }
-            values["path"]?.let { append("screens: ").append(it).append('\n') }
-            values["visits"]?.let { append("visits (native MB, first → latest): ").append(it).append('\n') }
-            values["images"]?.let { append("images: ").append(it).append('\n') }
-            append(values["device"].orEmpty())
+            append(notesDetails(values))
         }
+    }
+
+    /**
+     * RCTV (owner, the SHIELD, 31 Dec 2026: the system closed the app and the report had only its
+     * reason): the last session's notes whatever they say of the app (on screen, away, closing), for
+     * a close the system gives a reason for, so what filled the memory is always known.
+     */
+    internal fun lastNotesText(values: Map<String, String>): String? {
+        val state = values["state"] ?: return null
+        val was = when (state) {
+            RUNNING -> "on screen"
+            AWAY -> "away (not on screen)"
+            CLOSED_ON_PURPOSE -> "closing on purpose"
+            else -> state
+        }
+        return buildString {
+            append("app notes (written ").append(values["time"].orEmpty())
+            append("; the app was ").append(was).append("):\n")
+            append(notesDetails(values))
+        }
+    }
+
+    private fun notesDetails(values: Map<String, String>): String = buildString {
+        append("screen: ").append(values["screen"].orEmpty()).append('\n')
+        values["playing"]?.let { append("playing: ").append(it).append('\n') }
+        values["trailer"]?.let { append("trailer playing: ").append(it).append('\n') }
+        values["seek"]?.let { append("last jump (seek): ").append(it).append('\n') }
+        if (values["soundread"] == "yes") append("subtitle sync was reading the movie's sound from the file\n")
+        append("app memory: ").append(values["app"].orEmpty()).append('\n')
+        append("TV memory: ").append(values["tv"].orEmpty()).append('\n')
+        append("asked to free memory: ").append(values["asks"].orEmpty()).append('\n')
+        values["kinds"]?.let {
+            append("memory by kind (PSS")
+            values["kindsat"]?.let { at -> append(", read at ").append(at) }
+            append("): ").append(it).append('\n')
+        }
+        values["afterask"]?.let { append("after a memory ask: ").append(it).append('\n') }
+        values["threads"]?.let { append("threads: ").append(it).append('\n') }
+        values["process"]?.let { append("process: ").append(it).append('\n') }
+        values["room"]?.let {
+            append("address space by kind")
+            values["roomat"]?.let { at -> append(" (read at ").append(at).append(')') }
+            append(": ").append(it).append('\n')
+        }
+        values["imagecache"]?.let { append("image cache: ").append(it).append('\n') }
+        values["guard"]?.let { append("memory cleanups: ").append(it).append('\n') }
+        values["growth"]?.let { append("grew while (overlapping, cumulative): ").append(it).append('\n') }
+        values["guide"]?.let { append("TV guide: ").append(it).append('\n') }
+        values["path"]?.let { append("screens: ").append(it).append('\n') }
+        values["visits"]?.let { append("visits (native MB, first → latest): ").append(it).append('\n') }
+        values["images"]?.let { append("images: ").append(it).append('\n') }
+        append(values["device"].orEmpty())
     }
 
     /**
