@@ -1885,6 +1885,20 @@ inglés… Solamente inglés y español… si la película es italiana y no hay 
 - Nota: esa noche la prueba de velocidad fallaba (arreglado en 1.20.0) y "Adaptar a la conexión"
   escondía el 1080p de 9.6 Mbps; después de 1.20.0 se puede volver a prender.
 
+### Nuevo círculo de loading (versión 2, 31 dic 2026)
+
+Pedido del dueño: "Cada cosa que esté loading con círculo… vas a poner esta forma de círculo", solo
+en el rediseño. Escogió la muestra "A: gira suave".
+
+- `ui/components/LoadingIndicator.kt`: ya no usa la animación Lottie. Dibuja un aro azul oscuro fijo
+  y encima un arco azul eléctrico (210°, de azul profundo a la punta brillante, punta redonda y un
+  brillo suave) que da una vuelta cada 1.1 s, como el reloj.
+- Es el mismo componente que usan todas las pantallas (33 archivos), así que cambian todas a la vez.
+  Mismo tamaño que antes (hasta 48 dp, más chico donde la pantalla le da menos espacio).
+- Siempre azul: el `color` que pasan las pantallas se deja para no tocarlas, pero ya no se usa.
+- No toca la carga de canales ni del IPTV; solo el dibujo del círculo.
+- Falta verlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
