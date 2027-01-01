@@ -170,10 +170,29 @@ object DvrRules {
     )
     private val NEWS_CATEGORIES = setOf("news", "noticias", "noticiero", "informativo", "informativos", "current affairs")
 
+    /**
+     * Only a-z and 0-9, in words, no accents. RCTV (owner, the SHIELD, 1 Jan 2027: the app froze and
+     * closed opening a recorded game): it's asked for every channel of the Guide (thousands), so no
+     * pattern is built here each time (that alone held the screen for seconds); the same answer.
+     */
     fun plain(text: String): String {
-        val decomposed = Normalizer.normalize(text, Normalizer.Form.NFKD)
-        val noAccents = decomposed.filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
-        return noAccents.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
+        val simple = if (text.all { it.code < 128 }) text else {
+            Normalizer.normalize(text, Normalizer.Form.NFKD)
+                .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+        }
+        val lower = simple.lowercase(Locale.ROOT)
+        val out = StringBuilder(lower.length)
+        var gap = false
+        for (c in lower) {
+            if (c in 'a'..'z' || c in '0'..'9') {
+                if (gap && out.isNotEmpty()) out.append(' ')
+                gap = false
+                out.append(c)
+            } else {
+                gap = true
+            }
+        }
+        return out.toString()
     }
 
     /** "World News Tonight", "Noticiero Univision", or a program the guide files under News. */
