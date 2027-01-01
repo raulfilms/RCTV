@@ -680,7 +680,8 @@ private fun HeroSlide.asHeroItem(liveLabel: String): MetaPreview = when (this) {
         MetaPreview(
             id = HERO_SLIDE_PREFIX + key,
             type = ContentType.TV,
-            name = program?.title ?: channel.channel.name,
+            // RCTV (owner, 1 Jan 2027): a game by its two teams.
+            name = com.nuvio.tv.ui.screens.sports.GuideGameNames.known(program) ?: program?.title ?: channel.channel.name,
             poster = null,
             posterShape = PosterShape.LANDSCAPE,
             background = heroPicture(),
@@ -869,12 +870,15 @@ private fun LiveCard(
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp).width(48.dp).height(24.dp)
             )
         }
+        // RCTV (owner, 1 Jan 2027): a game by its two teams, whatever its channel's guide calls it.
+        val channelGame = (card as? LiveNowCard.Channel)?.let { com.nuvio.tv.ui.screens.sports.rememberGameName(it.program, it.channel) }
         val (title, line) = when (card) {
-            is LiveNowCard.Game -> card.event.name to (card.event.leagueName ?: "")
-            is LiveNowCard.Channel -> (card.program?.title ?: card.channel.name) to timeRange(card.program?.startMs, card.program?.endMs)
+            is LiveNowCard.Game -> com.nuvio.tv.domain.model.GameTitle.of(card.event) to (card.event.leagueName ?: "")
+            is LiveNowCard.Channel -> (channelGame ?: card.program?.title ?: card.channel.name) to timeRange(card.program?.startMs, card.program?.endMs)
         }
+        val isGame = card is LiveNowCard.Game || channelGame != null
         Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
-            Text(title, color = Color.White, style = AppleTvType.Caption1, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, style = AppleTvType.Caption1, fontWeight = FontWeight.SemiBold, maxLines = if (isGame) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotBlank()) Text(line, color = Dim, style = AppleTvType.Caption2, maxLines = 1)
             val program = (card as? LiveNowCard.Channel)?.program
             if (program != null) {
@@ -933,13 +937,15 @@ private fun CatchUpTile(card: CatchUpCard, modifier: Modifier, onClick: () -> Un
             Spacer(Modifier.width(4.dp))
             Text("${card.program.durationMinutes} min", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
+        // RCTV (owner, 1 Jan 2027): a game by its two teams.
+        val game = com.nuvio.tv.ui.screens.sports.rememberGameName(card.program, card.channel)
         Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
             Text(
-                com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(card.program.title),
+                game ?: com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(card.program.title),
                 color = Color.White,
                 style = AppleTvType.Caption1,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = if (game != null) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -1000,14 +1006,14 @@ private fun RecordedTile(recording: com.nuvio.tv.data.dvr.DvrRecording, modifier
                 .background(Color(0xCC000000), RoundedCornerShape(6.dp))
                 .padding(horizontal = 7.dp, vertical = 3.dp)
         )
+        val game = com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
         Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
             Text(
-                com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
-                    ?: recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+                game ?: recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
                 color = Color.White,
                 style = AppleTvType.Caption1,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = if (game != null) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -1074,7 +1080,8 @@ private fun NetworkTile(card: LiveNowCard.Channel, modifier: Modifier, onClick: 
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).fillMaxWidth(0.55f).height(44.dp)
         )
         Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
-            Text(card.program?.title ?: card.channel.name, color = Color.White, style = AppleTvType.Caption1, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val game = com.nuvio.tv.ui.screens.sports.rememberGameName(card.program, card.channel)
+            Text(game ?: card.program?.title ?: card.channel.name, color = Color.White, style = AppleTvType.Caption1, fontWeight = FontWeight.SemiBold, maxLines = if (game != null) 2 else 1, overflow = TextOverflow.Ellipsis)
             card.program?.let { program ->
                 val now = System.currentTimeMillis()
                 Spacer(Modifier.height(4.dp))
@@ -1154,7 +1161,8 @@ private const val ROW_SIZE = 20
 private fun recordingProgram(recording: com.nuvio.tv.data.dvr.DvrRecording): com.nuvio.tv.domain.model.EpgProgram =
     com.nuvio.tv.domain.model.EpgProgram(
         channelId = recording.channelName,
-        title = recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+        title = com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
+            ?: recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
         startMs = recording.startMs,
         endMs = recording.endMs,
         subtitle = recording.subtitle.takeIf { it.isNotBlank() },

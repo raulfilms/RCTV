@@ -996,7 +996,7 @@ private fun LiveTvChannelCard(
             )
             if (currentProgram != null) {
                 Text(
-                    text = currentProgram.title,
+                    text = com.nuvio.tv.ui.screens.sports.rememberGameName(currentProgram, channel) ?: currentProgram.title,
                     style = MaterialTheme.typography.bodySmall,
                     color = NuvioTheme.colors.TextSecondary,
                     maxLines = 1,

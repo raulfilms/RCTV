@@ -103,6 +103,25 @@ class SportsSearchIndex @Inject constructor(
         }
     }
 
+    // RCTV (owner, 1 Jan 2027): every game by its two teams and its logos at once: the teams and the
+    // games this has, for the whole app (nothing more is asked to ESPN).
+    init {
+        scope.launch {
+            var teams: List<SearchTeamResult>? = null
+            var games: List<SearchableGame>? = null
+            _state.collect { snapshot ->
+                if (snapshot.teams !== teams) {
+                    teams = snapshot.teams
+                    com.nuvio.tv.data.sports.TeamDirectory.learn(snapshot.teams.map { it.team })
+                }
+                if (snapshot.games !== games) {
+                    games = snapshot.games
+                    com.nuvio.tv.ui.screens.sports.GuideGameNames.learn(snapshot.games.map { it.event })
+                }
+            }
+        }
+    }
+
     /** RCTV: the teams or the games are loading ("Creating Your Experience" waits for them). */
     val isLoading: Boolean
         get() = synchronized(lock) { teamsJob?.isActive == true || gamesJob?.isActive == true }

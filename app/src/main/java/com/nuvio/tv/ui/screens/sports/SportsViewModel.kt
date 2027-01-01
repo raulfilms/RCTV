@@ -41,7 +41,8 @@ fun SportsEvent.toSavedLibraryItem(): SavedLibraryItem {
     return SavedLibraryItem(
         id = id,
         type = SPORTS_EVENT_LIBRARY_TYPE,
-        name = name.takeIf { it.isNotBlank() } ?: matchup,
+        // RCTV (owner, 1 Jan 2027): by its two teams ("LAL @ NO" before).
+        name = com.nuvio.tv.domain.model.GameTitle.of(this).ifBlank { matchup },
         poster = null,
         posterShape = PosterShape.LANDSCAPE,
         background = homeTeamBadgeUrl ?: awayTeamBadgeUrl,

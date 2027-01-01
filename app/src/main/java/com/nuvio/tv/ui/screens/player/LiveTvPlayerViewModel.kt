@@ -886,7 +886,7 @@ class LiveTvPlayerViewModel @Inject constructor(
                 }
                 when {
                     game != null -> {
-                        val name = game.name.ifBlank { "${game.awayTeamName} vs ${game.homeTeamName}" }
+                        val name = LiveGameTitle.of(game)
                         sayEvent(liveEventLibrary.addGame(game, channel, program), name)
                     }
                     // ESPN doesn't have it: the program, recorded as the game it is (as from the Guide).

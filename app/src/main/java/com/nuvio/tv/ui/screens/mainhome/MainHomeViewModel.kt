@@ -195,6 +195,17 @@ class MainHomeViewModel @Inject constructor(
                 }
             }
         }
+        // RCTV (owner, 1 Jan 2027: "los logos que salgan inmediatamente"): the logos of the recorded
+        // games' teams and of the day's games, brought to the TV while Home rests on screen.
+        viewModelScope.launch {
+            combine(cloudDvr.recordings, sportsIndex.state, shown) { recordings, sports, onScreen -> Triple(recordings, sports, onScreen) }
+                .collectLatest { (recordings, sports, onScreen) ->
+                    if (!onScreen) return@collectLatest
+                    delay(LOGOS_AFTER_MS)
+                    val urls = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { logosAhead(recordings, sports.games.map { it.event }, System.currentTimeMillis()) }
+                    com.nuvio.tv.core.image.TeamLogoPrefetch.load(appContext, urls)
+                }
+        }
         viewModelScope.launch {
             combine(homeBanners.visible, publicFiles.collections) { banners, collections -> banners to collections }
                 .collect { (banners, collections) ->
@@ -431,6 +442,21 @@ class MainHomeViewModel @Inject constructor(
         val liveCategories: List<LiveCategoryRow>
     )
 
+    /** The logos to have ahead: the recorded games' teams, then the games on now or in the next hours. */
+    private fun logosAhead(recordings: List<com.nuvio.tv.data.dvr.DvrRecording>, games: List<SportsEvent>, now: Long): List<String> {
+        val recorded = recordings.filter { !it.espnEventId.isNullOrBlank() }.flatMap { recording ->
+            val (home, away) = com.nuvio.tv.data.dvr.DvrLinks.teamsOf(recording)
+            listOf(home, away).mapNotNull { com.nuvio.tv.data.sports.TeamDirectory.find(recording.espnLeague, it)?.badgeUrl }
+        }
+        val today = games.asSequence()
+            .filter { game -> game.isLiveAt(now) || (game.startTimeMs ?: 0L) - now in 0L..LOGOS_HOURS_AHEAD_MS }
+            .sortedBy { it.startTimeMs ?: Long.MAX_VALUE }
+            .take(LOGOS_GAMES)
+            .flatMap { sequenceOf(it.awayTeamBadgeUrl, it.homeTeamBadgeUrl) }
+            .filterNotNull()
+        return (recorded + today).filter { it.startsWith("https://") }.distinct()
+    }
+
     private suspend fun refreshLive(guide: LiveGuideSnapshot?, favorites: Set<String>, games: List<SportsEvent>) {
         val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             liveRowsOf(guide, favorites, games)
@@ -528,6 +554,10 @@ class MainHomeViewModel @Inject constructor(
 
         const val MINUTE_MS = 60_000L
         const val ROW_SIZE = 20
+        /** The games' logos ahead: Home shown this long, the games of the next hours, and how many. */
+        const val LOGOS_AFTER_MS = 5_000L
+        const val LOGOS_HOURS_AHEAD_MS = 12L * 60 * MINUTE_MS
+        const val LOGOS_GAMES = 40
         /** Catch Up: how many channels it looks at, how many shows from each, and how often. */
         const val CATCH_UP_CHANNELS = 6
         const val CATCH_UP_PER_CHANNEL = 4

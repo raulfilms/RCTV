@@ -144,7 +144,7 @@ internal fun SearchExtraRow(
                 isOnNow = result.program.isAiringAt(now),
                 now = now,
                 fallbackImageUrl = programArt,
-                cardText = result.program.title,
+                cardText = com.nuvio.tv.ui.screens.sports.rememberGameName(result.program, result.channel) ?: result.program.title,
                 onClick = {
                     onItemOpened(index)
                     actions.onProgram(result)

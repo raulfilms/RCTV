@@ -340,12 +340,17 @@ internal fun LiveTvPlayerOverlay(
                     // is its own name (the game, or the show and its episode), never what the channel had.
                     val wholeRecording = dvr?.finished == true && (recordedShow != null || game != null)
                     val gameStart = game?.startTimeMs
+                    // RCTV (owner, 1 Jan 2027): while ESPN's game isn't found yet, its two teams as the guide has them.
+                    val programGame = com.nuvio.tv.ui.screens.sports.rememberGameName(program, channel)
                     val showGame = game != null && (wholeRecording || dvr == null || !dvr.isBehind(atMs) || gameStart == null ||
                         atMs >= gameStart - GAME_TITLE_EARLY_MS)
                     Text(
                         text = if (showGame && game != null) LiveGameTitle.of(game)
-                        else if (wholeRecording && recordedShow != null) LiveProgramLibrary.cleanTitle(recordedShow.title).ifBlank { recordedShow.title }
-                        else program?.let { LiveProgramLibrary.cleanTitle(it.title) }
+                        else if (wholeRecording && recordedShow != null) {
+                            com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recordedShow)
+                                ?: LiveProgramLibrary.cleanTitle(recordedShow.title).ifBlank { recordedShow.title }
+                        }
+                        else program?.let { programGame ?: LiveProgramLibrary.cleanTitle(it.title) }
                             ?: recordedShow?.let { LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
                             ?: uiState.title,
                         color = Color.White,
@@ -1258,7 +1263,7 @@ private fun CatchUpRow(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = LiveProgramLibrary.cleanTitle(item.title),
+                    text = com.nuvio.tv.ui.screens.sports.rememberGameName(item, channel) ?: LiveProgramLibrary.cleanTitle(item.title),
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1357,6 +1362,8 @@ private fun LiveChannelCard(
     // RCTV (owner, 16 Dec: "los backdrops aquí… como YouTube TV"): the program's picture, as on
     // Home's live cards: TMDB's (with the show's title) first, else the guide's own picture.
     val art = com.nuvio.tv.ui.components.rememberProgramPicture(onNow)
+    // RCTV (owner, 1 Jan 2027): a game by its two teams.
+    val onNowGame = com.nuvio.tv.ui.screens.sports.rememberGameName(onNow, item)
     Column(modifier = Modifier.width(176.dp)) {
         Card(
             onClick = { onChoose(item) },
@@ -1461,11 +1468,11 @@ private fun LiveChannelCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = onNow?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: item.name,
+            text = onNow?.let { onNowGame ?: LiveProgramLibrary.cleanTitle(it.title) } ?: item.name,
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = if (next != null) 1 else 2,
+            maxLines = if (next != null && onNowGame == null) 1 else 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
@@ -1480,7 +1487,7 @@ private fun LiveChannelCard(
             Text(
                 text = stringResource(
                     R.string.player_live_next_program,
-                    LiveProgramLibrary.cleanTitle(next.title)
+                    com.nuvio.tv.ui.screens.sports.rememberGameName(next, item) ?: LiveProgramLibrary.cleanTitle(next.title)
                 ),
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 10.sp,
@@ -1539,7 +1546,7 @@ private fun LibraryCard(
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = match?.name ?: program?.let { LiveProgramLibrary.cleanTitle(it.title) } ?: channel?.name.orEmpty(),
+                text = match?.name ?: program?.let { com.nuvio.tv.ui.screens.sports.rememberGameName(it, channel) ?: LiveProgramLibrary.cleanTitle(it.title) } ?: channel?.name.orEmpty(),
                 color = Color.White,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,

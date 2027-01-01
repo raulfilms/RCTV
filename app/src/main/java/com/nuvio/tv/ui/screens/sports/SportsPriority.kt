@@ -16,7 +16,7 @@ internal fun rememberGamePriority(
     addToLibrary: () -> Unit
 ): DvrPriorityState? = rememberDvrPriority(
     eventKey = event.id,
-    title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
+    title = com.nuvio.tv.domain.model.GameTitle.of(event),
     recordable = !event.isOverAt(System.currentTimeMillis()) && !event.isGolf(),
     inLibrary = inLibrary,
     addToLibrary = addToLibrary,

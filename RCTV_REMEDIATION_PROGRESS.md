@@ -1742,8 +1742,30 @@ Pelicans. Como YouTube TV" (foto: la página de los Lakers decía "Dec 31 · NBA
 - Panel "How would you like to begin watching?": salía el logo de los Lakers en el lado de los
   Pelicans cuando el juego no estaba en la Library del perfil (venía con un evento sin equipos). Ahora
   los lados salen de las Key Plays (logos y colores) o del nombre del juego (`DvrLinks.teamsOf`).
-- La foto de la tarjeta sigue siendo la del equipo que se graba (pregunta hecha al dueño).
+- La foto de la tarjeta sigue siendo la del equipo que se graba.
 - Pruebas en `DvrLinksTest`. Falta verlo en la TV.
+
+### Cada juego por sus dos equipos en toda la app, y los logos al momento (1 ene 2027)
+
+Pedido del dueño: "cada juego de cada equipo y deporte… en Recorded y en el Home, en el Guide, en
+todos lados"; "los logos que salgan inmediatamente".
+
+- Los marcadores de ESPN llegan con el nombre corto ("LAL @ NO") y los equipos también ("Lakers"). Ahora
+  `GameTitle` pone los nombres completos: "Los Angeles Lakers at New Orleans Pelicans" (soccer: "local
+  vs visitante", como ya estaba en el player). Lo usan Home, el player, Sports, la Library, los avisos y
+  el título con que se guarda una grabación.
+- Guide, Home (canales), página del canal, búsqueda, Networks del player y el panel de detalles: un
+  programa "NBA Basketball" sale con sus equipos (`GuideGameNames`): con los juegos que la app ya tiene
+  (los de la búsqueda), con las palabras de la guía ("Lakers at Pelicans", `GuideMatchup`), o por el único
+  juego que ese canal tiene a esa hora. Si no se sabe cuál es, queda el nombre de la guía. Solo cambia lo
+  que se ve: la guía, la carga de canales y lo que se graba no cambian. No pide nada nuevo a ESPN.
+- Logos: (1) cada vez que se revisaba un logo ya guardado, el sitio contestaba con el mismo y la app lo
+  botaba: la próxima página lo esperaba por internet. Ahora solo se bota si cambió de verdad, y los de
+  ESPN no se vuelven a preguntar en 14 días. (2) Un solo tamaño para los logos chicos: bajado una vez,
+  sirve en todas las páginas. (3) Los de los juegos grabados y del día se bajan antes, con Home quieto.
+  (4) El panel de un juego grabado toma logos y colores de los equipos que la app ya tiene
+  (`TeamDirectory`), sin esperar las Key Plays.
+- Pruebas: `GameTitleTest`, `GuideMatchupTest`, `GuideGameNamesTest`, `KeptImagesTest`. Falta verlo en la TV.
 
 ## Website (rctv-control)
 

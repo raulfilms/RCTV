@@ -436,7 +436,7 @@ class LiveTvViewModel @Inject constructor(
     }
 
     private fun gameName(game: com.nuvio.tv.domain.model.SportsEvent): String =
-        game.name.ifBlank { "${game.awayTeamName} vs ${game.homeTeamName}" }
+        com.nuvio.tv.domain.model.GameTitle.of(game)
 
     private fun toastEvent(result: LiveEventResult, name: String) {
         toast(

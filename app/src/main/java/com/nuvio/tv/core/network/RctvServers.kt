@@ -48,6 +48,9 @@ object RctvServers {
     /** Sizes an image is shrunk to (the smallest that covers its tile): few sizes, few versions to make. */
     private val IMAGE_SIDES = intArrayOf(64, 96, 128, 192, 256, 384, 512)
 
+    /** The size small sports logos are loaded in, whatever their tile. */
+    const val LOGO_SIDE = 192
+
     /** Marks a channel logo to be shrunk by rctv-imagenes ([channelLogo]). */
     const val SHRINK_MARK = "rctv-shrink:"
 
@@ -90,7 +93,12 @@ object RctvServers {
         val side = if (wanted <= 0) IMAGE_SIDES.last() else IMAGE_SIDES.firstOrNull { it >= wanted } ?: return null
         if (!isSafeImageAddress(url)) return null
         val host = runCatching { URI(url).host?.lowercase(Locale.ROOT) }.getOrNull() ?: return null
-        if (host == "a.espncdn.com") return espnImage(url, side)
+        if (host == "a.espncdn.com") {
+            // RCTV (owner, 1 Jan 2027: logos at once): a team's or a league's logo in one size for every
+            // small tile: loaded for one page, it's already on the TV for all the others.
+            val logo = url.contains("/i/teamlogos/") || url.contains("/i/leaguelogos/")
+            return espnImage(url, if (logo) maxOf(side, LOGO_SIDE) else side)
+        }
         if (!forced && host !in SPORTS_IMAGE_HOSTS) return null
         if (isDown(IMAGES, nowMs)) return null
         return "$IMAGES/?url=" + URLEncoder.encode(url, "UTF-8") + "&w=$side&h=$side"

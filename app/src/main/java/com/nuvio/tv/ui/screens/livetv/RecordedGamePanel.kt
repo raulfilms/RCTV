@@ -106,20 +106,25 @@ data class RecordedGameInfo(
                 ?: ""
             val playsHome = keyPlays?.teams?.values?.firstOrNull { it.home }
             val playsAway = keyPlays?.teams?.values?.firstOrNull { !it.home }
+            // RCTV (owner, 1 Jan 2027: "los logos que salgan inmediatamente"): a team the app already
+            // knows has its logo and color at once, without waiting for the key plays or ESPN.
+            val knownHome = com.nuvio.tv.data.sports.TeamDirectory.find(recording.espnLeague, homeName)
+            val knownAway = com.nuvio.tv.data.sports.TeamDirectory.find(recording.espnLeague, awayName)
             val home = RecordedGameTeam(
-                name = event?.homeTeamName?.takeIf { it.isNotBlank() } ?: playsHome?.name ?: homeName,
-                logoUrl = event?.homeTeamBadgeUrl?.takeIf { it.isNotBlank() } ?: playsHome?.logoUrl,
-                color = teamColor(event?.homeTeamColor ?: playsHome?.color, HOME_FALLBACK)
+                name = event?.let(com.nuvio.tv.domain.model.GameTitle::homeOf) ?: knownHome?.name ?: playsHome?.name ?: homeName,
+                logoUrl = event?.homeTeamBadgeUrl?.takeIf { it.isNotBlank() } ?: knownHome?.badgeUrl ?: playsHome?.logoUrl,
+                color = teamColor(event?.homeTeamColor ?: knownHome?.color ?: playsHome?.color, HOME_FALLBACK)
             )
             val away = RecordedGameTeam(
-                name = event?.awayTeamName?.takeIf { it.isNotBlank() } ?: playsAway?.name ?: awayName,
-                logoUrl = event?.awayTeamBadgeUrl?.takeIf { it.isNotBlank() } ?: playsAway?.logoUrl,
-                color = teamColor(event?.awayTeamColor ?: playsAway?.color, AWAY_FALLBACK)
+                name = event?.let(com.nuvio.tv.domain.model.GameTitle::awayOf) ?: knownAway?.name ?: playsAway?.name ?: awayName,
+                logoUrl = event?.awayTeamBadgeUrl?.takeIf { it.isNotBlank() } ?: knownAway?.badgeUrl ?: playsAway?.logoUrl,
+                color = teamColor(event?.awayTeamColor ?: knownAway?.color ?: playsAway?.color, AWAY_FALLBACK)
             )
             val (left, right) = if (soccer) home to away else away to home
             return RecordedGameInfo(
                 league = league,
-                title = event?.name?.takeIf { it.isNotBlank() } ?: recording.title,
+                title = com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
+                    ?: event?.let(com.nuvio.tv.domain.model.GameTitle::of)?.takeIf { it.isNotBlank() } ?: recording.title,
                 left = left,
                 right = right,
                 startMs = recording.startMs,

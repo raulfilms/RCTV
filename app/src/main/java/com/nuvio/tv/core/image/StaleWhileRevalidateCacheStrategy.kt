@@ -25,6 +25,11 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * On background 200 (new image), evicts memory cache and notifies
  * [ImageInvalidationBus] so visible composables reload in-place.
+ *
+ * RCTV (owner, 1 Jan 2027: "los logos que salgan inmediatamente"): a 200 with the same image isn't a
+ * new one. Sites that don't answer "not changed" (ESPN's logos, most channel logos) had theirs thrown
+ * away every time they were looked at again, so the next page waited for them on the network. Now
+ * it's only dropped when it really changed, and the sports logos aren't asked about again for days.
  */
 @OptIn(ExperimentalCoilApi::class)
 class StaleWhileRevalidateCacheStrategy(
@@ -37,6 +42,23 @@ class StaleWhileRevalidateCacheStrategy(
         private const val REVALIDATION_COOLDOWN_MS = 10L * 60 * 1000 // 10 min
         private val revalidatingUrls = ConcurrentHashMap.newKeySet<String>()
         private val revalidatedAt = ConcurrentHashMap<String, Long>()
+
+        /** RCTV: sports logos and photos hardly ever change: asked about again after this long. */
+        internal const val LASTING_MS = 14L * 24 * 60 * 60 * 1000
+        /** Up to this big, an image is compared whole; a bigger one of the same size is the same. */
+        internal const val COMPARE_MAX_BYTES = 256L * 1024
+
+        /** An image that stays as it is once it's on the TV: ESPN's, and the ones shrunk by rctv-imagenes. */
+        internal fun isLasting(url: String): Boolean =
+            url.startsWith("https://a.espncdn.com/") || url.startsWith(com.nuvio.tv.core.network.RctvServers.IMAGES + "/")
+
+        /** [fresh] (an answer's image, null when it's too big to read) is the one kept, [keptSize] bytes long. */
+        internal fun isSameImage(freshSize: Long, keptSize: Long, fresh: () -> ByteArray?, kept: () -> ByteArray?): Boolean {
+            if (keptSize <= 0L || (freshSize >= 0L && freshSize != keptSize)) return false
+            if (freshSize > COMPARE_MAX_BYTES) return true
+            val bytes = fresh() ?: return false
+            return bytes.size.toLong() == keptSize && kept()?.contentEquals(bytes) == true
+        }
     }
 
     private val revalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -53,6 +75,9 @@ class StaleWhileRevalidateCacheStrategy(
         val url = networkRequest.url
         val lastRevalidated = revalidatedAt[url]
         val now = System.currentTimeMillis()
+        if (isLasting(url) && now - cacheResponse.responseMillis in 0L..LASTING_MS) {
+            return CacheStrategy.ReadResult(cacheResponse)
+        }
         if (lastRevalidated == null || (now - lastRevalidated) > REVALIDATION_COOLDOWN_MS) {
             scheduleBackgroundRevalidation(url, cacheResponse)
         }
@@ -86,7 +111,7 @@ class StaleWhileRevalidateCacheStrategy(
                 try {
                     when (response.code) {
                         304 -> { /* unchanged */ }
-                        in 200..299 -> {
+                        in 200..299 -> if (!isTheOneKept(url, response)) {
                             evictFromDiskCache(url)
                             ImageInvalidationBus.notifyInvalidated(url)
                         }
@@ -104,6 +129,26 @@ class StaleWhileRevalidateCacheStrategy(
                 revalidatedAt[url] = System.currentTimeMillis()
             }
         }
+    }
+
+    /** RCTV: the answer is the same image the TV already has. */
+    private fun isTheOneKept(url: String, response: okhttp3.Response): Boolean = try {
+        val diskCache = imageLoaderProvider().diskCache
+        val body = response.body
+        if (diskCache == null || body == null) false else diskCache.openSnapshot(url)?.use { kept ->
+            isSameImage(
+                freshSize = body.contentLength(),
+                keptSize = diskCache.fileSystem.metadataOrNull(kept.data)?.size ?: 0L,
+                fresh = {
+                    val source = body.source()
+                    // One byte more than the most compared says it's bigger.
+                    if (source.request(COMPARE_MAX_BYTES + 1)) null else source.readByteArray()
+                },
+                kept = { diskCache.fileSystem.read(kept.data) { readByteArray() } }
+            )
+        } ?: false
+    } catch (e: Exception) {
+        false
     }
 
     private fun evictFromMemoryCache(url: String) {

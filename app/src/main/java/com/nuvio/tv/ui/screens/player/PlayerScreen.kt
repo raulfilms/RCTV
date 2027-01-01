@@ -2558,8 +2558,10 @@ fun PlayerScreen(
                 liveSwitchFrame == null,
             backdropUrl = uiState.backdrop,
             logoUrl = if (recordedShow != null) recordedShowArt?.logo else uiState.logo,
-            title = recordedShow?.let { com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title } }
-                ?: uiState.title,
+            title = recordedShow?.let {
+                com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(it)
+                    ?: com.nuvio.tv.data.livetv.LiveProgramLibrary.cleanTitle(it.title).ifBlank { it.title }
+            } ?: uiState.title,
             message = uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream },
             progress = uiState.loadingProgress,
             modifier = Modifier
