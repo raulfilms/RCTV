@@ -983,7 +983,7 @@ class LiveTvPlayerViewModel @Inject constructor(
     fun recordGame(channel: LiveTvChannel, game: com.nuvio.tv.domain.model.SportsEvent, program: EpgProgram?, teamId: String?) {
         _program.update { it.copy(isAdding = true) }
         viewModelScope.launch {
-            val name = game.name.ifBlank { "${game.awayTeamName} vs ${game.homeTeamName}" }
+            val name = LiveGameTitle.of(game)
             val added = liveEventLibrary.addGame(game, channel, program)
             val team = teamId?.let { id -> game.teamOf(id) }
             if (team != null) {
