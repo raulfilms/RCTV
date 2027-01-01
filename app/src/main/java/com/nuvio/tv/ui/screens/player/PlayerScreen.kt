@@ -366,7 +366,8 @@ fun PlayerScreen(
         }
         opened ?: liveTvViewModel.timeShiftStart(channel)
     }
-    val switchLiveChannel: (com.nuvio.tv.domain.model.LiveTvChannel) -> Unit = switchLiveChannel@{ channel ->
+    // ([inGame]: the game's next channel, or a version of it picked: the game goes on.)
+    val openLiveChannel: (com.nuvio.tv.domain.model.LiveTvChannel, Boolean) -> Unit = switchLiveChannel@{ channel, inGame ->
         if (exitDispatched) return@switchLiveChannel
         liveSwitchJob[0]?.cancel()
         liveSwitchJob[0] = liveScope.launch {
@@ -399,8 +400,10 @@ fun PlayerScreen(
                 viewModel.showLiveChannelUnavailable(channel.name, channel.logoUrl)
                 return@launch
             }
-            gameMatchup = null
-            languageGame = null
+            if (!inGame) {
+                gameMatchup = null
+                languageGame = null
+            }
             liveTvViewModel.choosingChannel(channel)
             // RCTV (owner, 28 Dec 2026): a channel whose show the account is recording plays from that
             // recording's end (live there), as when it's opened from the Guide.
@@ -444,11 +447,26 @@ fun PlayerScreen(
                         startPositionMs = 0L,
                         cloud = true
                     )
+                    viewModel.followGameThroughVps(null, channel)
                     return@launch
                 }
             }
             viewModel.switchLiveChannel(url, channel.name, channel.logoUrl)
         }
+    }
+    val switchLiveChannel: (com.nuvio.tv.domain.model.LiveTvChannel) -> Unit = { openLiveChannel(it, false) }
+    // RCTV time-shift (owner, 1 Jan 2027): a game's next channel opens through the VPS too.
+    val openGameChannel by rememberUpdatedState(openLiveChannel)
+    DisposableEffect(viewModel) {
+        viewModel.openGameChannelsWith { channel ->
+            if (exitDispatched || !isLiveTvChannel || !liveTvViewModel.timeShiftOn()) {
+                false
+            } else {
+                openGameChannel(channel, true)
+                true
+            }
+        }
+        onDispose { viewModel.openGameChannelsWith(null) }
     }
     // RCTV (owner): the game's audio: the same game on a channel in English or in Spanish.
     val sportsWatch: com.nuvio.tv.ui.screens.sports.SportsWatchViewModel = androidx.hilt.navigation.compose.hiltViewModel()
@@ -713,6 +731,7 @@ fun PlayerScreen(
                         startPositionMs = 0L,
                         cloud = true
                     )
+                    viewModel.followGameThroughVps(null, channel)
                     return@launch
                 }
             }
@@ -1713,7 +1732,10 @@ fun PlayerScreen(
                     while (liveTvViewModel.cloudDvrOn()) {
                         val guide = liveTvViewModel.guide.value
                         val shown = viewModel.uiState.value
+                        // RCTV time-shift (owner, 1 Jan 2027: a game opened from its card on a channel the
+                        // Guide doesn't have never went through the VPS): that channel too.
                         val channel = if (guide.isPreview) null else liveTvViewModel.channelFor(shown.title, shown.logo, guide)
+                            ?: liveTvViewModel.gameChannelFor(viewModel.initialStreamUrl)
                         if (channel != null) {
                             openedChannel = channel
                             found = try {
@@ -1750,6 +1772,7 @@ fun PlayerScreen(
                 if (timeShift != null && channel != null && !exitDispatched) {
                     liveTvViewModel.dvrPlayingRecording(channel, timeShift)
                     viewModel.startWithCloudRecording(timeShift, channel.name, channel.logoUrl)
+                    viewModel.followGameThroughVps(viewModel.initialStreamUrl, channel)
                 } else {
                     // (Leaving the player meanwhile: the VPS lets it go.)
                     if (timeShift != null) LiveTimeShift.leave()

@@ -714,6 +714,10 @@ class PlayerRuntimeController(
     internal val liveGameFailed = HashSet<String>()
     internal val liveGameStopsMs = ArrayDeque<Long>()
     internal var liveGameTurning = false
+    // RCTV time-shift (owner, 1 Jan 2027): which of the game's channels plays through the account's VPS, and
+    // what opens the game's next one there too (the player screen; false: it can't, it opens by itself).
+    internal var liveGameOnVps: String? = null
+    internal var liveGameOpener: ((com.nuvio.tv.domain.model.LiveTvChannel) -> Boolean)? = null
     internal var liveGameWorkedNoted = false
     // RCTV (owner): the game's version playing was picked by hand in Quality (else Auto).
     internal var liveGameVersionPicked = false

@@ -256,10 +256,26 @@ class LiveTvPlayerViewModel @Inject constructor(
     fun noteLeaving(name: String, logo: String?, frame: android.graphics.Bitmap? = null) {
         if (session.guide.value.isPreview) return
         // A recording's own channel (not in the Guide, no address) has nothing to keep playing.
-        channelFor(name, logo, session.guide.value)?.takeIf { it.streamUrl.isNotBlank() }?.let { session.noteLeft(it, frame) }
+        channelFor(name, logo, session.guide.value)?.takeIf { it.streamUrl.isNotBlank() && !isGameOnly(it) }?.let { session.noteLeft(it, frame) }
         // Left with Back: the app doesn't open on it again.
         viewModelScope.launch { runCatching { liveTvDataStore.setResumeChannel(null) } }
     }
+
+    /**
+     * RCTV time-shift (owner, 1 Jan 2027: "quiero que lo que yo esté viendo sea del VPS"): the channel a game
+     * was opened on when the Guide doesn't have it (a team's, a game's own): by the address opened ([url]).
+     */
+    fun gameChannelFor(url: String): LiveTvChannel? {
+        LiveGameChannels.pendingFor(url)?.channels?.firstOrNull()?.let { return it }
+        if (url.isBlank()) return null
+        val hidden = guideLoader.guide.value?.takeUnless { it.isPreview }?.hiddenChannels ?: return null
+        val key = com.nuvio.tv.ui.screens.livetv.LiveTvChannelVersions.channelKey(url)
+        return hidden.firstOrNull { it.versionOf == null && (it.streamUrl == url || LiveGameChannels.keyOf(it) == key) }
+    }
+
+    /** A game's own channel (not in the Guide) playing through the VPS: nothing of the Guide's is kept for it. */
+    private fun isGameOnly(channel: LiveTvChannel): Boolean =
+        dvr.value.timeShift && session.guide.value.channels.none { it.id == channel.id }
 
     /** RCTV (Networks): a channel is being switched to inside the player. */
     fun choosingChannel(channel: LiveTvChannel) {
@@ -268,7 +284,7 @@ class LiveTvPlayerViewModel @Inject constructor(
 
     /** RCTV (Networks): a channel played; it goes first in the recent channels. */
     fun noteWatched(channel: LiveTvChannel) {
-        if (session.guide.value.isPreview) return
+        if (session.guide.value.isPreview || isGameOnly(channel)) return
         viewModelScope.launch {
             runCatching { liveTvDataStore.noteRecentChannel(channel.id) }
             // RCTV: the app left on it (Home, the TV off) opens on it again.
@@ -483,6 +499,8 @@ class LiveTvPlayerViewModel @Inject constructor(
 
     /** RCTV (owner, the DVR): the channel's recording now plays ([start]). */
     fun dvrPlayingRecording(channel: LiveTvChannel, start: LiveDvrStart) {
+        // A game's own channel through the VPS: kept by the player (the Guide doesn't have it).
+        if (start.timeShift && session.guide.value.channels.none { it.id == channel.id }) LiveDvrHandoff.keepChannel(channel)
         _dvr.value = LiveDvrState(
             channelId = channel.id,
             recording = true,

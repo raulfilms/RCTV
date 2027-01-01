@@ -480,6 +480,14 @@ object LiveDvrHandoff {
         start.recordingId?.let { pinned = channel.id to it }
     }
 
+    /**
+     * RCTV time-shift (owner, 1 Jan 2027: a game on "NHL: FLORIDA PANTHERS" never went through the VPS): a
+     * game's own channel, kept out of the Guide, plays through the VPS: the player keeps it meanwhile.
+     */
+    fun keepChannel(channel: com.nuvio.tv.domain.model.LiveTvChannel) {
+        openedChannel = channel
+    }
+
     /** RCTV (owner, 17 Dec): a recording chosen in the player's Episodes now plays on [channelId]. */
     fun pin(channelId: String, recordingId: String, recording: com.nuvio.tv.data.dvr.DvrRecording? = null) {
         pending = null
