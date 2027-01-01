@@ -35,8 +35,14 @@ suspend fun dvrOpenRoute(
     playUrl: suspend (DvrRecording) -> String?
 ): String? {
     if (!recording.playable) return null
+    // RCTV (owner, the SHIELD, 1 Jan 2027: froze and closed here): the Guide has thousands of channels,
+    // so its channel is never looked for on the screen's own thread.
     val channel = guide?.takeUnless { it.isPreview }
-        ?.let { com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, it.channels, it.allChannels) }
+        ?.let {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.nuvio.tv.data.dvr.DvrLinks.channelOf(recording, it.channels, it.allChannels)
+            }
+        }
         ?: recordingChannel(recording)
     val url = playUrl(recording)?.takeIf { it.isNotBlank() } ?: return null
     // RCTV Key Plays (owner, 23 Dec 2026): "catch up through key plays" chosen: at that play.

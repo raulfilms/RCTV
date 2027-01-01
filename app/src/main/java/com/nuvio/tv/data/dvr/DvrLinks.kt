@@ -78,14 +78,18 @@ object DvrLinks {
     }
 
     /** It was asked for from this channel (its Guide id), its guide, or a name it goes by. */
-    fun sameChannel(rec: DvrRecording, channel: LiveTvChannel, channelIds: List<String> = listOfNotNull(channel.id, channel.versionOf)): Boolean {
+    fun sameChannel(rec: DvrRecording, channel: LiveTvChannel, channelIds: List<String> = listOfNotNull(channel.id, channel.versionOf)): Boolean =
+        sameChannel(rec, channel, channelIds, lazy(LazyThreadSafetyMode.NONE) { namesOf(rec).toSet() })
+
+    /** [names]: [rec]'s own names ([namesOf]), worked out once for the many channels asked about. */
+    private fun sameChannel(rec: DvrRecording, channel: LiveTvChannel, channelIds: List<String>, names: Lazy<Set<String>>): Boolean {
         val guideChannel = guideChannelIdOf(rec.eventKey)
         if (guideChannel != null && guideChannel in channelIds) return true
         val epg = channel.epgChannelId?.takeIf { it.isNotBlank() }
         if (epg != null && rec.epgChannelId == epg) return true
+        if (names.value.isEmpty()) return false
         val name = DvrRules.plain(channel.name)
-        if (name.isEmpty()) return false
-        return namesOf(rec).any { it == name }
+        return name.isNotEmpty() && name in names.value
     }
 
     /**
@@ -94,8 +98,9 @@ object DvrLinks {
      */
     fun channelOf(rec: DvrRecording, guideChannels: List<LiveTvChannel>, allChannels: List<LiveTvChannel>): LiveTvChannel? {
         guideChannelIdOf(rec.eventKey)?.let { id -> allChannels.firstOrNull { it.id == id }?.let { return it } }
-        guideChannels.firstOrNull { sameChannel(rec, it) }?.let { return it }
-        return allChannels.firstOrNull { it.versionOf == null && sameChannel(rec, it) }
+        val names = lazy(LazyThreadSafetyMode.NONE) { namesOf(rec).toSet() }
+        guideChannels.firstOrNull { sameChannel(rec, it, listOfNotNull(it.id, it.versionOf), names) }?.let { return it }
+        return allChannels.firstOrNull { it.versionOf == null && sameChannel(rec, it, listOf(it.id), names) }
     }
 
     /** The same airing: starting within minutes, or most of both of them together. */

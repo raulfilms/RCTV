@@ -1914,6 +1914,20 @@ la app estaba "en pantalla" (por qué no lo decían esta vez, no se sabe todaví
 - No toca la carga de canales ni el IPTV; solo el reporte. Pruebas nuevas en `SessionTrailTest` (2).
 - Falta: que vuelva a pasar con la versión nueva para ver qué llena la memoria.
 
+### La SHIELD se congeló y se cerró al abrir un juego grabado (1 ene 2027)
+
+Foto del dueño: "The app closed because of an error · ANR (app froze)", 1:45:52 AM, SHIELD con 19.5.0,
+al darle a "Resume from last watch" a Los Angeles Lakers at New Orleans Pelicans (Sentry RCTV-TV-E y 1X).
+
+- Causa: para abrir una grabación la app busca su canal en la Guía (`DvrLinks.channelOf`), y lo hacía
+  en el hilo de la pantalla. "NBA League Pass" no es un canal de la Guía, así que comparaba los 8,814
+  canales, y en cada uno volvía a preparar los nombres de la grabación y a construir un patrón
+  (`DvrRules.plain`). La 19.11 tiene el mismo código.
+- `DvrRules.plain`: la misma respuesta sin construir patrones. `DvrLinks.channelOf`: los nombres de la
+  grabación se preparan una sola vez. `dvrOpenRoute`: la búsqueda va fuera del hilo de la pantalla.
+- No toca la carga de canales ni el IPTV. Pruebas: `DvrPlainTest` (nueva) y `DvrLinksTest`, en el CI.
+- Falta verlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |
