@@ -33,6 +33,9 @@ object LiveStopNotes {
     /** RCTV: every way on the Main failed and the Backup didn't have the channel (or couldn't be read). */
     const val BACKUP_NOT_FOUND = "the Main failed: not on the Backup"
 
+    /** RCTV time-shift (owner, 1 Jan 2027): a channel through the account's VPS stopped and went on by itself. */
+    const val VPS = "stopped (through the VPS)"
+
     private const val MAX_PER_HOUR = 30
     private const val PER_CHANNEL_SPACING_MS = 60_000L
     private const val HOUR_MS = 3_600_000L

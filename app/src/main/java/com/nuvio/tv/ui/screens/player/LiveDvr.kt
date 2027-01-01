@@ -117,6 +117,9 @@ internal const val DVR_TIMESHIFT_AHEAD_MS = 60_000L
 /** RCTV time-shift: a channel that fails through the VPS is opened there again this many times. */
 internal const val DVR_TIMESHIFT_RECOVER_MAX = 1
 
+/** RCTV time-shift: playing well this long, what failed before no longer counts. */
+internal const val DVR_TIMESHIFT_HEALTHY_MS = 2 * 60_000L
+
 /**
  * RCTV (owner, 29 Dec 2026): forward through the account's finished recording stops this long before
  * its end (its last seconds play; it never ends right away).
@@ -158,9 +161,11 @@ internal class LiveDvrUi(
      * (real times). 0: anything else (live, or a recording still going).
      */
     val recordingStartMs: Long = 0L,
-    val recordingEndMs: Long = 0L
+    val recordingEndMs: Long = 0L,
+    /** Within this much of [nowMs] is live. */
+    val liveEdgeMs: Long = DVR_LIVE_EDGE_MS
 ) {
-    fun isBehind(atMs: Long): Boolean = atMs < nowMs - DVR_LIVE_EDGE_MS
+    fun isBehind(atMs: Long): Boolean = atMs < nowMs - liveEdgeMs
 
     /** A whole recording: only it shows (no Go Live, no LIVE, its own time). */
     val finished: Boolean get() = recordingEndMs > recordingStartMs && recordingStartMs > 0L
