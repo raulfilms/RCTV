@@ -715,8 +715,10 @@ private fun DvrEpisodeCard(
             modifier = Modifier.padding(top = 10.dp)
         )
         Text(
-            text = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(recording.startMs)) +
-                " · " + (recording.subtitle.takeIf { it.isNotBlank() } ?: showProgram.title),
+            // RCTV (owner, 1 Jan 2027): a game by its two teams, never by its day and network.
+            text = com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
+                ?: (java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(recording.startMs)) +
+                    " · " + (recording.subtitle.takeIf { it.isNotBlank() } ?: showProgram.title)),
             color = Color.White,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold,

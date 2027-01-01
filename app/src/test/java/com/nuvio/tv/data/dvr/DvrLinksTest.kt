@@ -98,6 +98,26 @@ class DvrLinksTest {
         assertNull(DvrLinks.forGame(listOf(news), game(saintsEspn, "Atlanta Falcons", "New Orleans Saints"), score))
     }
 
+    // ------------------------------------------------------------------ its name and teams
+
+    @Test
+    fun `a recorded game is named by its two teams, a show isn't`() {
+        val lakers = rec("espn:basketball:nba:401910232", title = "Los Angeles Lakers at New Orleans Pelicans", subtitle = "NBA League Pass",
+            espnId = "401910232", espnLeague = "basketball/nba", teams = listOf("New Orleans Pelicans", "Los Angeles Lakers"))
+        assertEquals("Los Angeles Lakers at New Orleans Pelicans", DvrLinks.gameNameOf(lakers))
+        assertEquals("New Orleans Pelicans" to "Los Angeles Lakers", DvrLinks.teamsOf(lakers))
+        assertNull(DvrLinks.gameNameOf(rec("guide:fnc:1", kind = DvrRules.KIND_NEWS, title = "The Five", channel = "FOX News Channel")))
+    }
+
+    @Test
+    fun `its name says who is home, whatever the order of its list of teams`() {
+        val heat = rec("espn:basketball:nba:401910233", title = "Miami Heat at Oklahoma City Thunder", espnId = "401910233",
+            espnLeague = "basketball/nba", teams = listOf("Miami Heat", "Oklahoma City Thunder"))
+        assertEquals("Oklahoma City Thunder" to "Miami Heat", DvrLinks.teamsOf(heat))
+        val noName = rec("espn:soccer:esp.1:1", title = "Barcelona vs Espanyol", teams = listOf("Barcelona", "Espanyol"))
+        assertEquals("Barcelona" to "Espanyol", DvrLinks.teamsOf(noName))
+    }
+
     // ------------------------------------------------------------------ its channel (the live player)
 
     @Test

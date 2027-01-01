@@ -14,7 +14,9 @@ import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
  */
 internal fun dvrContinueItem(item: DvrContinue, picture: String?): ContinueWatchingItem.InProgress {
     val recording = item.recording
-    val title = recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title
+    // RCTV (owner, 1 Jan 2027): a game by its two teams, not by the team it's recorded for.
+    val title = com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
+        ?: recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title
     return ContinueWatchingItem.InProgress(
         progress = WatchProgress(
             contentId = DVR_CONTINUE_PREFIX + recording.id,

@@ -1003,7 +1003,8 @@ private fun RecordedTile(recording: com.nuvio.tv.data.dvr.DvrRecording, modifier
         )
         Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
             Text(
-                recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
+                com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording)
+                    ?: recording.ruleTitle.takeIf { it.isNotBlank() && recording.ruleId != null } ?: recording.title,
                 color = Color.White,
                 style = AppleTvType.Caption1,
                 fontWeight = FontWeight.SemiBold,
