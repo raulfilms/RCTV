@@ -140,6 +140,7 @@ jobs:
           --tests 'com.nuvio.tv.ui.screens.player.LiveBackupMatchTest'
           --tests 'com.nuvio.tv.ui.screens.player.DvrScrubRatesTest'
           --tests 'com.nuvio.tv.ui.screens.player.LiveTimeShiftTest'
+          --tests 'com.nuvio.tv.ui.screens.player.LivePointTest'
           --tests 'com.nuvio.tv.ui.screens.home.HomeEnrichmentRepositoryBoundaryTest'
           --tests 'com.nuvio.tv.ui.screens.player.AfrPreflightPolicyTest'
           --tests 'com.nuvio.tv.ui.screens.player.PlayerFrameRateHeuristicsTest'

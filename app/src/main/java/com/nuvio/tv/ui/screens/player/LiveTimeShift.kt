@@ -134,6 +134,8 @@ object LiveTimeShift {
                 .put("ticket", ticketNow.value)
                 .put("streams", JSONArray(streams))
                 .put("name", name)
+                // RCTV (owner, 1 Jan 2027: "para que nunca se pare"): live plays this far behind (its reserve).
+                .put("behind", LivePoint.RESERVE_MS / 1000)
             when (val answer = start(client, ticketNow.base, body, key)) {
                 is Answer.Started -> {
                     val stale = synchronized(state) {

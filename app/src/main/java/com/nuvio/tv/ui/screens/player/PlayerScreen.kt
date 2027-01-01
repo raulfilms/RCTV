@@ -641,6 +641,9 @@ fun PlayerScreen(
     var dvrResumeAtMs by remember { mutableStateOf<Long?>(null) }
     // RCTV time-shift: the next Go Live plays the channel by itself (it failed through the VPS).
     val dvrTimeShiftGaveUp = remember { booleanArrayOf(false) }
+    // RCTV time-shift (owner, 1 Jan 2027): a channel through the VPS plays some seconds behind now and is
+    // live all the same, until the person pauses it or moves it back (LivePoint).
+    val livePoint = remember(dvrState.channelId, dvrState.timeShift) { LivePoint() }
     /** The real time playing now (now when live); read when needed, never watched. */
     val dvrPositionNow: () -> Long = {
         val state = liveTvViewModel.dvr.value
@@ -661,6 +664,17 @@ fun PlayerScreen(
             if (length > 0L) {
                 dvrJobs[0]?.cancel()
                 dvrPreviewMs = null
+                if (recordingState.timeShift) {
+                    // RCTV (owner, 1 Jan 2027): live keeps its seconds of reserve.
+                    val target = livePoint.goLive(
+                        atMs = android.os.SystemClock.elapsedRealtime(),
+                        positionMs = viewModel.playbackTimeline.value.currentPosition,
+                        lengthMs = length,
+                        behindMs = System.currentTimeMillis() - dvrPositionNow()
+                    )
+                    viewModel.onEvent(PlayerEvent.OnSeekTo(target))
+                    return@dvrGoLive
+                }
                 viewModel.onEvent(PlayerEvent.OnSeekTo((length - DVR_CLOUD_EDGE_MS).coerceAtLeast(0L)))
                 return@dvrGoLive
             }
@@ -723,7 +737,12 @@ fun PlayerScreen(
         dvrPausedLiveAt[0] = 0L
         val state = liveTvViewModel.dvr.value
         val recordingNow = state.recording && state.channelId == channel.id
-        if (targetMs >= System.currentTimeMillis() - DVR_LIVE_EDGE_MS) {
+        val isLive = if (recordingNow && state.timeShift) {
+            livePoint.isLiveAt(targetMs, System.currentTimeMillis())
+        } else {
+            targetMs >= System.currentTimeMillis() - DVR_LIVE_EDGE_MS
+        }
+        if (isLive) {
             if (recordingNow) dvrGoLive()
             return@dvrPlayAt
         }
@@ -915,7 +934,11 @@ fun PlayerScreen(
         // RCTV (owner, 24 Dec 2026: no "Exit Key Plays" button): the timeline moved by hand leaves the
         // key plays; it plays on from there, as any recording.
         if (keyPlaysRun != null) keyPlaysStop()
-        val now = System.currentTimeMillis()
+        // (Through the VPS, live is its reserve behind now.)
+        val now = liveTvViewModel.dvr.value.let { state ->
+            val behind = if (state.timeShift && state.recording && state.channelId == channel.id) livePoint.delayMs else 0L
+            System.currentTimeMillis() - behind
+        }
         val oldest = if (channel.archiveDays > 0) {
             now - channel.archiveDays * 24L * 60 * 60 * 1000 + 60_000L
         } else {
@@ -1103,6 +1126,51 @@ fun PlayerScreen(
     }
     // RCTV time-shift: how many times the channel was opened again through the VPS after it failed there.
     val timeShiftRecoveries = remember(dvrChannel?.id) { intArrayOf(0) }
+    // RCTV time-shift (owner, 1 Jan 2027): what's live (LivePoint), each second; a stop of its own is noted in
+    // Sentry as any channel's ("se está parando mucho y no entiendo por qué"): how long, its reserve before
+    // it, and how much the VPS had ready that hadn't reached the TV (much: the internet; little: the channel).
+    val liveUiState by rememberUpdatedState(uiState)
+    LaunchedEffect(livePoint, timeShiftRecoveries, dvrState.timeShift, dvrState.recording) {
+        if (!dvrState.timeShift || !dvrState.recording) return@LaunchedEffect
+        val stops = LiveStopWatch()
+        var started = false
+        while (true) {
+            kotlinx.coroutines.delay(1_000L)
+            // From its first picture on.
+            if (!started && !liveUiState.isPlaying) continue
+            started = true
+            val windowStartMs = viewModel.liveWindowStartMs() ?: continue
+            val timeline = viewModel.playbackTimeline.value
+            if (timeline.duration <= 0L) continue
+            val atMs = android.os.SystemClock.elapsedRealtime()
+            val paused = viewModel.isPausedByPerson()
+            livePoint.tick(atMs, System.currentTimeMillis() - (windowStartMs + timeline.currentPosition), paused)
+            val stop = stops.tick(
+                atMs = atMs,
+                playing = liveUiState.isPlaying,
+                buffering = liveUiState.isBuffering && liveUiState.error == null,
+                // Loading after it was moved, or paused, isn't a stop.
+                expected = paused || atMs - livePoint.movedAtMs < LiveStopWatch.AFTER_MOVE_MS,
+                aheadMs = timeline.bufferedPosition - timeline.currentPosition,
+                readyMs = timeline.duration - timeline.bufferedPosition
+            )
+            // Well for a while: a failure of hours ago no longer counts (the channel stays on the VPS).
+            if (stops.playingWellMs(atMs) >= DVR_TIMESHIFT_HEALTHY_MS) timeShiftRecoveries[0] = 0
+            if (stop != null) {
+                com.nuvio.tv.core.diagnostics.LiveStopNotes.note(
+                    outcome = com.nuvio.tv.core.diagnostics.LiveStopNotes.VPS,
+                    channel = dvrChannel?.name,
+                    details = mapOf(
+                        "stopped_seconds" to "%.0f".format(java.util.Locale.US, stop.lengthMs / 1000.0),
+                        "reserve_before_seconds" to "%.0f".format(java.util.Locale.US, stop.aheadBeforeMs / 1000.0),
+                        "ready_on_vps_seconds" to "%.0f".format(java.util.Locale.US, stop.readyMs / 1000.0),
+                        "behind_live_seconds" to "%.0f".format(java.util.Locale.US, livePoint.delayMs / 1000.0),
+                        "live" to livePoint.live.toString()
+                    )
+                )
+            }
+        }
+    }
     // The end of the recording: live again, or (far behind) the next part of it.
     LaunchedEffect(uiState.liveRecordingEnded) {
         if (!uiState.liveRecordingEnded) return@LaunchedEffect
@@ -3000,10 +3068,16 @@ fun PlayerScreen(
                         } else {
                             Long.MAX_VALUE
                         }
+                        val dvrThroughVps = dvrRecording && dvrState.timeShift
                         LiveDvrUi(
-                            positionMs = if (dvrRecording) dvrState.segmentStartMs + dvrTimeline.currentPosition else dvrClock,
+                            // RCTV time-shift (owner, 1 Jan 2027): live is its reserve behind now: LIVE there,
+                            // and after a pause it's behind by what was paused.
+                            positionMs = if (dvrThroughVps && livePoint.live) dvrClock - livePoint.delayMs
+                            else if (dvrRecording) dvrState.segmentStartMs + dvrTimeline.currentPosition
+                            else dvrClock,
                             previewMs = dvrPreviewMs,
-                            nowMs = minOf(dvrClock, dvrRecordingEdgeMs),
+                            nowMs = if (dvrThroughVps) dvrClock - livePoint.delayMs else minOf(dvrClock, dvrRecordingEdgeMs),
+                            liveEdgeMs = if (dvrThroughVps) LivePoint.SLACK_MS else DVR_LIVE_EDGE_MS,
                             onScrub = dvrScrub,
                             onCommit = { dvrPreviewMs?.let(dvrPlayAt) },
                             onGoLive = {
