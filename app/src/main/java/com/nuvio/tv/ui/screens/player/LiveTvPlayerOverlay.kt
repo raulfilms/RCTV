@@ -2171,12 +2171,15 @@ private fun ShowEpisodesRow(
                     is LiveShowEpisode.Recorded -> item.recording.subtitle.takeIf { it.isNotBlank() }
                     is LiveShowEpisode.Upcoming -> item.program.subtitle?.takeIf { it.isNotBlank() }
                 }
+                // RCTV (owner, 1 Jan 2027): a recorded game by its two teams (its day goes below).
+                val gameName = (item as? LiveShowEpisode.Recorded)
+                    ?.let { com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(it.recording) }
                 Text(
-                    text = showEpisodeDay(item.startMs) + (subtitle?.let { " · $it" } ?: ""),
+                    text = gameName ?: (showEpisodeDay(item.startMs) + (subtitle?.let { " · $it" } ?: "")),
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = if (gameName != null) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
@@ -2197,7 +2200,7 @@ private fun ShowEpisodesRow(
                     }
                 }
                 Text(
-                    text = state,
+                    text = if (gameName != null) showEpisodeDay(item.startMs) + " · " + state else state,
                     color = if (item is LiveShowEpisode.Upcoming && item.willRecord && !item.onNow) {
                         Color(0xFFFF6B6B)
                     } else {

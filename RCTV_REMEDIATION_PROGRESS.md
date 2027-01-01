@@ -1731,6 +1731,20 @@ al darle a "Resume from last watch" a Los Angeles Lakers at New Orleans Pelicans
 - No toca la carga de canales ni el IPTV. Pruebas: `DvrPlainTest` (nueva) y `DvrLinksTest`, en el CI.
 - Falta verlo en la TV.
 
+### Los juegos grabados siempre con sus dos equipos (1 ene 2027)
+
+Dueño: "quiero que siempre salga el juego con los equipos anotados… Los Angeles Lakers at New Orleans
+Pelicans. Como YouTube TV" (foto: la página de los Lakers decía "Dec 31 · NBA League Pass").
+
+- `DvrLinks.gameNameOf`: el nombre del juego (solo juegos que ESPN conoce). Se usa en la página del
+  equipo del DVR, en "Recently Recorded" y "Continue Watching" del Home y en "Episodes" del player
+  (ahí el día pasa a la línea de abajo). Los shows y las noticias quedan como estaban.
+- Panel "How would you like to begin watching?": salía el logo de los Lakers en el lado de los
+  Pelicans cuando el juego no estaba en la Library del perfil (venía con un evento sin equipos). Ahora
+  los lados salen de las Key Plays (logos y colores) o del nombre del juego (`DvrLinks.teamsOf`).
+- La foto de la tarjeta sigue siendo la del equipo que se graba (pregunta hecha al dueño).
+- Pruebas en `DvrLinksTest`. Falta verlo en la TV.
+
 ## Website (rctv-control)
 
 | Cambio | Estado |

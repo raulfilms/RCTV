@@ -202,11 +202,7 @@ object DvrLinks {
         // the recording is named (owner, 25 Dec 2026: "Quiero que salga el nombre que es"; a team
         // recording's list of teams isn't always home first, and the name came out backwards), else
         // its teams (home first).
-        val (home, away) = when {
-            " at " in rec.title -> rec.title.substringAfter(" at ").trim() to rec.title.substringBefore(" at ").trim()
-            rec.teams.size >= 2 -> rec.teams[0] to rec.teams[1]
-            else -> "" to ""
-        }
+        val (home, away) = teamsOf(rec)
         return game(
             id = "espn:$sport:$path:$espnId",
             name = rec.title,
@@ -217,6 +213,21 @@ object DvrLinks {
             recorded = rec.status == DvrStatus.RECORDED
         )
     }
+
+    /** [rec]'s teams, home first: as its name says them ("away at home"), else its list; "" when unknown. */
+    fun teamsOf(rec: DvrRecording): Pair<String, String> = when {
+        " at " in rec.title -> rec.title.substringAfter(" at ").trim() to rec.title.substringBefore(" at ").trim()
+        rec.teams.size >= 2 -> rec.teams[0] to rec.teams[1]
+        else -> "" to ""
+    }
+
+    /**
+     * RCTV (owner, 1 Jan 2027: "quiero que siempre salga el juego con los equipos… Los Angeles Lakers at
+     * New Orleans Pelicans, como YouTube TV"): a recorded game's own name, for wherever it was named by
+     * the team it's recorded for ("Lakers") or by its day and network. Null: not a game ESPN knows.
+     */
+    fun gameNameOf(rec: DvrRecording): String? =
+        rec.title.trim().takeIf { it.isNotEmpty() && !rec.espnEventId.isNullOrBlank() }
 
     private fun gameOf(info: DvrEventInfo): SportsEvent? {
         if (info.kind != DvrRules.KIND_SPORTS || info.teams.size < 2) return null

@@ -92,7 +92,12 @@ data class RecordedGameInfo(
          * (recorder 1.11.1: logos and colors), else the recording's team names. Soccer reads home vs
          * away; the US sports away @ home (as the app's other game cards).
          */
-        fun of(recording: DvrRecording, event: SportsEvent?, keyPlays: DvrKeyPlays?): RecordedGameInfo {
+        fun of(recording: DvrRecording, sportsGame: SportsEvent?, keyPlays: DvrKeyPlays?): RecordedGameInfo {
+            // RCTV (owner's photo, 1 Jan 2027: the Lakers' logo on the Pelicans' side): a recording the
+            // profile's Library doesn't have comes with a stand-in with no teams of its own (only the
+            // picture of the team it's recorded for): not a game to take the two sides from.
+            val event = sportsGame?.takeIf { it.homeTeamName.isNotBlank() && it.awayTeamName.isNotBlank() }
+            val (homeName, awayName) = com.nuvio.tv.data.dvr.DvrLinks.teamsOf(recording)
             val sport = recording.espnLeague?.substringBefore('/')
             val soccer = sport == "soccer" || event?.sportName?.contains("soccer", ignoreCase = true) == true
             val leaguePath = recording.espnLeague?.substringAfter('/')
@@ -102,12 +107,12 @@ data class RecordedGameInfo(
             val playsHome = keyPlays?.teams?.values?.firstOrNull { it.home }
             val playsAway = keyPlays?.teams?.values?.firstOrNull { !it.home }
             val home = RecordedGameTeam(
-                name = event?.homeTeamName?.takeIf { it.isNotBlank() } ?: playsHome?.name ?: recording.teams.getOrNull(0).orEmpty(),
+                name = event?.homeTeamName?.takeIf { it.isNotBlank() } ?: playsHome?.name ?: homeName,
                 logoUrl = event?.homeTeamBadgeUrl?.takeIf { it.isNotBlank() } ?: playsHome?.logoUrl,
                 color = teamColor(event?.homeTeamColor ?: playsHome?.color, HOME_FALLBACK)
             )
             val away = RecordedGameTeam(
-                name = event?.awayTeamName?.takeIf { it.isNotBlank() } ?: playsAway?.name ?: recording.teams.getOrNull(1).orEmpty(),
+                name = event?.awayTeamName?.takeIf { it.isNotBlank() } ?: playsAway?.name ?: awayName,
                 logoUrl = event?.awayTeamBadgeUrl?.takeIf { it.isNotBlank() } ?: playsAway?.logoUrl,
                 color = teamColor(event?.awayTeamColor ?: playsAway?.color, AWAY_FALLBACK)
             )
