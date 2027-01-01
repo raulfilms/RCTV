@@ -1477,7 +1477,9 @@ class LibraryViewModel @Inject constructor(
                 saved.filter { it.type.equals(LIBRARY_TYPE_EVENT, ignoreCase = true) }.forEach { item ->
                     val event = eventDetails[item.id]
                     items += extraEntry(
-                        id = item.id, type = LIBRARY_TYPE_EVENT, name = item.name,
+                        // RCTV (owner, 1 Jan 2027): a game by its two teams (saved before as "LAL @ NO").
+                        id = item.id, type = LIBRARY_TYPE_EVENT,
+                        name = event?.let(com.nuvio.tv.domain.model.GameTitle::of)?.takeIf { it.isNotBlank() } ?: item.name,
                         description = item.description, genre = item.genres.firstOrNull(),
                         art = item.background, addedAt = item.addedAt
                     )

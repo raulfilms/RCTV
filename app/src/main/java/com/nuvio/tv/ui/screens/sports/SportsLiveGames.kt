@@ -643,6 +643,9 @@ internal object SportsGameChannels {
         return has(heading, league) || has(heading, "night") || has(heading, "sunday") || has(heading, "thanksgiving")
     }
 
+    /** RCTV (every game by its teams): [program] says only [event]'s league ("NBA Basketball"), not which game. */
+    internal fun saysLeagueGame(program: EpgProgram, event: SportsEvent): Boolean = leagueGameHeading(program, event)
+
     /** A local station in a team's city with its league's game on at the game's time. */
     private const val LOCAL_LEAGUE_GAME_SCORE = 70
 
@@ -748,7 +751,7 @@ internal object SportsGameChannels {
         if (onNow != null && showsSomethingElse(onNow, home, away, event)) return null
         val program = onNow ?: EpgProgram(
             channelId = channel.epgChannelId ?: channel.id,
-            title = event.name,
+            title = com.nuvio.tv.domain.model.GameTitle.of(event),
             startMs = now,
             endMs = now + LIVE_WINDOW_MS,
             isLive = true
@@ -877,7 +880,7 @@ internal object SportsGameChannels {
         if (abs(now - start) > BANANA_BALL_DAY_MS) return null
         val program = programs?.firstOrNull { it.isAiringAt(now) } ?: EpgProgram(
             channelId = channel.epgChannelId ?: channel.id,
-            title = event.name,
+            title = com.nuvio.tv.domain.model.GameTitle.of(event),
             startMs = now,
             endMs = now + LIVE_WINDOW_MS,
             isLive = true
@@ -1365,7 +1368,7 @@ fun rememberSportsGameOpener(
             val recordingNow = androidx.compose.ui.res.stringResource(R.string.library_dvr_recording_now)
             val program = remember(recording.id, event.id) {
                 com.nuvio.tv.ui.screens.library.dvrProgramOf(recording).copy(
-                    title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
+                    title = com.nuvio.tv.domain.model.GameTitle.of(event),
                     description = recordingNow
                 )
             }

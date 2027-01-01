@@ -224,10 +224,27 @@ object DvrLinks {
     /**
      * RCTV (owner, 1 Jan 2027: "quiero que siempre salga el juego con los equipos… Los Angeles Lakers at
      * New Orleans Pelicans, como YouTube TV"): a recorded game's own name, for wherever it was named by
-     * the team it's recorded for ("Lakers") or by its day and network. Null: not a game ESPN knows.
+     * the team it's recorded for ("Lakers"), by its day and network, by ESPN's short name ("LAS @ RMA")
+     * or by the guide's ("NBA Basketball", its teams in its second name). Null: not a game, or which
+     * isn't known.
      */
-    fun gameNameOf(rec: DvrRecording): String? =
-        rec.title.trim().takeIf { it.isNotEmpty() && !rec.espnEventId.isNullOrBlank() }
+    fun gameNameOf(rec: DvrRecording): String? {
+        val title = rec.title.trim()
+        if (!rec.espnEventId.isNullOrBlank()) {
+            if (com.nuvio.tv.domain.model.GameTitle.isShort(title) && rec.teams.size >= 2) {
+                return com.nuvio.tv.domain.model.GameTitle.between(
+                    home = fullTeamName(rec, rec.teams[0]), away = fullTeamName(rec, rec.teams[1]),
+                    sport = rec.espnLeague?.substringBefore('/')
+                )
+            }
+            return title.takeIf { it.isNotEmpty() }
+        }
+        if (rec.kind != DvrRules.KIND_SPORTS) return null
+        return com.nuvio.tv.data.sports.GuideMatchup.of(title, rec.subtitle, rec.channelName)
+    }
+
+    private fun fullTeamName(rec: DvrRecording, name: String): String =
+        com.nuvio.tv.data.sports.TeamDirectory.find(rec.espnLeague, name)?.name ?: name
 
     private fun gameOf(info: DvrEventInfo): SportsEvent? {
         if (info.kind != DvrRules.KIND_SPORTS || info.teams.size < 2) return null
@@ -243,10 +260,11 @@ object DvrLinks {
             leagueName = null,
             homeTeamId = null,
             homeTeamName = home,
-            homeTeamBadgeUrl = null,
+            // Its logo from the teams the app already has (at once), when it's one of them.
+            homeTeamBadgeUrl = com.nuvio.tv.data.sports.TeamDirectory.find(league, home)?.badgeUrl,
             awayTeamId = null,
             awayTeamName = away,
-            awayTeamBadgeUrl = null,
+            awayTeamBadgeUrl = com.nuvio.tv.data.sports.TeamDirectory.find(league, away)?.badgeUrl,
             homeScore = null,
             awayScore = null,
             startTimeMs = startMs,

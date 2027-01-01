@@ -156,6 +156,9 @@ private fun ProgramDetailsOverlayContent(
     BackHandler(onBack = onDismiss)
     val airingNow = program.isAiringAt(nowMs)
     val match = tmdb.match
+    // RCTV (owner, 1 Jan 2027): a game by its two teams (its name is on the picture).
+    val gameName = if (match != null) null else
+        tmdb.game?.let(com.nuvio.tv.domain.model.GameTitle::of) ?: com.nuvio.tv.ui.screens.sports.rememberGameName(program, channel)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // The guide, dimmed, on the left; choosing it closes the panel.
@@ -176,7 +179,7 @@ private fun ProgramDetailsOverlayContent(
                 .fillMaxWidth(PANEL_WIDTH_FRACTION)
                 .background(AppleTvColors.Contrast)
         ) {
-            ProgramDetailsArt(channel = channel, program = program, tmdb = tmdb)
+            ProgramDetailsArt(channel = channel, program = program, tmdb = tmdb, gameName = gameName)
 
             // What the guide says about this airing.
             Column(
@@ -186,7 +189,8 @@ private fun ProgramDetailsOverlayContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val details = listOfNotNull(
-                    program.subtitle?.takeIf { it.isNotBlank() },
+                    (if (gameName != null) cleanProgramTitle(program.title).takeIf { it != gameName } else program.subtitle)
+                        ?.takeIf { it.isNotBlank() },
                     match?.let { if (it.isMovie) it.year?.toString() else null },
                     program.category?.takeIf { it.isNotBlank() }
                 ).joinToString(" · ")
@@ -261,7 +265,7 @@ private fun ProgramDetailsOverlayContent(
             // a show TMDB doesn't have) that isn't over: recorded with a backup version beside it.
             val priority = com.nuvio.tv.ui.components.rememberDvrPriority(
                 eventKey = tmdb.game?.id ?: LiveEventLibrary.programEventId(channel, program),
-                title = tmdb.game?.name?.takeIf { it.isNotBlank() } ?: program.title,
+                title = tmdb.game?.let(com.nuvio.tv.domain.model.GameTitle::of)?.takeIf { it.isNotBlank() } ?: program.title,
                 recordable = program.endMs > nowMs && match == null && !tmdb.isLoading,
                 inLibrary = tmdb.inLibrary,
                 addToLibrary = onAddToLibrary,
@@ -679,16 +683,16 @@ fun ChoiceSidePanelBody(
  * channel's logo) with the program's name when TMDB has none.
  */
 @Composable
-private fun ProgramDetailsArt(channel: LiveTvChannel, program: EpgProgram, tmdb: ProgramDetailsTmdb) {
+private fun ProgramDetailsArt(channel: LiveTvChannel, program: EpgProgram, tmdb: ProgramDetailsTmdb, gameName: String? = null) {
     val art = tmdb.art?.takeIf { it.hasArt }
     var logoFailed by remember(art?.logo) { mutableStateOf(false) }
     // A plain backdrop with the logo laid over it; a backdrop with the title on it as is.
     val plainBackdrop = art?.backdrop
     val image = plainBackdrop ?: art?.titledBackdrop ?: program.imageUrl?.takeIf { it.isNotBlank() }
     // RCTV: not on TMDB, the Master's guide picture is Schedules Direct's, with the show's title on it.
-    val titleOnImage = plainBackdrop == null &&
+    val titleOnImage = plainBackdrop == null && gameName == null &&
         (art?.titledBackdrop != null || com.nuvio.tv.data.livetv.ProgramArtProvider.scheduleDirectOf(program) != null)
-    val name = tmdb.match?.name ?: cleanProgramTitle(program.title)
+    val name = tmdb.match?.name ?: gameName ?: cleanProgramTitle(program.title)
 
     Box(
         modifier = Modifier

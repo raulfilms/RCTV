@@ -182,7 +182,8 @@ private fun DvrCard(
         val onNow = recording.status == com.nuvio.tv.data.dvr.DvrStatus.RECORDING
         DvrYtvCard(
             recording = recording,
-            title = card.entry.name,
+            // RCTV (owner, 1 Jan 2027): a game by its two teams.
+            title = com.nuvio.tv.data.dvr.DvrLinks.gameNameOf(recording) ?: card.entry.name,
             caption = when {
                 onNow -> stringResource(R.string.library_dvr_recording_now)
                 // RCTV (owner, 23 Dec 2026): Scheduled: when it records.

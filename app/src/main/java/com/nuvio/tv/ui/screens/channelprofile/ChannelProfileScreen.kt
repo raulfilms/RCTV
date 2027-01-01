@@ -1000,12 +1000,14 @@ private fun LiveBroadcastCard(
                     )
                 }
             }
+            val game = com.nuvio.tv.ui.screens.sports.rememberGameName(program, channel)
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Text(
-                    text = program?.title?.let(::cleanProgramTitle) ?: channelName,
+                    // RCTV (owner, 1 Jan 2027): a game by its two teams.
+                    text = game ?: program?.title?.let(::cleanProgramTitle) ?: channelName,
                     style = AppleTvType.Caption1,
                     color = AppleTvColors.Label,
-                    maxLines = 1,
+                    maxLines = if (game != null) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(

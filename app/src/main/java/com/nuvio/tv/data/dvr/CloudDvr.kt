@@ -250,7 +250,7 @@ class CloudDvr @Inject constructor(
         guideDetails[game.id] = DvrEventInfo(
             eventKey = game.id,
             kind = DvrRules.KIND_SPORTS,
-            title = game.name.ifBlank { "${game.awayTeamName} at ${game.homeTeamName}" },
+            title = com.nuvio.tv.domain.model.GameTitle.of(game),
             subtitle = channel.name,
             imageUrl = game.imageUrl ?: program.imageUrl ?: game.homeTeamBadgeUrl,
             channelName = channel.name,
@@ -631,7 +631,7 @@ class CloudDvr @Inject constructor(
         return DvrEventInfo(
             eventKey = eventKey,
             kind = DvrRules.KIND_SPORTS,
-            title = event.name.ifBlank { "${event.awayTeamName} at ${event.homeTeamName}" },
+            title = com.nuvio.tv.domain.model.GameTitle.of(event),
             subtitle = networks.firstOrNull().orEmpty(),
             imageUrl = event.imageUrl ?: event.homeTeamBadgeUrl,
             channelName = networks.firstOrNull().orEmpty(),

@@ -1055,7 +1055,9 @@ private fun GuideRow(
                 visible.forEach { program ->
                     androidx.compose.runtime.key(program.startMs) {
                         // Worked out once per program, not each time the guide slides.
-                        val title = remember(program.title) { cleanProgramTitle(program.title) }
+                        // RCTV (owner, 1 Jan 2027): a game by its two teams, not "NBA Basketball".
+                        val game = com.nuvio.tv.ui.screens.sports.rememberGameName(program, channel)
+                        val title = game ?: remember(program.title) { cleanProgramTitle(program.title) }
                         val dvrRecording = remember(dvrRecordings, channel.id, program.startMs, program.title) {
                             if (dvrRecordings.isEmpty()) null
                             else com.nuvio.tv.data.dvr.DvrLinks.forProgram(dvrRecordings, channel, program, dvr.gameScore)
@@ -1074,6 +1076,7 @@ private fun GuideRow(
                             liveLabel = liveLabel,
                             dvrRecording = dvrRecording,
                             compact = width < 64.dp,
+                            twoLines = game != null,
                             focusRequester = requesterFor(blockKey(channel, program)),
                             onFocused = { onBlockFocused(program) },
                             onClick = { onBlockClick(program) },
@@ -1102,6 +1105,8 @@ private fun GuideBlock(
     /** RCTV Cloud DVR: its recording: "● REC" while it's recorded, "DVR" once it's recorded. */
     dvrRecording: com.nuvio.tv.data.dvr.DvrRecording? = null,
     compact: Boolean,
+    /** RCTV: a game's name (two teams): on two lines when it doesn't fit on one. */
+    twoLines: Boolean = false,
     focusRequester: FocusRequester,
     onFocused: () -> Unit,
     onClick: () -> Unit,
@@ -1159,7 +1164,9 @@ private fun GuideBlock(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                     fontSize = 13.5.sp,
                     color = GuideText,
-                    maxLines = 1,
+                    // RCTV: two lines, so both teams of a game read.
+                    maxLines = if (twoLines) 2 else 1,
+                    lineHeight = 17.sp,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
@@ -1508,8 +1515,10 @@ private fun GuidePreviewPanel(
 
         Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
         if (program != null) {
+            // RCTV (owner, 1 Jan 2027): a game by its two teams; the guide's own name for it below.
+            val game = com.nuvio.tv.ui.screens.sports.rememberGameName(program, channel)
             Text(
-                text = cleanProgramTitle(program.title),
+                text = game ?: cleanProgramTitle(program.title),
                 fontFamily = RctvDesign.TitleFont,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 fontSize = 17.sp,
@@ -1545,7 +1554,7 @@ private fun GuidePreviewPanel(
                     )
                 }
             }
-            program.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+            (if (game != null) cleanProgramTitle(program.title).takeIf { it != game } else program.subtitle)?.takeIf { it.isNotBlank() }?.let { subtitle ->
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = subtitle,
