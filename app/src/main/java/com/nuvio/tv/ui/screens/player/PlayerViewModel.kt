@@ -391,6 +391,16 @@ class PlayerViewModel @Inject constructor(
         controller.startInitialPlaybackIfNeeded()
     }
 
+    /** RCTV time-shift (owner, 1 Jan 2027): [channel] plays through the VPS ([PlayerRuntimeController.followGameThroughVps]). */
+    fun followGameThroughVps(openedUrl: String?, channel: com.nuvio.tv.domain.model.LiveTvChannel) {
+        controller.followGameThroughVps(openedUrl, channel)
+    }
+
+    /** What opens a game's next channel through the VPS (null: nothing, it opens by itself). */
+    fun openGameChannelsWith(opener: ((com.nuvio.tv.domain.model.LiveTvChannel) -> Boolean)?) {
+        controller.liveGameOpener = opener
+    }
+
     /** RCTV: the route's address, as it was opened. */
     val initialStreamUrl: String get() = controller.initialStreamUrl
 

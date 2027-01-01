@@ -49,9 +49,47 @@ internal fun PlayerRuntimeController.followLiveGame(url: String, channelKey: Str
     showGameVersions()
 }
 
+/** The game's channel plays through the account's VPS (live there, as a recording in the player). */
+private fun PlayerRuntimeController.gameThroughVps(): Boolean =
+    liveGameOnVps != null && liveRecordingPlayback && LiveTimeShift.current() != null
+
+/** A channel on the air (by itself or through the VPS), not a recording: a game has its channels here. */
+private fun PlayerRuntimeController.gameOnAir(): Boolean =
+    isLiveTvPlayback && (!liveRecordingPlayback || gameThroughVps())
+
+/** The channel playing, whatever version of it. */
+private fun PlayerRuntimeController.gameChannelKey(): String =
+    liveGameOnVps?.takeIf { gameThroughVps() } ?: LiveTvChannelVersions.channelKey(currentStreamUrl)
+
+/**
+ * RCTV time-shift (owner, 1 Jan 2027: a game opened from its card never went through the VPS, and turned
+ * from channel to channel): [channel] plays through the VPS; the game it was opened for ([openedUrl]: the
+ * address it opened with) keeps its other channels (Quality's versions, Not the game).
+ */
+internal fun PlayerRuntimeController.followGameThroughVps(openedUrl: String?, channel: LiveTvChannel) {
+    val opened = openedUrl?.let { LiveGameChannels.take(it) }
+    val key = LiveGameChannels.keyOf(channel)
+    val game = liveGame
+    if (opened != null) {
+        liveGame = opened
+        liveGameFailed.clear()
+        liveGameVersionPicked = false
+    } else if (game == null || game.channels.none { LiveGameChannels.keyOf(it) == key }) {
+        liveGame = null
+        liveGameFailed.clear()
+        liveGameVersionPicked = false
+    }
+    liveGameTurning = false
+    liveGameStopsMs.clear()
+    liveGameWorkedNoted = false
+    liveGameOnVps = if (liveGame != null) key else null
+    showGameOtherChannel()
+    showGameVersions()
+}
+
 /** RCTV (owner): Quality's "Version 1, 2…" for a game: how many, which plays, picked by hand or Auto. */
 internal fun PlayerRuntimeController.showGameVersions() {
-    val game = liveGame?.takeIf { isLiveTvPlayback && !liveRecordingPlayback }
+    val game = liveGame?.takeIf { gameOnAir() }
     val count = game?.channels?.size?.takeIf { it > 1 } ?: 0
     val playing = if (count > 0) game?.let { playingGameVersion(it) } else null
     val picked = count > 0 && liveGameVersionPicked
@@ -63,7 +101,7 @@ internal fun PlayerRuntimeController.showGameVersions() {
 
 /** Which of [game]'s channels plays (its place in the list); null when none of them. */
 private fun PlayerRuntimeController.playingGameVersion(game: LiveGameChannels.Game): Int? {
-    val currentKey = LiveTvChannelVersions.channelKey(currentStreamUrl)
+    val currentKey = gameChannelKey()
     return game.channels.indexOfFirst { LiveGameChannels.keyOf(it) == currentKey || it.streamUrl == currentStreamUrl }
         .takeIf { it >= 0 }
 }
@@ -75,7 +113,7 @@ private fun PlayerRuntimeController.playingGameVersion(game: LiveGameChannels.Ga
  * leaving the game; one that then can't play turns to the next by itself, as always.
  */
 internal fun PlayerRuntimeController.playGameVersion(index: Int?) {
-    if (!isLiveTvPlayback || liveRecordingPlayback) return
+    if (!gameOnAir()) return
     val game = liveGame ?: return
     val target = if (index == null) {
         game.channels.firstOrNull { LiveGameChannels.keyOf(it) !in liveGameFailed } ?: game.channels.first()
@@ -99,7 +137,7 @@ internal fun PlayerRuntimeController.playGameVersion(index: Int?) {
 
 /** "Not the game" shows while the game has another channel to turn to. */
 internal fun PlayerRuntimeController.showGameOtherChannel() {
-    val has = isLiveTvPlayback && !liveRecordingPlayback && nextGameChannel() != null
+    val has = gameOnAir() && nextGameChannel() != null
     if (_uiState.value.liveGameHasOtherChannel != has) _uiState.update { it.copy(liveGameHasOtherChannel = has) }
 }
 
@@ -116,7 +154,7 @@ internal fun PlayerRuntimeController.notTheGame() {
 /** The game's next channel to turn to (not the one playing, nor one that failed); null when none. */
 internal fun PlayerRuntimeController.nextGameChannel(): LiveTvChannel? {
     val game = liveGame ?: return null
-    val currentKey = LiveTvChannelVersions.channelKey(currentStreamUrl)
+    val currentKey = gameChannelKey()
     return game.channels.firstOrNull { channel ->
         val key = LiveGameChannels.keyOf(channel)
         key != currentKey && channel.streamUrl != currentStreamUrl && key !in liveGameFailed
@@ -139,7 +177,7 @@ internal fun PlayerRuntimeController.noteGameChannelWorks() {
     val game = liveGame ?: return
     if (liveGameWorkedNoted) return
     liveGameWorkedNoted = true
-    val currentKey = LiveTvChannelVersions.channelKey(currentStreamUrl)
+    val currentKey = gameChannelKey()
     val playing = game.channels.firstOrNull { LiveGameChannels.keyOf(it) == currentKey || it.streamUrl == currentStreamUrl }
     if (playing != null && playing !== game.channels.first()) LiveGameChannels.noteWorked(game.key, playing)
 }
@@ -149,9 +187,9 @@ internal fun PlayerRuntimeController.noteGameChannelWorks() {
  * the game's other channels kept). False: not a game, or no channel left to turn to.
  */
 internal fun PlayerRuntimeController.switchToNextGameChannel(reason: String): Boolean {
-    if (!isLiveTvPlayback || liveRecordingPlayback) return false
+    if (!gameOnAir()) return false
     val game = liveGame ?: return false
-    liveGameFailed += LiveTvChannelVersions.channelKey(currentStreamUrl)
+    liveGameFailed += gameChannelKey()
     val next = nextGameChannel()
     if (next == null) {
         _uiState.update { it.copy(liveGameHasOtherChannel = false) }
@@ -185,6 +223,8 @@ private fun PlayerRuntimeController.openGameChannel(next: LiveTvChannel) {
     }.getOrNull()
     errorRetryJob?.cancel()
     _uiState.update { it.copy(error = null, isBuffering = true) }
+    // RCTV time-shift (owner, 1 Jan 2027): through the account's VPS too, when it has one.
+    if (liveGameOpener?.invoke(next) == true) return
     errorRetryJob = scope.launch {
         val url = try {
             val sources = entry?.liveTvDataStore()?.sources?.value?.filter { it.enabled }.orEmpty()
