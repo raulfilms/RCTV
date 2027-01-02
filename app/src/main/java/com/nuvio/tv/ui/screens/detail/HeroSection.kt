@@ -352,7 +352,7 @@ fun HeroContentSection(
                         // RCTV redesign (owner): "+ Library"; "✓ Library" in the app's Library; in the
                         // IMDb list (in the Library too or not) a yellow check and "IMDb", and choosing
                         // it takes it off the IMDb list (then "+ Library" or "✓ Library" again).
-                        val inImdbList = com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.id, meta.imdbId)
+                        val inImdbList = com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.apiType, meta.id, meta.imdbId)
                         val imdbContext = LocalContext.current
                         val imdbScope = rememberCoroutineScope()
                         var removingFromImdb by remember { mutableStateOf(false) }
@@ -370,7 +370,7 @@ fun HeroContentSection(
                                             dagger.hilt.android.EntryPointAccessors
                                                 .fromApplication(imdbContext.applicationContext, com.nuvio.tv.data.imdb.ImdbSyncEntryPoint::class.java)
                                                 .imdbSync()
-                                                .removeFromWatchlist(listOf(meta.imdbId, meta.id))
+                                                .removeFromWatchlist(listOf(meta.imdbId, meta.id), meta.apiType)
                                         } catch (e: kotlinx.coroutines.CancellationException) {
                                             throw e
                                         } catch (e: Exception) {

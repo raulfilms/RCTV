@@ -46,6 +46,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.titleKey
 import com.nuvio.tv.ui.util.buildMetaGenreYearFilter
 import com.nuvio.tv.ui.util.filterTypeLabel
 import com.nuvio.tv.ui.util.localizedGenreLabel
@@ -379,7 +380,7 @@ fun TitlesSeeAllPage(
                 verticalArrangement = Arrangement.spacedBy(28.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                itemsIndexed(shownItems, key = { _, item -> item.id }) { index, item ->
+                itemsIndexed(shownItems, key = { _, item -> item.titleKey }) { index, item ->
                     // Right on the last title of a row goes up to the filter.
                     Box(
                         modifier = Modifier.rightAtRowEndFocuses(if (hasFilter) filterRequester else null) {

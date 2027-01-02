@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import android.widget.Toast
 import com.nuvio.tv.R
+import com.nuvio.tv.domain.model.TitleKind
 import com.nuvio.tv.domain.model.WatchProgress
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -416,13 +417,17 @@ class ImdbSyncService @Inject constructor(
      * watchlist. Only signed in (as marking watched); once IMDb takes it, the list here drops it at
      * once (the page shows "+ Library" again). Nothing changes here when IMDb doesn't take it.
      */
-    suspend fun removeFromWatchlist(ids: Collection<String?>): RemoveResult {
+    suspend fun removeFromWatchlist(ids: Collection<String?>, type: String?): RemoveResult {
         val profileId = profileManager.activeProfileId.value
         val data = readStored(store(profileId).data.first())
         if (data.userId == null || data.signInExpired || !ImdbGraphqlClient.isSignedIn(data.cookies)) return RemoveResult.SIGNED_OUT
         val known = ids.filterNotNull().filter { it.isNotBlank() }
         val imdbId = known.firstOrNull { it.startsWith("tt") }
-            ?: watchlistLinked.value.firstOrNull { it.tmdb.contentId in known }?.imdb?.id
+            // A TMDB number is a movie and a series: the one of this title's kind.
+            ?: watchlistLinked.value.firstOrNull {
+                val kind = if (it.tmdb.isSeries) TitleKind.SERIES else TitleKind.MOVIE
+                it.tmdb.contentId in known && (TitleKind.of(type) ?: kind) == kind
+            }?.imdb?.id
             ?: return RemoveResult.FAILED
         val removed = try {
             client.removeFromWatchlist(imdbId, data.cookies.orEmpty())

@@ -58,16 +58,17 @@ class SubtitleRepositoryImpl @Inject constructor(
         }
 
         // Filter addons that support subtitles resource. RCTV: a title known by its TMDB id
-        // ("tmdb:188166") is asked of the subtitle servers that only take IMDb ids by its IMDb id.
+        // ("tmdb:188166") is asked of the subtitle servers by its IMDb id, when they take it (an IMDb id
+        // is one title only, a TMDB number is a movie and a series).
         val imdbId = imdbFormOf(type, id)
         fun takes(addon: Addon, candidate: String) = addon.resources.any { resource ->
             isSubtitleResource(resource.name) && supportsType(addon, resource, requestType, candidate)
         }
         val subtitleRequests = addons.mapNotNull { addon ->
             when {
-                takes(addon, id) -> Triple(addon, id, videoId)
                 imdbId != null && takes(addon, imdbId) ->
                     Triple(addon, imdbId, videoId?.let { imdbFormOf(type, it) } ?: videoId)
+                takes(addon, id) -> Triple(addon, id, videoId)
                 else -> null
             }
         }

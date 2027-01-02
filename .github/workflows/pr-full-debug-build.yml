@@ -150,6 +150,8 @@ jobs:
           --tests 'com.nuvio.tv.data.dvr.DvrPlainTest'
           --tests 'com.nuvio.tv.data.dvr.DvrLinksTest'
           --tests 'com.nuvio.tv.domain.model.GameTitleTest'
+          --tests 'com.nuvio.tv.domain.model.TitleKindTest'
+          --tests 'com.nuvio.tv.core.titlestatus.TitleStatusTest'
           --tests 'com.nuvio.tv.data.sports.GuideMatchupTest'
           --tests 'com.nuvio.tv.ui.screens.sports.GuideGameNamesTest'
           --tests 'com.nuvio.tv.core.image.KeptImagesTest'

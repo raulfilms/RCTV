@@ -8,6 +8,7 @@ import com.nuvio.tv.data.mapper.toDomain
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.domain.model.TitleKind
 import com.nuvio.tv.domain.model.AddonResource
 import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.repository.AddonRepository
@@ -36,7 +37,9 @@ class MetaRepositoryImpl @Inject constructor(
     private val api: AddonApi,
     private val addonRepository: AddonRepository,
     /** RCTV: cartoons told in halves listed the IMDb way, as the stream addons number them (none in tests). */
-    private val episodeOrder: com.nuvio.tv.core.imdb.ImdbEpisodeOrder? = null
+    private val episodeOrder: com.nuvio.tv.core.imdb.ImdbEpisodeOrder? = null,
+    /** RCTV: says whether an IMDb id is a movie or a show (see [isAnotherTitle]; none in most tests). */
+    private val tmdbService: com.nuvio.tv.core.tmdb.TmdbService? = null
 ) : MetaRepository {
     companion object {
         private const val TAG = "MetaRepository"
@@ -49,6 +52,8 @@ class MetaRepositoryImpl @Inject constructor(
          *  that don't set meaningful Cache-Control headers. */
         private const val MIN_META_TTL_MS = 5L * 60 * 1000
         private const val MAX_META_CACHE_ENTRIES = 32
+        /** RCTV: how long TMDB has to say what an IMDb id is (see [isAnotherTitle]). */
+        private const val TITLE_KIND_WAIT_MS = 5_000L
         private const val MAX_PRIMARY_META_CACHE_ENTRIES = 16
         /**
          * How long a meta lookup waits for the installed addon list to populate.
@@ -195,7 +200,9 @@ class MetaRepositoryImpl @Inject constructor(
                     val response = api.getMeta(url)
                     if (response.isSuccessful) {
                         val metaDto = response.body()?.meta ?: return@async null
-                        val (meta, settled) = ordered(metaDto.toDomain(context.getString(R.string.episodes_episode)))
+                        val answer = metaDto.toDomain(context.getString(R.string.episodes_episode))
+                        if (isAnotherTitle(requestedType, id, answer)) return@async null
+                        val (meta, settled) = ordered(answer)
                         val ttlMs = settledTtl(parseMaxAgeMs(response.headers()["Cache-Control"]), settled)
                         val cached = CachedMeta(meta, System.currentTimeMillis() + ttlMs)
                         metaCache[cacheKey] = cached
@@ -319,7 +326,12 @@ class MetaRepositoryImpl @Inject constructor(
                         val metaDto = response.body()?.meta
                         if (metaDto != null) {
                             val episodeLabel = context.getString(R.string.episodes_episode)
-                            val (meta, settled) = ordered(metaDto.toDomain(episodeLabel))
+                            val answer = metaDto.toDomain(episodeLabel)
+                            if (isAnotherTitle(requestedType, id, answer)) {
+                                attemptedFailures += buildMissingMetaFailure(addon)
+                                continue
+                            }
+                            val (meta, settled) = ordered(answer)
                             val ttlMs = settledTtl(parseMaxAgeMs(response.headers()["Cache-Control"]), settled)
                             val cached = CachedMeta(meta, System.currentTimeMillis() + ttlMs)
                             addonMetaCache[cacheKey] = cached
@@ -406,7 +418,12 @@ class MetaRepositoryImpl @Inject constructor(
                             if (response.isSuccessful) {
                                 val metaDto = response.body()?.meta
                                 if (metaDto != null) {
-                                    val (meta, settled) = ordered(metaDto.toDomain(context.getString(R.string.episodes_episode)))
+                                    val answer = metaDto.toDomain(context.getString(R.string.episodes_episode))
+                                    if (isAnotherTitle(requestedType, id, answer)) {
+                                        loopFailures += buildMissingMetaFailure(addon)
+                                        continue
+                                    }
+                                    val (meta, settled) = ordered(answer)
                                     val ttlMs = settledTtl(parseMaxAgeMs(response.headers()["Cache-Control"]), settled)
                                     val cached = CachedMeta(meta, System.currentTimeMillis() + ttlMs)
                                     addonMetaCache[cacheKey] = cached
@@ -523,7 +540,9 @@ class MetaRepositoryImpl @Inject constructor(
                     val response = api.getMeta(url)
                     if (response.isSuccessful) {
                         val metaDto = response.body()?.meta ?: return@async null
-                        val (meta, settled) = ordered(metaDto.toDomain(context.getString(R.string.episodes_episode)))
+                        val answer = metaDto.toDomain(context.getString(R.string.episodes_episode))
+                        if (isAnotherTitle(requestedType, id, answer)) return@async null
+                        val (meta, settled) = ordered(answer)
                         val ttlMs = settledTtl(parseMaxAgeMs(response.headers()["Cache-Control"]), settled)
                         val cached = CachedMeta(meta, System.currentTimeMillis() + ttlMs)
                         primaryAddonMetaCache[cacheKey] = cached
@@ -697,6 +716,26 @@ class MetaRepositoryImpl @Inject constructor(
         val fallbackType = topMetaAddon.supportedCandidateType(requestedType, inferredType)
             ?: return null
         return topMetaAddon to fallbackType
+    }
+
+    /**
+     * RCTV (owner, Jan 2 2027: "A Few Good Men" came with a soap's episodes): [answer] isn't the title
+     * that was asked for, but the one of the other kind that has the same TMDB number (movie 881 and
+     * series 881 are two titles). It's never used nor kept: the next server is asked instead.
+     * An IMDb id is one title only, so there TMDB says what it is: a show listed somewhere as a movie
+     * stays as it was (also when TMDB can't be reached). A server's own ids are its own business.
+     */
+    private suspend fun isAnotherTitle(requestedType: String, id: String, answer: Meta): Boolean {
+        if (!TitleKind.isOtherKind(requestedType, answer)) return false
+        val another = when {
+            TitleKind.isSharedNumber(id) -> true
+            id.startsWith("tt") -> tmdbService != null && withTimeoutOrNull(TITLE_KIND_WAIT_MS) {
+                tmdbService.imdbToTmdb(id.substringBefore(':'), requestedType)
+            } != null
+            else -> false
+        }
+        if (another) Log.w(TAG, "Answer for another title refused: asked $requestedType $id, got ${answer.rawType}")
+        return another
     }
 
     private fun encodePathSegment(value: String): String {

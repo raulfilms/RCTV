@@ -20,6 +20,7 @@ import com.nuvio.tv.domain.model.EpgProgram
 import com.nuvio.tv.domain.model.LibraryEntryInput
 import com.nuvio.tv.domain.model.LiveTvChannel
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.titleKey
 import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
@@ -162,7 +163,7 @@ class ChannelProfileViewModel @Inject constructor(
             _uiState.update { it.copy(heroItems = hero, isHeroLoading = false) }
             observeLibrary(hero)
 
-            val rowIds = (shows?.items.orEmpty() + movies?.items.orEmpty()).map { it.id }.toSet()
+            val rowIds = (shows?.items.orEmpty() + movies?.items.orEmpty()).map { it.titleKey }.toSet()
             observeContinueWatching(brand, ids, rowIds)
 
             // Sister channels (Investigation Discovery next to Discovery...): when the guide finds more
