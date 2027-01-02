@@ -86,6 +86,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.titleKey
 import com.nuvio.tv.domain.model.PersonDetail
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.PosterCardStyle
@@ -183,7 +184,7 @@ private fun CastDetailContent(
 
     val allCredits = remember(person.movieCredits, person.tvCredits) {
         (person.movieCredits + person.tvCredits)
-            .distinctBy { it.id }
+            .distinctBy { it.titleKey }
             .sortedByDescending { releaseYearSortKey(it.releaseInfo) }
     }
     // RCTV: the filmography's Movies / TV buttons: only the movies, only the shows, or (neither) all.
@@ -191,8 +192,8 @@ private fun CastDetailContent(
     val shownCredits = remember(allCredits, creditFilter, person.movieCredits, person.tvCredits) {
         when (creditFilter) {
             CreditFilter.ALL -> allCredits
-            CreditFilter.MOVIES -> person.movieCredits.map { it.id }.toSet().let { ids -> allCredits.filter { it.id in ids } }
-            CreditFilter.TV -> person.tvCredits.map { it.id }.toSet().let { ids -> allCredits.filter { it.id in ids } }
+            CreditFilter.MOVIES -> person.movieCredits.map { it.titleKey }.toSet().let { ids -> allCredits.filter { it.titleKey in ids } }
+            CreditFilter.TV -> person.tvCredits.map { it.titleKey }.toSet().let { ids -> allCredits.filter { it.titleKey in ids } }
         }
     }
     val hasBothKinds = person.movieCredits.isNotEmpty() && person.tvCredits.isNotEmpty()
@@ -703,7 +704,7 @@ private fun FilmographyGrid(
             }
             itemsIndexed(
                 items = credits,
-                key = { _, item -> item.id + item.name }
+                key = { _, item -> item.titleKey + item.name }
             ) { index, item ->
                 val isRestoreTarget = item.id == restoreItemId
                 val isFirstItem = index == 0

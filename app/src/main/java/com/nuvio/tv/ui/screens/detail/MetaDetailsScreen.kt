@@ -111,6 +111,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
+import com.nuvio.tv.domain.model.hasEpisodes
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.localizedMembershipTitle
@@ -809,7 +810,7 @@ fun MetaDetailsScreen(
                     )
                 }
                 val isSeries = remember(meta.type, meta.videos) {
-                    meta.type == ContentType.SERIES || meta.videos.isNotEmpty()
+                    meta.hasEpisodes
                 }
                 val playOnLoadVideo = remember(meta, uiState.nextToWatch, uiState.episodesForSeason) {
                     resolveHeroPlaybackVideo(
@@ -1298,7 +1299,7 @@ private fun MetaDetailsContent(
         selectedComment?.let { review -> comments.indexOfFirst { it.id == review.id } } ?: -1
     }
     val isSeries = remember(meta.type, meta.videos) {
-        meta.type == ContentType.SERIES || meta.videos.isNotEmpty()
+        meta.hasEpisodes
     }
     val defaultSeriesVideo = remember(meta.behaviorHints?.defaultVideoId, meta.videos) {
         val defaultVideoId = meta.behaviorHints?.defaultVideoId

@@ -14,6 +14,7 @@ import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
 import com.nuvio.tv.core.tmdb.TmdbTitleArtService
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.TitleKind
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.LibraryEntryInput
 import com.nuvio.tv.domain.repository.LibraryRepository
@@ -547,7 +548,7 @@ class WhatToWatchViewModel @Inject constructor(
         if (original == "en" && result.overview.isNullOrBlank()) return false
         if (result.genreIds.orEmpty().any { it in without }) return false
         if (!allowShown && wasShown(shownKey(isTv, result.id))) return false
-        if ("tmdb:${result.id}" in excluded.ids) return false
+        if (TitleKind.key("tmdb:${result.id}", if (isTv) TitleKind.SERIES else TitleKind.MOVIE) in excluded.ids) return false
         val names = listOfNotNull(result.title, result.name, result.originalTitle, result.originalName)
             .map(::normalized).filter { it.isNotEmpty() }
         return names.none { it in excluded.names }
@@ -685,13 +686,13 @@ class WhatToWatchViewModel @Inject constructor(
         val ids = HashSet<String>()
         val names = HashSet<String>()
         library.forEach { entry ->
-            ids += entry.id
+            ids += TitleKind.key(entry.id, entry.type)
             entry.imdbId?.let { ids += it }
-            entry.tmdbId?.let { ids += "tmdb:$it" }
+            entry.tmdbId?.let { ids += TitleKind.key("tmdb:$it", entry.type) }
             names += normalized(entry.name)
         }
-        progress.forEach { ids += it.contentId; names += normalized(it.name) }
-        watched.forEach { ids += it.contentId; names += normalized(it.title) }
+        progress.forEach { ids += TitleKind.key(it.contentId, it.contentType); names += normalized(it.name) }
+        watched.forEach { ids += TitleKind.key(it.contentId, it.contentType); names += normalized(it.title) }
         names.remove("")
         return Exclusions(ids, names)
     }

@@ -19,6 +19,7 @@ import com.nuvio.tv.data.discover.TmdbSeeAllFilter
 import com.nuvio.tv.data.discover.matches
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.titleKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,7 +141,7 @@ class TmdbEntityBrowseViewModel @Inject constructor(
             val railIds = _uiState
                 .map { state ->
                     (state as? TmdbEntityBrowseUiState.Success)?.data?.rails.orEmpty()
-                        .flatMap { rail -> rail.items }.mapTo(HashSet()) { it.id }
+                        .flatMap { rail -> rail.items }.mapTo(HashSet()) { it.titleKey }
                 }
                 .distinctUntilChanged()
             watchProgressRepository.continueWatching
@@ -170,7 +171,7 @@ class TmdbEntityBrowseViewModel @Inject constructor(
         } catch (e: Exception) {
             null
         } ?: return false
-        if ("tmdb:${info.tmdbId}" in railIds) return true
+        if (info.titleKey in railIds) return true
         return when (entityKind) {
             TmdbEntityKind.COMPANY -> entityId in info.companyIds
             TmdbEntityKind.NETWORK -> entityId in info.networkIds

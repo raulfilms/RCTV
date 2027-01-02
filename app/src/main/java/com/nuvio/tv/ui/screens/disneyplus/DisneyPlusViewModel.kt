@@ -20,6 +20,7 @@ import com.nuvio.tv.data.disneyplus.HubCardArt
 import com.nuvio.tv.data.disneyplus.withPremiereBadges
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.titleKey
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
@@ -796,8 +797,8 @@ class DisneyPlusViewModel @Inject constructor(
             // Again when the page's rows have loaded (a title on them is the page's).
             val rowIds = _uiState
                 .map { state ->
-                    state.heroItems.mapTo(HashSet()) { it.id } +
-                        state.rows.flatMap { row -> row.row?.items.orEmpty() }.map { it.id }
+                    state.heroItems.mapTo(HashSet()) { it.titleKey } +
+                        state.rows.flatMap { row -> row.row?.items.orEmpty() }.map { it.titleKey }
                 }
                 .distinctUntilChanged()
             watchProgressRepository.continueWatching

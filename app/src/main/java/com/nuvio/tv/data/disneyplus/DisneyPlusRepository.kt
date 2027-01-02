@@ -17,6 +17,8 @@ import com.nuvio.tv.data.remote.api.TmdbWatchProviderEntry
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.TitleKind
+import com.nuvio.tv.domain.model.titleKey
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.domain.model.WatchProgress
@@ -62,7 +64,14 @@ data class DisneyTitleInfo(
     /** RCTV: the studios and networks TMDB credits it to (a brand page's Continue Watching). */
     val companyIds: Set<Int> = emptySet(),
     val networkIds: Set<Int> = emptySet()
-)
+) {
+    /** RCTV: as a card's ([com.nuvio.tv.domain.model.titleKey]): the number with its kind. */
+    val titleKey: String
+        get() = TitleKind.key(
+            "tmdb:$tmdbId",
+            if (mediaType == TmdbCollectionMediaType.TV) TitleKind.SERIES else TitleKind.MOVIE
+        )
+}
 
 /**
  * Builds the rows of the app's own streaming sections (Disney+, Paramount+, discovery+, HBO Max) from TMDB. Everything is cached in memory for the life of the app
@@ -196,7 +205,7 @@ class DisneyPlusRepository @Inject constructor(
 
         val movieGenres = topGenres(infos.filter { it.mediaType == TmdbCollectionMediaType.MOVIE })
         val tvGenres = topGenres(infos.filter { it.mediaType == TmdbCollectionMediaType.TV })
-        val watchedTmdbIds = infos.map { "tmdb:${it.tmdbId}" }.toSet()
+        val watchedTitles = infos.map { it.titleKey }.toSet()
         val providers = hub.service.providers
 
         val sources = buildList {
@@ -222,7 +231,7 @@ class DisneyPlusRepository @Inject constructor(
             }.awaitAll()
         }
         val items = kidsGate.keep(
-            interleave(perSource).filterNot { it.id in watchedTmdbIds || it.id in excludeIds }
+            interleave(perSource).filterNot { it.titleKey in watchedTitles || it.id in excludeIds }
         )
         if (items.isEmpty()) null else buildRow("disney_${hub.key}_recommended", title, items)
     }
@@ -820,7 +829,7 @@ class DisneyPlusRepository @Inject constructor(
 
     /**
      * RCTV (owner's rule): a title in progress belongs to [hub]'s page: it's on one of the page's
-     * rows ([rowIds], "tmdb:123"), or, on a service's main page, the service makes it or streams it
+     * rows ([rowIds], each one's titleKey), or, on a service's main page, the service makes it or streams it
      * (see [titleInfo]); on a brand page (Pixar, Marvel, CBS, HBO, DC...), TMDB credits it to one
      * of the studios or networks the page's rows are made of ([studios]). A collection page keeps
      * only its own rows' titles.
@@ -833,7 +842,7 @@ class DisneyPlusRepository @Inject constructor(
         contentType: String
     ): Boolean {
         val info = titleInfo(contentId, contentType) ?: return false
-        if ("tmdb:${info.tmdbId}" in rowIds) return true
+        if (info.titleKey in rowIds) return true
         if (hub.isMain) return hub.service in info.owners
         if (hub.key.startsWith("collection_")) return false
         return info.companyIds.any { it in studios.companies } || info.networkIds.any { it in studios.networks }

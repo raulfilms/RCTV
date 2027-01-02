@@ -35,6 +35,7 @@ import com.nuvio.tv.domain.model.resolveContentLanguage
 import com.nuvio.tv.core.streams.supportsStreamResource
 import com.nuvio.tv.domain.model.MetaTrailer
 import com.nuvio.tv.domain.model.NextToWatch
+import com.nuvio.tv.domain.model.openedAs
 import com.nuvio.tv.domain.model.TmdbSettings
 import com.nuvio.tv.domain.model.TraktCommentReview
 import com.nuvio.tv.domain.model.Video
@@ -866,8 +867,12 @@ class MetaDetailsViewModel @Inject constructor(
             contentType = type,
             language = settings.language
         ) ?: return false
+        // RCTV: its IMDb id when TMDB gave it (one title only, and the one its progress is kept under),
+        // as when a server answers.
+        val imdbId = lookupId.trim().takeIf { it.startsWith("tt") }?.substringBefore(':')
         val meta = Meta(
-            id = itemId,
+            id = imdbId?.takeIf { itemId.startsWith("tmdb:", ignoreCase = true) } ?: itemId,
+            imdbId = imdbId,
             type = type,
             rawType = itemType,
             name = enrichment.localizedTitle ?: enrichment.originalTitle
@@ -1019,7 +1024,9 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun applyMetaWithEnrichment(meta: Meta) {
+    private suspend fun applyMetaWithEnrichment(loaded: Meta) {
+        // RCTV (owner): a movie's page never lists episodes, nor does its Play open one.
+        val meta = loaded.openedAs(openedType = itemType, openedId = itemId)
         // Fire all independent async jobs immediately — they run in parallel.
         loadMoreLikeThisAsync(meta)
         val (enriched, pendingEnrichment) = enrichMeta(meta)
@@ -2340,13 +2347,13 @@ class MetaDetailsViewModel @Inject constructor(
             val cardIds = listOf(itemId, meta.id, meta.imdbId, _effectiveContentId.value)
             val adding = !(wasInLibrary || wasInWatchlist)
             titleStatus.noteSameTitle(cardIds)
-            titleStatus.noteLibrary(cardIds, inLibrary = adding)
+            titleStatus.noteLibrary(cardIds, meta.apiType, inLibrary = adding)
             _uiState.update { it.copy(defaultLibraryTogglePending = true) }
             runCatching {
                 libraryRepository.toggleDefault(input)
             }.onSuccess { result ->
                 if (result.requiresRemovalConfirmation) {
-                    titleStatus.noteLibrary(cardIds, inLibrary = !adding)
+                    titleStatus.noteLibrary(cardIds, meta.apiType, inLibrary = !adding)
                     pendingDefaultLibraryToggle = input
                     _uiState.update {
                         it.copy(
@@ -2365,7 +2372,7 @@ class MetaDetailsViewModel @Inject constructor(
                 }
                 showMessage(message)
             }.onFailure { error ->
-                titleStatus.noteLibrary(cardIds, inLibrary = !adding)
+                titleStatus.noteLibrary(cardIds, meta.apiType, inLibrary = !adding)
                 pendingDefaultLibraryToggle = null
                 _uiState.update { it.copy(defaultLibraryTogglePending = false) }
                 showMessage(
@@ -2515,7 +2522,7 @@ class MetaDetailsViewModel @Inject constructor(
         confirmations: List<TrackingMembershipRemovalConfirmation>
     ) {
         _uiState.value.meta?.let { meta ->
-            titleStatus.noteLibrary(listOf(itemId, meta.id, meta.imdbId, _effectiveContentId.value), inLibrary = false)
+            titleStatus.noteLibrary(listOf(itemId, meta.id, meta.imdbId, _effectiveContentId.value), meta.apiType, inLibrary = false)
         }
         viewModelScope.launch {
             _uiState.update { it.copy(defaultLibraryTogglePending = true) }

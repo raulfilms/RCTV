@@ -13,6 +13,7 @@ import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.TitleKind
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.ui.screens.channelprofile.ChannelBrand
@@ -519,7 +520,7 @@ class ChannelProfileRepository @Inject constructor(
         rowIds: Set<String>
     ): Boolean {
         val info = titleInfo(contentId, contentType) ?: return false
-        if ("tmdb:${info.tmdbId}" in rowIds) return true
+        if (TitleKind.key("tmdb:${info.tmdbId}", if (info.isTv) TitleKind.SERIES else TitleKind.MOVIE) in rowIds) return true
         if (info.isTv) {
             return info.networkIds.any { it in ids.networks } ||
                 info.networkNames.any { ChannelBrands.isBrandNetwork(brand, it) }

@@ -203,12 +203,13 @@ class StreamRepositoryImpl @Inject constructor(
             // Filter addons that support streams for this type and id. RCTV (owner: "Blue Ruin" found
             // only the last-resort sources): a title known by its TMDB id ("tmdb:188166", from the
             // TMDB rows) is asked of the servers that only take IMDb ids (Torrentio, AIO Stream...)
-            // by its IMDb id ("tt2359024"; an episode "tt…:1:2").
+            // by its IMDb id ("tt2359024"; an episode "tt…:1:2"). The ones that take both too (owner, Jan 2
+            // 2027): an IMDb id is one title only, a TMDB number is a movie and a series.
             val imdbVideoId = imdbFormOf(type, videoId)
             val addonRequests = addons.mapNotNull { addon ->
                 when {
-                    addon.supportsStreamResource(type, videoId) -> addon to videoId
                     imdbVideoId != null && addon.supportsStreamResource(type, imdbVideoId) -> addon to imdbVideoId
+                    addon.supportsStreamResource(type, videoId) -> addon to videoId
                     else -> null
                 }
             }

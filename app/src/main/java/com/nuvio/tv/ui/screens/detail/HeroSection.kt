@@ -305,7 +305,7 @@ fun HeroContentSection(
                         // RCTV (owner): in the IMDb watchlist (and not the app's Library): a black check
                         // on IMDb's yellow, as on its cards; choosing it adds it to the Library too.
                         val inImdbList = !isInLibrary &&
-                            com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.id, meta.imdbId)
+                            com.nuvio.tv.ui.components.LocalTitleStatus.current.inImdbList(meta.apiType, meta.id, meta.imdbId)
                         ActionIconButton(
                             icon = if (isInLibrary || inImdbList) Icons.Default.Check else null,
                             painter = if (!isInLibrary && !inImdbList) {
